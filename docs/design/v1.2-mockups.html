@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>TaskIsland 1.2.0 plan</title>
+<meta name="claude:search" content="Illustrated plan for version 1.2.0 of TaskIsland, a Windows to-do app shaped like a Dynamic Island. Shows drawn mock-ups of nine planned features: reminder snooze, repeating tasks, typed dates, Today view, search, steps, focus timer, weekly summary and update check, with the choices to confirm and the build order.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1126);--ink:light-dark(#11142a,#f1f3fb);--soft:light-dark(#4d5370,#aab1cf);--rule:light-dark(#d5d9e8,#2b3255)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1160px;margin:auto;padding:0 max(16px,4vw)}
+header{background:#2746a8;color:#fff;padding:clamp(28px,5vw,60px) 0}
+h1{font:600 clamp(32px,5vw,50px)/1.08 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:0 0 12px;text-wrap:balance}
+header p{max-width:60ch;margin:0;color:#e3e9ff}
+header .stage{margin-top:32px;padding:0}
+h2{font:600 28px/1.15 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:0 0 10px}
+section{padding:clamp(28px,4vw,52px) 0;border-bottom:1px solid var(--rule)}
+section>.in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:24px 48px;align-items:center}
+section.wide>.in{display:block}
+ul{margin:10px 0 0;padding-left:20px}li{margin:6px 0}
+.note{color:var(--soft);font-size:15px}
+.stage{background:#2746a8;border-radius:18px;padding:0 20px 26px;display:grid;justify-items:center;gap:22px;overflow:hidden;font-size:14px;line-height:1.35;color:#f3f4f6}
+header .stage{border-radius:0}
+.stage small{color:#dbe3ff;font-size:13px;margin-bottom:-12px;padding-top:14px}
+/* the app */
+.pill{background:linear-gradient(#16182a,#05060b);border:2px solid #4b4eff;border-top:0;border-radius:0 0 26px 26px;display:flex;align-items:center;gap:8px;padding:9px 16px;max-width:100%}
+.pill.alert{border-color:#ff3b30;box-shadow:0 0 0 4px #ff3b3055;width:min(100%,820px);flex-wrap:wrap;justify-content:center}
+.pill.alert b{flex:1 1 170px}
+.pill b{font-weight:600}
+.b{border-radius:99px;background:#ffffff1f;padding:5px 12px;font-size:13px;white-space:nowrap}
+.b.on{background:#2f8cff}
+.panel{width:min(100%,420px);background:#15171c;border:1px solid #4b4eff77;border-top:0;border-radius:0 0 24px 24px;padding:14px 16px}
+.hd{display:flex;align-items:center;gap:10px;font:600 19px "Segoe UI Variable Display","Segoe UI",sans-serif;margin-bottom:10px}
+.hd svg{width:88px;flex:none}.hd i{margin-left:auto;font-style:normal;color:#9aa1ad;display:flex;gap:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.c{border-radius:99px;background:#ffffff0f;border:1px solid transparent;padding:4px 10px;font-size:13px;white-space:nowrap}
+.c.on{background:#2f8cff33;border-color:#2f8cff}.c em{font-style:normal;color:#9aa1ad;margin-left:4px}
+.add{display:flex;align-items:center;gap:8px;background:#ffffff0f;border-radius:14px;padding:9px 9px 9px 14px;margin:10px 0}
+.add span:first-child{flex:1}
+.go{width:34px;height:34px;border-radius:50%;background:#2f8cff;display:grid;place-items:center;flex:none}
+.pv{display:flex;gap:8px;align-items:center;margin:-3px 0 8px 4px;font-size:13px}
+.pv b{background:#2f8cff33;color:#9cc8ff;border-radius:99px;padding:4px 11px;font-weight:600}
+.t{display:flex;gap:12px;align-items:center;padding:8px 6px}
+.o{width:20px;height:20px;border-radius:50%;border:2px solid #6b7280;flex:none;display:grid;place-items:center;font-size:12px}
+.o.k{background:#2f8cff;border-color:#2f8cff}.o.s{width:16px;height:16px}
+.t div{flex:1}.t p{margin:1px 0 0;font-size:12.5px;color:#9aa1ad}.red{color:#ff6b6b!important}
+.steps{padding-left:38px}.steps .t{padding:4px 0;gap:9px;font-size:13px}.done{text-decoration:line-through;color:#9aa1ad}
+.h{border-radius:99px;font-size:12.5px;font-weight:600;padding:4px 10px;background:#ff6b6b24;color:#ff6b6b}.m{background:#f5b83d24;color:#f5b83d}
+.g{font-size:13px;font-weight:600;color:#9aa1ad;margin:6px 6px 0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#ffffff12;border-radius:12px;padding:8px 12px;margin-top:8px;font-size:13px}.bar span:first-child{flex:1 1 150px}.bar u{color:#6db0ff;text-decoration:none;font-weight:600}
+mark{background:#2f8cff66;color:inherit;border-radius:3px}
+.card{width:min(100%,360px);background:#15171c;border:1px solid #ffffff22;border-radius:16px;padding:16px;margin-top:24px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:120px;align-items:end;text-align:center;font-size:13px;color:#9aa1ad;margin:12px 0}
+.days div{background:#2f8cff;border-radius:6px 6px 0 0;color:#fff;margin-bottom:4px;min-height:3px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.three b{display:block;font-size:21px}.three span{font-size:13px;color:#9aa1ad}
+.menu{width:180px;background:#22252d;border-radius:12px;padding:6px;margin:-8px 0 0 90px}.menu div{padding:7px 12px;border-radius:8px}.menu .on{background:#ffffff1a}
+.ring{width:26px;height:26px;border-radius:50%;background:radial-gradient(#0a0b14 56%,#0000 58%),conic-gradient(#2f8cff 35%,#ffffff2e 0);flex:none}
+.q{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) minmax(0,1fr);gap:0 28px;margin-top:18px}
+.q>*{padding:12px 0;border-top:1px solid var(--rule)}.q>:nth-child(3n+1){font-weight:600}.q>:nth-child(3n){color:var(--soft)}.q .top{font-weight:600;color:var(--soft);font-size:15px;border:0;padding-bottom:6px}
+ol{columns:2 320px;column-gap:48px;padding-left:22px;margin:14px 0 0}ol li{break-inside:avoid;margin:0 0 12px}
+@media(max-width:820px){section>.in{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.q{grid-template-columns:minmax(0,1fr)}.q .top{display:none}.q>:nth-child(3n+2),.q>:nth-child(3n){border:0;padding-top:0}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="pf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16182A"/><stop offset="1" stop-color="#05060B"/></linearGradient>
+<g id="shell"><rect x="4" y="4" width="232" height="56" rx="28" fill="url(#pf)" stroke="#4b4eff" stroke-width="3"/></g>
+<g id="focus" fill="#EAF2FF" stroke="#EAF2FF" stroke-linecap="round"><path stroke="none" d="M80,27 L93,31 v7 a6.5,6.5 0 0 1 -13,0 z M160,27 L147,31 v7 a6.5,6.5 0 0 0 13,0 z"/><path stroke-width="5" d="M77,22 L94,28 M163,22 L146,28"/></g>
+<g id="happy" fill="none" stroke="#EAF2FF" stroke-width="5" stroke-linecap="round"><path d="M75,34 Q86,22 97,34 M143,34 Q154,22 165,34"/><path fill="#EAF2FF" stroke="none" d="M111,38 h18 a9,9 0 0 1 -18,0 z"/></g>
+<g id="excited" fill="none" stroke="#EAF2FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M79,23 L94,32 L79,41 M161,23 L146,32 L161,41"/><path fill="#EAF2FF" stroke="none" d="M111,38 h18 a9,9 0 0 1 -18,0 z"/><path fill="#EAF2FF" stroke="none" transform="translate(219 13)" d="M0,-10 Q1.6,-1.6 10,0 Q1.6,1.6 0,10 Q-1.6,1.6 -10,0 Q-1.6,-1.6 0,-10 z"/></g>
+<g id="calm" fill="#EAF2FF"><rect x="81" y="21" width="10" height="22" rx="5"/><rect x="149" y="21" width="10" height="22" rx="5"/></g>
+</defs></svg>
+
+<header><div class="in"><h1>TaskIsland 1.2.0: nine additions, same island</h1>
+<p>This is the plan for your approval. Nothing is built yet. The drawings show where each feature goes; tasks are examples. Colours, animations and the see-through island stay as they are.</p></div>
+<div class="stage"><div class="pill alert" style="margin-inline:16px;max-width:calc(100% - 32px)"><b>Call the bank about the card</b><span class="b on">Done</span><span class="b">10 min</span><span class="b">1 hour</span><span class="b">Tomorrow</span></div></div></header>
+<main id="m"></main>
+<section class="wide"><div class="in"><h2>Choices to confirm</h2><p>If you approve the plan without changes, I will build the middle column.</p><div class="q" id="q"></div></div></section>
+<section class="wide"><div class="in"><h2>Build order</h2><p>Each phase is tested and pushed before the next. You get a trial build after phases 3 and 6, to run on a copy of your data.</p>
+<ol><li><b>Base.</b> Safety copy of your data before the upgrade, then the database changes.</li><li><b>Dates.</b> Repeating tasks and typed dates.</li><li><b>Reminders.</b> Snooze and Done. <b>First trial build.</b></li><li><b>Finding.</b> Today view and search.</li><li><b>Steps.</b> The checklist inside a task.</li><li><b>Focus and week.</b> Timer and summary. <b>Second trial build.</b></li><li><b>Updates.</b> The check, and every text that says the app never goes online.</li><li><b>Release.</b> Full tests, both themes, Defender scan, then 1.2.0.</li></ol>
+<p class="note">Going back to 1.1.0 later needs the safety copy, because 1.1.0 cannot open a 1.2.0 database. Tasks added after the upgrade would be lost.</p></div></section>
+<script>{
+const face=(f,w='')=>`<svg viewBox="0 0 244 64" ${w} aria-hidden="true"><use href="#shell"/><use href="#${f}"/></svg>`;
+const hd=(f='calm',n=6)=>`<div class="hd">${face(f)}My To-Do List<i><span>⌕</span><span>⋯</span><span>✕</span></i></div>`;
+const chips=on=>`<div class="chips">${[['All',6],['Today',3],['Personal',3],['Office Work',2]].map(([a,b])=>`<span class="c ${a==on?'on':''}">${a}<em>${b}</em></span>`).join('')}</div>`;
+const add=t=>`<div class="add"><span>${t}</span><span class="h m">Medium</span><span class="go">→</span></div>`;
+const t=(a,b,c='',k='',red='')=>`<div class="t"><span class="o ${k}">${k?'✓':''}</span><div><span class="${k?'done':''}">${a}</span><p class="${red}">${b}</p></div>${c=='H'?'<span class="h">High</span>':c=='M'?'<span class="h m">Medium</span>':''}</div>`;
+const st=(a,k)=>`<div class="t"><span class="o s ${k?'k':''}">${k?'✓':''}</span><span class="${k?'done':''}">${a}</span></div>`;
+const F=[
+['Snooze and Done on reminders','The reminder stays 10 seconds instead of 5, and for as long as your mouse is on it.',['Done ticks the task. Tomorrow means 9 in the morning.','Snooze changes when you are reminded, not the due date.','Clicking anywhere else on it still opens the list.','If the panel is open, the same buttons appear at the bottom of it.'],
+ `<div class="pill alert"><b>3 tasks due</b><span class="b">10 min</span><span class="b">1 hour</span><span class="b">Tomorrow</span></div><small>When the panel is already open</small><div class="panel">${t('Finish project report','Office Work · Today 5:00 PM','H')}<div class="bar"><span>Due now: Finish project report</span><span class="b on">Done</span><span class="b">10 min</span><span class="b">1 hour</span><span class="b">Tomorrow</span></div></div>`],
+['Repeating tasks','Tick one and the next appears by itself.',['Daily, weekdays, weekly, monthly or yearly.','A bill for the 31st uses the last day of shorter months.','If you are late, the next one is the next date still to come. Missed ones do not pile up.','Ticked by mistake? Untick it and the new one goes away.'],
+ `<div class="panel">${hd('happy')}${t('Pay electricity bill','Personal · Tue 15 Dec · ↻ Monthly','','k')}${t('Pay electricity bill','Personal · Fri 15 Jan · ↻ Monthly','H')}<div class="g">Repeat, in the edit form</div><div class="chips" style="margin:8px 0">${['Never','Daily','Weekdays','Weekly','Monthly','Yearly'].map(x=>`<span class="c ${x=='Monthly'?'on':''}">${x}</span>`).join('')}</div><div class="bar"><span>Done. Next: Fri 15 Jan</span></div></div>`],
+['Type the date while adding','The line under the box shows what it understood before you press Enter.',['The ✕ ignores the date and keeps your words as typed.','Also: friday, next monday, 25 dec, 25/12, in 2 hours, every friday.','It works without the internet and without AI.'],
+ `<div class="panel">${hd('focus')}${chips('Personal')}${add('Call supplier <mark>tomorrow 3pm</mark>')}<div class="pv"><b>◷ Tomorrow 3:00 PM &nbsp;✕</b></div>${t('Renew car insurance','Overdue · Yesterday','H','','red')}</div>`],
+['Today view','Everything late or due today, from all your lists.',['Late tasks first, then today in time order.','A task you add here gets today as its date.','The notch can count Today instead of everything (Settings).','Shortcut: Ctrl+D.'],
+ `<div class="panel">${hd()}${chips('Today')}${add('<span style="color:#6b7280">Add a new task…</span>')}<div class="g red">Overdue</div>${t('Renew car insurance','Personal · Yesterday','H','','red')}<div class="g">Today</div>${t('Call the dentist','Personal · 11:30 AM','M')}${t('Finish project report','Office Work · 5:00 PM','H')}</div>`],
+['Search','Click the magnifier or press Ctrl+F.',['Looks in titles, notes and steps, in every list.','Open tasks first, then completed ones.','Tick, edit or delete from the results. Esc goes back.'],
+ `<div class="panel">${hd()}<div class="add"><span>⌕ &nbsp;report</span><span style="padding-right:8px;color:#9aa1ad">✕</span></div><div class="g">Open</div>${t('Finish project <mark>report</mark>','Office Work · Today 5:00 PM','H')}${t('Email Aina','Notes: attach the sales <mark>report</mark>','M')}<div class="g">Completed</div>${t('Monthly <mark>report</mark> for November','Office Work · Done 2 Dec','','k')}</div>`],
+['Steps inside a task','A small checklist that stays folded until you click the 2/5.',['Add, rename and reorder steps in the edit form.','Ticking the last step does not tick the task. You do that.','Tasks without steps look exactly as they do now.'],
+ `<div class="panel">${hd()}${t('Prepare slides for Monday','Office Work · Sun · <b style="color:#9cc8ff">2/5 ▴</b>','M')}<div class="steps">${st('Collect sales numbers',1)}${st('Choose template',1)}${st('Write the summary')}${st('Add charts')}${st('Send to team')}</div>${t('Review pull requests','Office Work','M')}</div>`],
+['Focus timer','Pick a task, start 25 minutes, and the island counts down with you.',['The number changes once a minute, so it stays light on the PC.','Hover for Pause, +5 min and Stop.','15, 45 or 60 minutes in Settings. No sound.','Real reminders still come through.'],
+ `<div class="pill"><span class="ring"></span>${face('focus','width="96"')}<b>16 min</b></div><small>When time is up</small><div class="pill" style="border-top:2px solid #4b4eff;border-radius:26px;flex-wrap:wrap;justify-content:center">${face('excited','width="96"')}<b>Focus finished</b><span class="b on">Done</span><span class="b">Another 25 min</span><span class="b">Close</span></div><small>Start it: right-click a task</small><div class="panel" style="border-radius:16px;border-top:1px solid #4b4eff77">${t('Finish project report','Office Work · Today 5:00 PM','H')}<div class="menu"><div>Edit</div><div class="on">Start focus</div><div>Delete</div></div></div>`],
+['Weekly summary','In the ⋯ menu, under This week.',['A weekend without ticks does not break your streak.','On the first open of a new week, one line offers last week’s summary. You can turn that off.','The face is happy or excited, never sad.','Earlier weeks may look low if you cleared completed tasks before 1.2.0.'],
+ `<div class="card"><div style="text-align:center">${face('excited','width="150"')}</div><b>Week of 7 December</b><div class="days">${[[5,'M'],[3,'T'],[6,'W'],[2,'T'],[4,'F'],[0,'S'],[1,'S']].map(([n,d])=>`<span><div style="height:${n*15}px">${n||''}</div>${d}</span>`).join('')}</div><div class="three"><span><b>21</b>done, 3 more than last week</span><span><b>9 days</b>streak</span><span><b>75 min</b>focus</span></div></div>`],
+['Check for updates','It tells you when a new version is out and opens the download page.',['It asks once if it may check every day. It stays off until you say Yes.','It asks GitHub for the latest version number and sends nothing about your tasks.','“Never connects to the internet” will be reworded in the app and README.','It can first help with the version after 1.2.0. You download 1.2.0 itself by hand.'],
+ `<div class="card"><b style="font-size:17px">About</b><p style="margin:6px 0 12px;color:#9aa1ad">TaskIsland 1.2.0</p><div class="bar" style="display:block"><b>1.3.0 is available</b><p style="margin:4px 0 12px;color:#c5cad4">What is new in this version appears here as plain text.</p><div class="chips"><span class="b on">Open download page</span><span class="b">Skip this version</span></div></div><div class="t"><div>Check once a day<p>Asks GitHub only. No tasks are sent.</p></div><span class="b on">On</span></div></div>`]];
+document.getElementById('m').innerHTML=F.map(([a,b,c,d])=>`<section><div class="in"><div><h2>${a}</h2>${b}<ul>${c.map(x=>`<li>${x}</li>`).join('')}</ul></div><div class="stage">${d}</div></div></section>`).join('');
+const Q=[['New version found','Open the download page in your browser','Download and install inside the app. An unsigned app that does this looks like malware to scanners, so I advise against it.'],['Automatic update check','Asks you once, off until Yes','On from the start'],['Snooze','Only the reminder moves','The due date moves too'],['Late repeating task','Next date still to come','One task for every missed date'],['Streak','Weekends off do not break it','Every day counts'],['Last step ticked','The task stays open','The task is ticked too'],['Typed dates','English words, day before month','Malay words as well, such as esok and Isnin']];
+document.getElementById('q').innerHTML='<span class="top">Question</span><span class="top">In the plan</span><span class="top">Other option</span>'+Q.flat().map(x=>`<span>${x}</span>`).join('');
+}</script></body></html>
