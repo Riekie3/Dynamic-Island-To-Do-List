@@ -23,4 +23,9 @@
     <ProjectReference Include="..\..\src\TaskIsland.Core\TaskIsland.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- A 1.1.0 database (schema version 2, made-up tasks) for the upgrade tests. -->
+    <None Update="Fixtures\*.db" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

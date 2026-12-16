@@ -18,6 +18,7 @@ coverage*/
 
 # Local data / logs
 *.db
+!tests/TaskIsland.Data.Tests/Fixtures/*.db
 *.db-wal
 *.db-shm
 *.log
