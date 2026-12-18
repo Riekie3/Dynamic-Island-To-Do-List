@@ -10,8 +10,12 @@ public static class DueLabel
 
     public static DateTime DueMoment(DateTime due, bool hasTime) => hasTime ? due : due.Date + DateOnlyDueTime;
 
+    /// <summary>
+    /// With a time: late once that time has passed. Without a time: late from the next day on, so a task added for "today"
+    /// at 10:00 is not red at once (the 09:00 reminder moment is unchanged; see <see cref="DueMoment"/>).
+    /// </summary>
     public static bool IsOverdue(DateTime due, bool hasTime, bool isCompleted, DateTime nowLocal) =>
-        !isCompleted && DueMoment(due, hasTime) < nowLocal;
+        !isCompleted && (hasTime ? due < nowLocal : due.Date < nowLocal.Date);
 
     public static string Format(DateTime due, bool hasTime, bool isCompleted, DateTime nowLocal)
     {

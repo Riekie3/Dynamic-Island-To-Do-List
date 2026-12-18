@@ -140,7 +140,9 @@ public sealed class ReminderService : IDisposable
 
         if (pending.Count > 0)
         {
-            bool late = pending.All(r => ReminderText.IsLate(r, now));
+            // "Overdue" only when the task really is late: a date-only task for today is "due now" at 09:00 even at 10:00.
+            bool late = pending.All(r => ReminderText.IsLate(r, now)
+                && r.Task.DueDate is { } d && DueLabel.IsOverdue(d, r.Task.DueHasTime, false, now));
             Mark(pending);
             if (ReminderText.Describe(pending, late, ListName) is { } notice)
             {
