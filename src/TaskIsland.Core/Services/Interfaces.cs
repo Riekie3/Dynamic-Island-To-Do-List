@@ -14,7 +14,7 @@ public interface ITaskRepository
 
     /// <summary>Adds a task at the end of its (list, priority) group.</summary>
     Task<TaskItem> AddAsync(long listId, string title, Priority priority, DateTime? due = null,
-        bool dueHasTime = false, string? description = null);
+        bool dueHasTime = false, string? description = null, RepeatRule? repeat = null);
 
     /// <summary>Inserts a complete task, keeping its timestamps (used by import). Id and SortOrder are assigned.</summary>
     Task<TaskItem> InsertAsync(TaskItem item);

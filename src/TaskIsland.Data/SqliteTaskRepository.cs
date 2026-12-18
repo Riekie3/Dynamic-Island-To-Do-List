@@ -19,7 +19,7 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
     }
 
     public async Task<TaskItem> AddAsync(long listId, string title, Priority priority, DateTime? due = null,
-        bool dueHasTime = false, string? description = null)
+        bool dueHasTime = false, string? description = null, RepeatRule? repeat = null)
     {
         var now = clock.UtcNow;
         return await InsertAsync(new TaskItem
@@ -30,6 +30,7 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             DueDate = due,
             DueHasTime = due is not null && dueHasTime,
             Description = description,
+            RepeatRule = repeat,
             CreatedAt = now,
             UpdatedAt = now,
         });

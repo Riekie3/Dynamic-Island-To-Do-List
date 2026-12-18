@@ -348,17 +348,48 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     partial void OnNewTitleChanged(string value)
     {
         if (value.Length > 0) _director.Keep(Reaction.Focused);
+        else _ignoreTyped = false;
+        UpdateTyped();
+    }
+
+    // ---- dates typed into the add box ("Call supplier tomorrow 3pm") ----
+
+    private bool _ignoreTyped;
+    [ObservableProperty] private bool _hasTypedDate;
+    [ObservableProperty] private string _typedDateText = "";
+
+    /// <summary>What the add box understands from the text right now (nothing after the owner pressed the cross).</summary>
+    private QuickAddResult Typed(string text) => _ignoreTyped ? QuickAddResult.None(text) : QuickAddParser.Parse(text, _clock.Now);
+
+    private void UpdateTyped()
+    {
+        var typed = Typed(NewTitle);
+        HasTypedDate = typed.Matched;
+        TypedDateText = typed is { Matched: true, Due: { } due }
+            ? DueLabel.Format(due, typed.HasTime, isCompleted: true, _clock.Now)   // "completed" only hides the Overdue prefix
+              + (typed.Repeat is { } rule ? " · " + RepeatRules.Label(rule) : "")
+            : "";
+    }
+
+    /// <summary>The cross on the preview line: keep the words as typed, no date.</summary>
+    [RelayCommand]
+    private void IgnoreTypedDate()
+    {
+        _ignoreTyped = true;
+        UpdateTyped();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task AddAsync()
     {
-        var title = NewTitle.Trim();
-        if (title.Length == 0)
+        var typedText = NewTitle.Trim();
+        if (typedText.Length == 0)
         {
             AddRejected?.Invoke(this, EventArgs.Empty);
             return;
         }
+        var typed = Typed(typedText);
+        var title = typed.Matched ? typed.Title : typedText;
         if (title.Length > TaskItem.MaxTitleLength) title = title[..TaskItem.MaxTitleLength];
         long listId = SelectedListId != 0 ? SelectedListId : QuickAddListId;
         var priority = NewPriority;
@@ -366,8 +397,8 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         {
             if (_lists.All(l => l.Id != listId))
                 throw new InvalidOperationException("That list no longer exists. Pick another list.");
-            var added = await _tasksRepo.AddAsync(listId, title, priority);
-            if (NewTitle.Trim() == title) NewTitle = "";
+            var added = await _tasksRepo.AddAsync(listId, title, priority, typed.Due, typed.HasTime, null, typed.Repeat);
+            if (NewTitle.Trim() == typedText) NewTitle = "";
             await ReloadAsync(enter: new HashSet<long> { added.Id });
             _director.Request(Reaction.Wink);
         });

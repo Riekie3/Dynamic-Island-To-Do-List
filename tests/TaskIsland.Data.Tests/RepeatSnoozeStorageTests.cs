@@ -523,3 +523,28 @@ public class RepeatTickTests
         Assert.Single(await All(t));
     }
 }
+
+/// <summary>Adding a task with a typed date and repeat (docs/V1.2-BUILD.md, B5).</summary>
+public class AddWithRepeatTests
+{
+    [Fact]
+    public async Task Add_with_a_due_date_and_repeat_saves_both()
+    {
+        using var t = await TestDb.CreateAsync();
+        var due = new DateTime(2026, 12, 18, 20, 0, 0);
+        var added = await t.Tasks.AddAsync(TestDb.PersonalId, "Gym", Priority.Medium, due, true, null, RepeatRule.Weekly);
+        Assert.Equal(RepeatRule.Weekly, added.RepeatRule);
+        Assert.Equal(18, added.RepeatAnchorDay);
+        Assert.Equal(due, added.DueDate);
+        Assert.True(added.DueHasTime);
+    }
+
+    [Fact]
+    public async Task Add_with_a_repeat_but_no_due_date_is_refused()
+    {
+        using var t = await TestDb.CreateAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            t.Tasks.AddAsync(TestDb.PersonalId, "Gym", Priority.Medium, null, false, null, RepeatRule.Daily));
+        Assert.Empty(await t.Tasks.GetAllAsync());
+    }
+}
