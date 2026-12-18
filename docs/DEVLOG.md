@@ -1048,3 +1048,40 @@ Notes for later phases:
 - Reminder pill buttons are built from `PillAction`; the focus pill (phase F, F6) reuses `ShowReminderAlert(notice, actions)`.
 - `snooze.ps1` and `repeat.ps1` turn `CollapseOnClickOutside` off and set `ReminderAlertWidthPercent` to 0 in their own data.
 - Reminder notices carry `TaskIds`; anything that builds a notice must fill them, or the buttons do not show.
+
+
+## 1.2.0 phase D: Today and search (2026-12-19)
+
+Built on Sonnet 5.5 from docs/V1.2-BUILD.md; one commit per step (D1 3b90b34, D2 5f4ab38, D3 608b4cd, D4 35478af, D5 76ec2be, D6 this one).
+
+- **D1** (choice D8) `DueLabel.IsOverdue`: a date without a time is late from the next day on; with a time unchanged.
+  `DueMoment` and the 09:00 reminder are unchanged. `ReminderService.Run` says "Overdue" only when the tasks are late by that
+  rule too. The one test that named the old rule is renamed and rewritten (plus a test for dated-with-time tasks).
+- **D2** Today chip: `ListChipViewModel.IsToday/IsBuiltIn`, chip at `Chips[1]` (colour #FF9F0A), `RebuildChips` offsets,
+  every `SelectedListId == 0` / `!= 0` reviewed (quick-add list, reorder, "list is gone", counts, pill, clear completed, scope
+  name). Clear completed on Today clears exactly the rows shown (`ClearCompletedAsync(ids)`). Ctrl+D is Today, Ctrl+1 is still
+  the first real list, Ctrl+0 is All. Settings: pill count "Today". Export of one list is offered only on a real list.
+  `RefreshTimeSensitiveState` reconciles Today when its rows should change (midnight, a task became late).
+- **D3** `GroupHeading` ("Overdue" / "Today") on the first row of a group, Today + Active only, drawn by `TaskRow.xaml`
+  (no CollectionView grouping). Adding in Today without a typed date = due today (the preview says Today, the cross removes
+  it for that task); an add or edit that leaves the view says "Added to Personal, due tomorrow" / "Moved to Personal, due
+  tomorrow". Empty texts for Today.
+- **D4** `TaskSearch.Find/Matches/Words` in Core (title and notes; steps join in phase E). 10,000 tasks with 100-character
+  notes and a query matching 65 % of them: 19 ms in Release, 16 ms in Debug (just inside the 20 ms target; no folded cache).
+- **D5** Search in the panel: magnifier button and Ctrl+F, `IslandViewModel.Search.cs`, `SearchHighlight` attached property,
+  120 ms one-shot timer, footer "N found", list name on every row, tick/edit/delete in the results (no linger), Esc order,
+  the panel closing ends the search, words never saved or logged. Extra (not in the guide): at most 200 rows are shown
+  (`MaxSearchRows`), footer "First 200 of N found": with 10,000 tasks one typed letter used to take 1 to 4 s to build the rows;
+  now about 0.9 s in the worst test (that time includes the test script's own polling).
+- **D6** `tools/ui-tests/today_search.ps1` (36 checks, all pass: chips and drop-down, counts, headings, adding in Today, the
+  two notices, shortcuts, search with two words in another order over title and notes, ticking in results, Esc twice, nothing
+  saved). `chipdrag.ps1` (5), `listswitcher.ps1` (25) and `rowdrag.ps1` (6) still pass without changes.
+
+Tests: 541 Core + 199 Data = 740, all green, build 0 warnings (722 before phase D).
+
+Not run: p5a to p5f and t1 to t6 (older scripts, not asked for in phase D); 150 % display scaling; a screen reader on the
+Today headings and the search box; search with a real, large owner database; Opus review of phases C and D.
+
+Notes for later phases:
+- A row that matches only in its notes is listed without showing why (only titles are highlighted).
+- `ReminderText.IsLate` stays as it was; only the service combines it with `DueLabel.IsOverdue`.

@@ -791,7 +791,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     /// <summary>The tasks to show now. A row that was just ticked (or unticked) stays for its 2 s even though it no longer matches.</summary>
     private IReadOnlyList<TaskItem> VisibleTasks()
     {
-        if (IsSearching) return TaskSearch.Find(_tasks, _activeQuery, _lists);   // every list, open first, then completed
+        if (IsSearching) return SearchRows();   // every list, open first, then completed
         var scope = Scope();
         if (_lingering.Count == 0) return TaskSorter.Apply(_tasks, Filter, scope, _lists);
         var projected = _tasks.Select(t =>
@@ -855,7 +855,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         }
 
         bool today = SelectedListId == TaskScope.TodayId;
-        _searchFound = desired.Count;
+        if (!IsSearching) _searchFound = _searchShown = desired.Count;
         if (IsSearching)
         {
             EmptyTitle = _activeQuery.Length == 0 ? "Search all lists" : "Nothing found";

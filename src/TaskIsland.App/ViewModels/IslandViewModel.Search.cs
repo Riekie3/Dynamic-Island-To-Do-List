@@ -17,6 +17,13 @@ public sealed partial class IslandViewModel
     private DispatcherTimer? _searchTimer;
     private string _activeQuery = "";
     private int _searchFound;
+    private int _searchShown;
+
+    /// <summary>
+    /// At most this many results become rows. Every row is a view model and a layout pass: with thousands of matches (one
+    /// typed letter in a very large list) the panel took seconds, so only the first ones show and the footer says so.
+    /// </summary>
+    internal const int MaxSearchRows = 200;
 
     [ObservableProperty] private bool _isSearching;
     [ObservableProperty] private string _searchText = "";
@@ -46,7 +53,7 @@ public sealed partial class IslandViewModel
             CancelTransientUi();
             CancelAllLingering();
             _activeQuery = "";
-            _searchFound = 0;
+            _searchFound = _searchShown = 0;
             SearchText = "";
             IsSearching = true;
             _ = RunAsync("start the search", () => { RefreshCounts(); return ReconcileAsync(); });
@@ -70,7 +77,7 @@ public sealed partial class IslandViewModel
         IsSearching = false;
         _activeQuery = "";
         SearchText = "";
-        _searchFound = 0;
+        _searchFound = _searchShown = 0;
     }
 
     private Task ApplySearchAsync()
@@ -80,5 +87,18 @@ public sealed partial class IslandViewModel
         return RunAsync("search", () => { RefreshCounts(); return ReconcileAsync(); });
     }
 
-    private string FoundText() => _activeQuery.Length == 0 ? "" : $"{_searchFound} found";
+    private string FoundText() =>
+        _activeQuery.Length == 0 ? ""
+        : _searchFound > _searchShown ? $"First {_searchShown} of {_searchFound} found"
+        : $"{_searchFound} found";
+
+    /// <summary>The results to turn into rows (the first <see cref="MaxSearchRows"/>); the total goes to the footer.</summary>
+    private IReadOnlyList<TaskItem> SearchRows()
+    {
+        var all = TaskSearch.Find(_tasks, _activeQuery, _lists);
+        _searchFound = all.Count;
+        var shown = all.Count > MaxSearchRows ? all.Take(MaxSearchRows).ToList() : all;
+        _searchShown = shown.Count;
+        return shown;
+    }
 }

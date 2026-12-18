@@ -112,4 +112,19 @@ Check 'second Esc closes the panel' ((Find-TI 'Add a new task' 'Edit') -eq $null
 Check 'no search words in the settings' ((Db "select count(*) from Settings where SettingValue like '%invoice%' or SettingValue like '%finished%'") -eq '0')
 
 Stop-TI
+
+# 10. The drop-down style has Today too, and picking it works.
+python -I -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('insert or replace into Settings(SettingKey,SettingValue) values(?,?)',('ListSwitcher','Dropdown')); c.execute('insert or replace into Settings(SettingKey,SettingValue) values(?,?)',('SelectedListId','0')); c.commit()" "$root\Data\taskisland.db"
+$p = Start-TI $root @('--pop-seconds','3600')
+Tray 0x203
+$lb = @(Find-TILike 'Lists: *') | Select-Object -First 1
+Check 'drop-down button is shown' ($lb -ne $null) 
+Invoke-TI $lb.Current.Name 'Button'; Start-Sleep -Milliseconds 600
+Check 'menu has All, Today and the lists' ((Find-TI 'New list from menu' 'Button') -ne $null -and (Find-TI 'Today' 'Button') -ne $null -and (Find-TI 'Personal' 'Button') -ne $null)
+$more = @(Get-TIAll | Where-Object { $_.Current.Name -eq 'List options' }).Count
+Check 'only the two real lists get a ... button' ($more -eq 2) "$more"
+Invoke-TI 'Today' 'Button'; Start-Sleep -Milliseconds 700
+Check 'picking Today shows it on the button' ((@(Find-TILike 'Lists: Today*')).Count -eq 1) ((Find-TILike 'Lists: *' | ForEach-Object { $_.Current.Name }) -join ',')
+Check 'Today rows are shown' ((Rows) -like '*Water plants*') (Rows)
+Stop-TI
 if ($global:fails -eq 0) { 'ALL PASSED' } else { "$global:fails FAILED" }
