@@ -148,7 +148,50 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             WHERE Id = @id
             """,
             ("@done", completed ? 1 : 0), ("@at", completed ? now : null), ("@now", now), ("@id", id));
+
+        var result = completed ? await CreateNextAsync(conn, tx, task) : await RemoveNextAsync(conn, tx, task);
         await tx.CommitAsync();
+        return result;
+    }
+
+    /// <summary>
+    /// Ticking a repeating task creates the next one in the same transaction (a crash cannot leave a ticked task without its
+    /// successor). The copy keeps list, title, notes, priority, rule, anchor and the time of day; it is open, not snoozed and
+    /// has no reminder marks. The ticked task keeps its rule and remembers the copy in NextTaskId.
+    /// </summary>
+    private async Task<TickResult> CreateNextAsync(SqliteConnection conn, SqliteTransaction tx, TaskItem task)
+    {
+        if (task.RepeatRule is not { } rule || task.DueDate is not { } due) return new TickResult();
+        int anchor = task.RepeatAnchorDay ?? due.Day;
+        if (RepeatRules.Next(rule, anchor, due, task.DueHasTime, clock.Now) is not { } nextDue) return new TickResult();
+
+        var now = clock.UtcNow;
+        long nextId = await InsertCoreAsync(conn, tx, new TaskItem
+        {
+            ListId = task.ListId, Priority = task.Priority, DueDate = nextDue, DueHasTime = task.DueHasTime, RepeatRule = rule,
+        }, task.Title, task.Description, now, now, anchor, snoozedUntil: null);
+        await conn.ExecAsync(tx, "UPDATE Tasks SET NextTaskId = @next WHERE Id = @id", ("@next", nextId), ("@id", task.Id));
+        return new TickResult(nextId, nextDue, task.DueHasTime);
+    }
+
+    /// <summary>
+    /// Unticking (a mis-click) takes the created next task away again if the user has not touched it. If they have (edited,
+    /// snoozed, ticked), it stays, and the old task stops repeating so two series cannot run side by side.
+    /// </summary>
+    private static async Task<TickResult> RemoveNextAsync(SqliteConnection conn, SqliteTransaction tx, TaskItem task)
+    {
+        if (task.NextTaskId is not { } nextId) return new TickResult();
+        var next = await GetAsync(conn, tx, nextId);
+        bool untouched = next is null || next.DeletedAt is not null
+            || (!next.IsCompleted && next.UpdatedAt == next.CreatedAt && next.SnoozedUntil is null);
+        if (untouched)
+        {
+            await conn.ExecAsync(tx, "DELETE FROM Tasks WHERE Id = @id", ("@id", nextId));
+            await conn.ExecAsync(tx, "UPDATE Tasks SET NextTaskId = NULL WHERE Id = @id", ("@id", task.Id));
+            return new TickResult(NextRemoved: true);
+        }
+        await conn.ExecAsync(tx,
+            "UPDATE Tasks SET NextTaskId = NULL, RepeatRule = NULL, RepeatAnchorDay = NULL WHERE Id = @id", ("@id", task.Id));
         return new TickResult();
     }
 

@@ -298,3 +298,228 @@ public class TickTests
         Assert.Null(read.CompletedAt);
     }
 }
+
+/// <summary>Ticking a repeating task creates the next one; unticking takes it away again (docs/V1.2-BUILD.md, B2).</summary>
+public class RepeatTickTests
+{
+    private const long P = TestDb.PersonalId;
+
+    /// <summary>The fake clock shows this local time (the database keeps UTC).</summary>
+    private static void SetNow(TestDb t, int y, int m, int d, int h = 10, int min = 0) =>
+        t.Clock.UtcNow = new DateTime(y, m, d, h, min, 0, DateTimeKind.Local).ToUniversalTime();
+
+    private static Task<TaskItem> Make(TestDb t, DateTime due, bool hasTime, RepeatRule rule, int? anchor = null, string title = "Water plants") =>
+        t.Tasks.InsertAsync(new TaskItem
+        {
+            ListId = P, Title = title, Description = "notes", Priority = Priority.High, DueDate = due, DueHasTime = hasTime,
+            RepeatRule = rule, RepeatAnchorDay = anchor,
+        });
+
+    private static async Task<List<TaskItem>> All(TestDb t) => (await t.Tasks.GetAllAsync(includeDeleted: true)).ToList();
+
+    [Fact]
+    public async Task Ticking_creates_the_next_task_with_the_same_content()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+
+        var result = await t.Tasks.SetCompletedAsync(a.Id, true);
+
+        var all = await All(t);
+        Assert.Equal(2, all.Count);
+        var old = all.Single(x => x.Id == a.Id);
+        var next = all.Single(x => x.Id != a.Id);
+        Assert.True(old.IsCompleted);
+        Assert.Equal(RepeatRule.Daily, old.RepeatRule);       // the ticked one keeps its rule
+        Assert.Equal(next.Id, old.NextTaskId);
+        Assert.Equal(new TickResult(next.Id, new DateTime(2026, 12, 17, 8, 0, 0), true), result);
+        Assert.False(next.IsCompleted);
+        Assert.Equal("Water plants", next.Title);
+        Assert.Equal("notes", next.Description);
+        Assert.Equal(Priority.High, next.Priority);
+        Assert.Equal(P, next.ListId);
+        Assert.Equal(new DateTime(2026, 12, 17, 8, 0, 0), next.DueDate);
+        Assert.True(next.DueHasTime);
+        Assert.Equal(RepeatRule.Daily, next.RepeatRule);
+        Assert.Equal(16, next.RepeatAnchorDay);
+        Assert.Null(next.SnoozedUntil);
+        Assert.Null(next.ReminderShownAt);
+        Assert.Null(next.EarlyReminderShownAt);
+        Assert.Null(next.NextTaskId);
+        Assert.Equal(next.CreatedAt, next.UpdatedAt);
+        Assert.Equal(t.Clock.UtcNow, next.CreatedAt);
+    }
+
+    [Fact]
+    public async Task A_task_without_a_rule_makes_no_next_task()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await t.Tasks.AddAsync(P, "plain", Priority.Low, new DateTime(2026, 12, 16));
+        var result = await t.Tasks.SetCompletedAsync(a.Id, true);
+        Assert.Equal(new TickResult(), result);
+        Assert.Single(await All(t));
+    }
+
+    [Fact]
+    public async Task A_late_tick_jumps_to_the_next_date_still_to_come()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16, 10);
+        var a = await Make(t, new DateTime(2026, 12, 10, 20, 0, 0), true, RepeatRule.Daily);
+        var result = await t.Tasks.SetCompletedAsync(a.Id, true);
+        Assert.Equal(new DateTime(2026, 12, 16, 20, 0, 0), result.NextDue);
+        Assert.Equal(2, (await All(t)).Count);   // missed days are not piled up
+    }
+
+    [Fact]
+    public async Task A_monthly_task_on_the_31st_returns_to_the_31st_after_a_short_month()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2027, 2, 28, 10);
+        var a = await Make(t, new DateTime(2027, 2, 28), false, RepeatRule.Monthly, anchor: 31);
+        var result = await t.Tasks.SetCompletedAsync(a.Id, true);
+        Assert.Equal(new DateTime(2027, 3, 31), result.NextDue);
+        Assert.False(result.NextHasTime);
+        Assert.Equal(31, (await All(t)).Single(x => x.Id == result.NextTaskId).RepeatAnchorDay);
+    }
+
+    [Fact]
+    public async Task Unticking_removes_an_untouched_next_task_and_keeps_the_rule()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+        await t.Tasks.SetCompletedAsync(a.Id, true);
+
+        var result = await t.Tasks.SetCompletedAsync(a.Id, false);
+
+        Assert.True(result.NextRemoved);
+        var only = Assert.Single(await All(t));
+        Assert.False(only.IsCompleted);
+        Assert.Equal(RepeatRule.Daily, only.RepeatRule);
+        Assert.Null(only.NextTaskId);
+    }
+
+    [Fact]
+    public async Task Ticking_and_unticking_ten_times_leaves_one_open_task_and_no_extra_rows()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Weekly);
+        for (int i = 0; i < 10; i++)
+        {
+            await t.Tasks.SetCompletedAsync(a.Id, true);
+            await t.Tasks.SetCompletedAsync(a.Id, false);
+        }
+        var only = Assert.Single(await All(t));
+        Assert.Equal(a.Id, only.Id);
+        Assert.False(only.IsCompleted);
+        // and one more tick still works normally
+        await t.Tasks.SetCompletedAsync(a.Id, true);
+        Assert.Equal(2, (await All(t)).Count);
+    }
+
+    [Fact]
+    public async Task Unticking_after_the_next_task_was_deleted_keeps_the_rule()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+        var next = (await t.Tasks.SetCompletedAsync(a.Id, true)).NextTaskId!.Value;
+        await t.Tasks.SoftDeleteAsync(next);
+        await t.Tasks.PurgeDeletedAsync();
+
+        var result = await t.Tasks.SetCompletedAsync(a.Id, false);
+
+        Assert.True(result.NextRemoved);
+        var only = Assert.Single(await All(t));
+        Assert.Equal(RepeatRule.Daily, only.RepeatRule);
+        Assert.Null(only.NextTaskId);
+    }
+
+    [Fact]
+    public async Task Unticking_keeps_a_next_task_the_user_changed_and_ends_the_old_repeat()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+        var nextId = (await t.Tasks.SetCompletedAsync(a.Id, true)).NextTaskId!.Value;
+        t.Clock.Advance(TimeSpan.FromMinutes(5));
+        var next = (await All(t)).Single(x => x.Id == nextId);
+        next.Title = "Water the plants (renamed)";
+        await t.Tasks.UpdateAsync(next);
+
+        var result = await t.Tasks.SetCompletedAsync(a.Id, false);
+
+        Assert.False(result.NextRemoved);
+        var all = await All(t);
+        Assert.Equal(2, all.Count);
+        var old = all.Single(x => x.Id == a.Id);
+        Assert.Null(old.RepeatRule);
+        Assert.Null(old.RepeatAnchorDay);
+        Assert.Null(old.NextTaskId);
+        Assert.Equal(RepeatRule.Daily, all.Single(x => x.Id == nextId).RepeatRule);   // the kept one carries on
+    }
+
+    [Fact]
+    public async Task Unticking_keeps_a_next_task_that_was_already_ticked()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+        var nextId = (await t.Tasks.SetCompletedAsync(a.Id, true)).NextTaskId!.Value;
+        await t.Tasks.SetCompletedAsync(nextId, true);
+
+        await t.Tasks.SetCompletedAsync(a.Id, false);
+
+        Assert.Equal(3, (await All(t)).Count);   // the old one, the ticked next one and its own next one
+        Assert.Null((await All(t)).Single(x => x.Id == a.Id).RepeatRule);
+    }
+
+    [Fact]
+    public async Task Reminder_marks_and_reordering_do_not_count_as_changes_by_the_user()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+        var nextId = (await t.Tasks.SetCompletedAsync(a.Id, true)).NextTaskId!.Value;
+        t.Clock.Advance(TimeSpan.FromHours(1));
+        await t.Tasks.MarkReminderShownAsync(nextId);
+        await t.Tasks.MarkEarlyReminderShownAsync(nextId);
+        await t.Tasks.ReorderAsync(P, Priority.High, (await All(t)).Where(x => x.Priority == Priority.High).Select(x => x.Id).ToList());
+
+        var result = await t.Tasks.SetCompletedAsync(a.Id, false);
+
+        Assert.True(result.NextRemoved);
+        Assert.Single(await All(t));
+    }
+
+    [Fact]
+    public async Task A_failure_while_creating_the_next_task_leaves_the_task_unticked()
+    {
+        using var t = await TestDb.CreateAsync();
+        SetNow(t, 2026, 12, 16);
+        var a = await Make(t, new DateTime(2026, 12, 16, 8, 0, 0), true, RepeatRule.Daily);
+        await using (var conn = await t.Db.OpenAsync())
+            await Database.ExecAsync(conn,
+                "CREATE TRIGGER no_copies BEFORE INSERT ON Tasks BEGIN SELECT RAISE(ABORT, 'insert refused'); END;");
+
+        await Assert.ThrowsAnyAsync<Exception>(() => t.Tasks.SetCompletedAsync(a.Id, true));
+
+        var only = Assert.Single(await All(t));
+        Assert.False(only.IsCompleted);
+        Assert.Null(only.CompletedAt);
+        Assert.Null(only.NextTaskId);
+    }
+
+    [Fact]
+    public async Task A_series_with_no_next_date_ticks_normally()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await Make(t, new DateTime(9990, 12, 31), false, RepeatRule.Yearly, anchor: 31);
+        var result = await t.Tasks.SetCompletedAsync(a.Id, true);
+        Assert.Equal(new TickResult(), result);
+        Assert.Single(await All(t));
+    }
+}
