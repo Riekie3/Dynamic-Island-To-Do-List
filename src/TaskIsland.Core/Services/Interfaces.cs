@@ -2,6 +2,10 @@ using TaskIsland.Core.Models;
 
 namespace TaskIsland.Core.Services;
 
+/// <summary>What ticking or unticking changed besides the task itself.</summary>
+public sealed record TickResult(long? NextTaskId = null, DateTime? NextDue = null, bool NextHasTime = false,
+    bool NextRemoved = false);
+
 /// <summary>Task storage (PLAN.md section 4.2). Every call is committed immediately.</summary>
 public interface ITaskRepository
 {
@@ -24,7 +28,11 @@ public interface ITaskRepository
     /// </summary>
     Task UpdateAsync(TaskItem item);
 
-    Task SetCompletedAsync(long id, bool completed);
+    /// <summary>
+    /// The one way to tick or untick a task (checkbox, reminder "Done", focus "Done"): everything that goes with it happens
+    /// in a single transaction. Ticking or unticking a task that is already in that state changes nothing.
+    /// </summary>
+    Task<TickResult> SetCompletedAsync(long id, bool completed);
 
     Task SoftDeleteAsync(long id);
     Task RestoreAsync(long id);

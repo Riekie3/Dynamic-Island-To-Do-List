@@ -239,3 +239,61 @@ public sealed class UpgradeFrom110Tests : IDisposable
         Assert.Equal(7, await c2.ScalarAsync<long>(null, "SELECT COUNT(*) FROM Tasks"));
     }
 }
+
+/// <summary>Ticking is one transaction and one method (docs/V1.2-BUILD.md, A3).</summary>
+public class TickTests
+{
+    private const long P = TestDb.PersonalId;
+
+    [Fact]
+    public async Task Ticking_twice_keeps_the_first_completion_time()
+    {
+        using var t = await TestDb.CreateAsync();
+        var task = await t.Tasks.AddAsync(P, "a", Priority.Medium);
+        await t.Tasks.SetCompletedAsync(task.Id, true);
+        var first = (await t.Tasks.GetAllAsync()).Single().CompletedAt;
+        t.Clock.Advance(TimeSpan.FromHours(3));
+        var again = await t.Tasks.SetCompletedAsync(task.Id, true);
+
+        Assert.Equal(new TickResult(), again);
+        var read = (await t.Tasks.GetAllAsync()).Single();
+        Assert.Equal(first, read.CompletedAt);
+        Assert.True(read.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Unticking_an_open_task_changes_nothing()
+    {
+        using var t = await TestDb.CreateAsync();
+        var task = await t.Tasks.AddAsync(P, "a", Priority.Medium);
+        var before = (await t.Tasks.GetAllAsync()).Single().UpdatedAt;
+        t.Clock.Advance(TimeSpan.FromHours(1));
+        await t.Tasks.SetCompletedAsync(task.Id, false);
+        Assert.Equal(before, (await t.Tasks.GetAllAsync()).Single().UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Ticking_clears_the_snooze()
+    {
+        using var t = await TestDb.CreateAsync();
+        var task = await t.Tasks.InsertAsync(new TaskItem
+        {
+            ListId = P, Title = "a", DueDate = new DateTime(2026, 12, 20, 9, 0, 0), DueHasTime = true,
+            SnoozedUntil = new DateTime(2026, 12, 20, 9, 10, 0),
+        });
+        await t.Tasks.SetCompletedAsync(task.Id, true);
+        Assert.Null((await t.Tasks.GetAllAsync()).Single().SnoozedUntil);
+    }
+
+    [Fact]
+    public async Task Unticking_restores_an_open_task_without_a_completion_time()
+    {
+        using var t = await TestDb.CreateAsync();
+        var task = await t.Tasks.AddAsync(P, "a", Priority.Medium);
+        await t.Tasks.SetCompletedAsync(task.Id, true);
+        await t.Tasks.SetCompletedAsync(task.Id, false);
+        var read = (await t.Tasks.GetAllAsync()).Single();
+        Assert.False(read.IsCompleted);
+        Assert.Null(read.CompletedAt);
+    }
+}

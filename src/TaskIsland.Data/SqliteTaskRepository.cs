@@ -47,8 +47,17 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
 
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginAsync();
+        long id = await InsertCoreAsync(conn, tx, item, title, description, created, updated, anchor, snoozedUntil);
+        await tx.CommitAsync();
+        return await GetAsync(conn, null, id) ?? throw new InvalidOperationException("The new task could not be read back.");
+    }
+
+    /// <summary>Writes one task row inside the caller's transaction (also used when ticking a repeating task) and returns its id.</summary>
+    private static async Task<long> InsertCoreAsync(SqliteConnection conn, SqliteTransaction tx, TaskItem item, string title,
+        string? description, DateTime created, DateTime updated, int? anchor, string? snoozedUntil)
+    {
         long order = await NextOrderAsync(conn, tx, item.ListId, item.Priority);
-        long id = (await conn.ScalarAsync<long>(tx, """
+        return (await conn.ScalarAsync<long>(tx, """
             INSERT INTO Tasks (ListId, Title, Description, Priority, IsCompleted, CreatedAt, UpdatedAt, CompletedAt,
                                DueDate, DueHasTime, SortOrder, SnoozedUntil, RepeatRule, RepeatAnchorDay)
             VALUES (@list, @title, @desc, @prio, @done, @created, @updated, @completedAt, @due, @hasTime, @order,
@@ -62,8 +71,6 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             ("@due", item.DueDate is { } d ? IsoDate.ToLocalString(d, item.DueHasTime) : null),
             ("@hasTime", item.DueDate is not null && item.DueHasTime ? 1 : 0), ("@order", order),
             ("@snooze", snoozedUntil), ("@rule", Sql.RuleText(item.RepeatRule)), ("@anchor", anchor)));
-        await tx.CommitAsync();
-        return await GetAsync(conn, id) ?? throw new InvalidOperationException("The new task could not be read back.");
     }
 
     public async Task MoveToListAsync(long id, long targetListId)
@@ -127,14 +134,22 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         await tx.CommitAsync();
     }
 
-    public async Task SetCompletedAsync(long id, bool completed)
+    public async Task<TickResult> SetCompletedAsync(long id, bool completed)
     {
         var now = IsoDate.ToUtcString(clock.UtcNow);
         await using var conn = await db.OpenAsync();
-        int n = await conn.ExecAsync(null,
-            "UPDATE Tasks SET IsCompleted = @done, CompletedAt = @at, UpdatedAt = @now WHERE Id = @id",
+        await using var tx = await conn.BeginAsync();
+        var task = await GetAsync(conn, tx, id) ?? throw new InvalidOperationException("Task not found.");
+        if (task.IsCompleted == completed) return new TickResult();
+
+        await conn.ExecAsync(tx, """
+            UPDATE Tasks SET IsCompleted = @done, CompletedAt = @at, UpdatedAt = @now,
+                             SnoozedUntil = CASE WHEN @done = 1 THEN NULL ELSE SnoozedUntil END
+            WHERE Id = @id
+            """,
             ("@done", completed ? 1 : 0), ("@at", completed ? now : null), ("@now", now), ("@id", id));
-        if (n == 0) throw new InvalidOperationException("Task not found.");
+        await tx.CommitAsync();
+        return new TickResult();
     }
 
     public async Task SoftDeleteAsync(long id)
@@ -242,9 +257,9 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         await tx.CommitAsync();
     }
 
-    private static async Task<TaskItem?> GetAsync(SqliteConnection conn, long id)
+    private static async Task<TaskItem?> GetAsync(SqliteConnection conn, SqliteTransaction? tx, long id)
     {
-        await using var cmd = conn.Cmd(null, $"SELECT {Sql.TaskColumns} FROM Tasks WHERE Id = @id", ("@id", id));
+        await using var cmd = conn.Cmd(tx, $"SELECT {Sql.TaskColumns} FROM Tasks WHERE Id = @id", ("@id", id));
         await using var r = await cmd.ExecuteReaderAsync();
         return await r.ReadAsync() ? Sql.ReadTask(r) : null;
     }
