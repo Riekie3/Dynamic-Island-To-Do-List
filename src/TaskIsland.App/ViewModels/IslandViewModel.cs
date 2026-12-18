@@ -410,27 +410,33 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
 
     private async Task ToggleAsync(TaskItemViewModel row, bool completed)
     {
-        bool ok = await RunAsync(completed ? "tick the task" : "untick the task", async () =>
-        {
-            var tick = await _tasksRepo.SetCompletedAsync(row.Id, completed);
-            if (!completed) _streak.Undo();
-
-            // Does the row still belong in this view? If not it lingers for 2 s (tick + strikethrough), then slides out.
-            bool belongs = Filter == TaskFilter.All || (Filter == TaskFilter.Active) == !completed;
-            if (belongs) CancelLinger(row.Id);
-            else if (_settings.CompletedFadeOut) StartLinger(row.Id);
-            else CancelLinger(row.Id);
-
-            bool high = row.Priority == Priority.High;
-            // The next task of a repeating one slides in by itself (it is not the ticked row, which lingers for 2 s).
-            await ReloadAsync(enter: tick.NextTaskId is { } next ? new HashSet<long> { next } : null);
-            if (completed) ReactToTick(high);
-            if (tick.NextDue is { } nextDue)
-                ShowNotice("Next: " + DueLabel.Format(nextDue, tick.NextHasTime, false, _clock.Now), error: false);
-            else if (tick.NextRemoved)
-                ShowNotice("The next one was removed", error: false);
-        });
+        bool ok = await RunAsync(completed ? "tick the task" : "untick the task",
+            () => TickCoreAsync(row.Id, row.Priority == Priority.High, completed));
         if (!ok) row.SetCompletedSilently(!completed);
+    }
+
+    /// <summary>
+    /// The one tick path (the checkbox and the reminder's Done button both use it): database, 2 s linger, reload, the
+    /// face reaction and the "Next: ..." notice. Call it inside <see cref="RunAsync"/>.
+    /// </summary>
+    private async Task TickCoreAsync(long id, bool high, bool completed)
+    {
+        var tick = await _tasksRepo.SetCompletedAsync(id, completed);
+        if (!completed) _streak.Undo();
+
+        // Does the row still belong in this view? If not it lingers for 2 s (tick + strikethrough), then slides out.
+        bool belongs = Filter == TaskFilter.All || (Filter == TaskFilter.Active) == !completed;
+        if (belongs) CancelLinger(id);
+        else if (_settings.CompletedFadeOut) StartLinger(id);
+        else CancelLinger(id);
+
+        // The next task of a repeating one slides in by itself (it is not the ticked row, which lingers for 2 s).
+        await ReloadAsync(enter: tick.NextTaskId is { } next ? new HashSet<long> { next } : null);
+        if (completed) ReactToTick(high);
+        if (tick.NextDue is { } nextDue)
+            ShowNotice("Next: " + DueLabel.Format(nextDue, tick.NextHasTime, false, _clock.Now), error: false);
+        else if (tick.NextRemoved)
+            ShowNotice("The next one was removed", error: false);
     }
 
     private void ReactToTick(bool high)

@@ -21,11 +21,14 @@ public static class SnoozeRules
         };
     }
 
-    /// <summary>"Snoozed to 3:10 PM" or "Snoozed to Tomorrow 9:00 AM": see <see cref="DueLabel"/> for the day words.</summary>
-    public static string Words(SnoozeChoice choice) => choice switch
+    /// <summary>
+    /// "Snoozed to 3:10 PM" (today) or "Snoozed to Tomorrow 9:00 AM" (another day): the row line and the bar text.
+    /// </summary>
+    public static string Label(DateTime untilLocal, DateTime nowLocal)
     {
-        SnoozeChoice.TenMinutes => "10 min",
-        SnoozeChoice.OneHour => "1 hour",
-        _ => "Tomorrow",
-    };
+        string when = untilLocal.Date == nowLocal.Date
+            ? untilLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)
+            : DueLabel.Format(untilLocal, hasTime: true, isCompleted: true, nowLocal);
+        return "Snoozed to " + when;
+    }
 }

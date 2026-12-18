@@ -17,6 +17,14 @@ public class SnoozeRulesTests
     public void Until(SnoozeChoice choice, string now, string expected) =>
         Assert.Equal(DateTime.Parse(expected), SnoozeRules.Until(choice, DateTime.Parse(now)));
 
+    [Theory]
+    [InlineData("2026-12-16 15:10:00", "2026-12-16 15:00:00", "Snoozed to 3:10 PM")]
+    [InlineData("2026-12-17 09:00:00", "2026-12-16 15:00:00", "Snoozed to Tomorrow 9:00 AM")]
+    [InlineData("2026-12-17 00:05:00", "2026-12-16 23:55:00", "Snoozed to Tomorrow 12:05 AM")]
+    [InlineData("2026-12-16 09:00:00", "2026-12-16 08:59:00", "Snoozed to 9:00 AM")]
+    public void Label(string until, string now, string expected) =>
+        Assert.Equal(expected, SnoozeRules.Label(DateTime.Parse(until), DateTime.Parse(now)));
+
     [Fact]
     public void Every_choice_is_in_the_future()
     {
@@ -112,5 +120,46 @@ public class SnoozeSchedulerTests
         var past = Snoozed(3);
         past.SnoozedUntil = new DateTime(2026, 12, 16, 9, 1, 0);
         Assert.Equal(now.Date.AddDays(1), DueRefresh.NextMoment([past], now));
+    }
+}
+
+public class ReminderNoticeTests
+{
+    private static readonly DateTime Due = new(2026, 12, 16, 9, 0, 0);
+    private static string? Name(long id) => "Personal";
+
+    [Fact]
+    public void A_notice_carries_the_ids_of_its_tasks()
+    {
+        var a = Task(1, due: Due, hasTime: true);
+        var b = Task(2, due: Due, hasTime: true);
+        var one = ReminderText.Describe([new(a, Due)], late: false, Name)!;
+        var two = ReminderText.Describe([new(a, Due), new(b, Due)], late: false, Name)!;
+        var early = ReminderText.DescribeEarly([new(a, Due.AddHours(-1), true), new(b, Due.AddHours(-1), true)], 60, Name)!;
+        Assert.Equal([1L], one.TaskIds);
+        Assert.Equal([1L, 2L], two.TaskIds);
+        Assert.Equal([1L, 2L], early.TaskIds);
+        Assert.Equal([1L], ReminderText.DescribeEarly([new(a, Due.AddHours(-1), true)], 60, Name)!.TaskIds);
+    }
+
+    [Fact]
+    public void One_snoozed_task_says_reminder_not_due_now_or_overdue()
+    {
+        var t = Task(1, "Call Ali", due: Due, hasTime: true);
+        t.SnoozedUntil = Due.AddMinutes(10);
+        var on_time = ReminderText.Describe([new(t, Due.AddMinutes(10))], late: false, Name)!;
+        var late = ReminderText.Describe([new(t, Due.AddMinutes(10))], late: true, Name)!;
+        Assert.Equal("⏰ Reminder: Call Ali", on_time.Text);
+        Assert.Equal("⏰ Reminder: Call Ali", late.Text);
+        Assert.Equal("⏰ Call Ali", on_time.PillText);
+        Assert.Equal("⏰ Call Ali", late.PillText);
+    }
+
+    [Fact]
+    public void Unsnoozed_wording_is_unchanged()
+    {
+        var t = Task(1, "Call Ali", due: Due, hasTime: true);
+        Assert.Equal("⏰ Due now: Call Ali", ReminderText.Describe([new(t, Due)], late: false, Name)!.Text);
+        Assert.Equal("⏰ Overdue: Call Ali", ReminderText.Describe([new(t, Due)], late: true, Name)!.Text);
     }
 }
