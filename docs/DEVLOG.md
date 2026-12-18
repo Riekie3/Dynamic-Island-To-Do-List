@@ -948,3 +948,37 @@ real-installer probe skipped (TaskIsland is already installed). Defender signatu
 `AF5AAEA87E544025369155589D5033493442CF6BC2E88C957173AD7D769D5E13`, portable
 `4BB24D1BC1D22ECBFE76E3AB2D393F9CDC77CD316CBCAD6C412E22D28E0E5B86`. Tagged `v1.1.0` and published on GitHub with
 both files.
+
+## 1.2.0 phase A: base (2026-12-19)
+
+Built on Sonnet 5.5 from docs/V1.2-BUILD.md; one commit per step (A1 2f991f6, A2 9239fa4, A3 442a357, A4 f315f92, A5 22cebf6).
+No visible change in the app yet.
+
+- **A1** `Database.BeforeUpgrade` runs before an existing database (version 1 or higher, below the latest) is changed; the app
+  wires it to `BackupService.BackupBeforeUpgradeAsync`, which writes `pre-upgrade-v<old version>-<date>.db` in Backups. If the
+  copy fails, `InitializeAsync` throws "...Nothing was changed." and the database is untouched. A new file makes no copy. The
+  daily clean-up only matches `taskisland-*.db`, so the copy stays.
+- **A2** Migration 3 adds `SnoozedUntil`, `RepeatRule`, `RepeatAnchorDay`, `NextTaskId` (columns 15 to 18 in `Sql.TaskColumns`).
+  Insert and update write the first three; update clears the snooze when the due date or time changes, keeps the anchor when only
+  the time changes, and refuses a rule without a due date. `NextTaskId` is only set by the tick in phase B.
+- **A3** `ITaskRepository.SetCompletedAsync` returns `TickResult` (empty for now), runs in one transaction, does nothing when the
+  task is already in that state and clears the snooze on tick. `InsertCoreAsync` is split out for phase B.
+- **A4** `TaskScope` (All, List, Today) with `TaskSorter.Apply` and `TaskStats.Compute` overloads; the `long?` overloads remain.
+  Today order: late first, then due moment, priority, id. `SelectedListId` accepts -1. Nothing in the app uses Today yet.
+- **A5** Export format 2 writes `snoozedUntil`, `repeat`, `repeatAnchorDay` only when set; import reads 1 and 2, validates them,
+  merge and replace keep them. Two old test values changed on purpose: the header test expects 2, and "format 2 is refused" is
+  now "format 3 is refused".
+
+Tests: 409 Core + 175 Data = 584, all green, build 0 warnings (was 505). New: UpgradeSafetyTests, RepeatSnoozeStorageTests
+(storage, tick, upgrade from the 1.1.0 fixture), TaskScopeTests, SelectedListSettingTests, JsonTransferFormat2Tests,
+ImportRepeatTests.
+
+Real run (A6): a copy of the 1.1.0 fixture in a temporary data folder, Debug build with `--demo panel`: it started, showed the 6
+open tasks, wrote `pre-upgrade-v2-*.db` (still version 2, 7 tasks) and upgraded the live file to version 3 (7 tasks, new columns).
+Not run: the old UI scripts (nothing visible changed in phase A), the owner's real data (not touched).
+
+**Handoff to phase B.** `TickResult` is empty everywhere; B2 fills `NextTaskId`, `NextDue`, `NextHasTime`, `NextRemoved`. Use
+`InsertCoreAsync(conn, tx, item, title, description, created, updated, anchor, snoozedUntil)` inside the tick transaction, and
+`GetAsync(conn, tx, id)` for reads inside it. `UpdateAsync` already validates "a repeat needs a due date" and the anchor rules.
+The 1.1.0 fixture is `tests/TaskIsland.Data.Tests/Fixtures/taskisland-1.1.0.db` (copy it, never open it in place). Next:
+V1.2-BUILD.md phase B, step B1 (`RepeatRules.Next`, with the table in the guide).
