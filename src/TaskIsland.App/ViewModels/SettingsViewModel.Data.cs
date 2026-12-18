@@ -62,7 +62,7 @@ public sealed partial class SettingsViewModel
     {
         Status("");
         long? only = null;
-        if (Island.SelectedListId != 0 && Island.ListName(Island.SelectedListId) is { } current)
+        if (Island.SelectedListId > 0 && Island.ListName(Island.SelectedListId) is { } current)
         {
             int pick = DialogWindow.Choose(Owner, "Export JSON", "Which lists do you want to export?",
                 new DialogButton("All lists", DialogButtonKind.Primary), new DialogButton($"Only \"{current}\""));

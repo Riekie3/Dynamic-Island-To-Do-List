@@ -204,3 +204,14 @@ public class SelectedListSettingTests
         Assert.Equal(-1, AppSettings.FromDictionary(s.ToDictionary()).SelectedListId);
     }
 }
+
+public class PillCountScopeSettingTests
+{
+    [Theory]
+    [InlineData("AllLists", PillCountScope.AllLists)]
+    [InlineData("SelectedList", PillCountScope.SelectedList)]
+    [InlineData("Today", PillCountScope.Today)]
+    [InlineData("Tomorrow", PillCountScope.AllLists)]
+    public void Pill_count_scope_reads_today_and_ignores_nonsense(string text, PillCountScope expected) =>
+        Assert.Equal(expected, AppSettings.FromDictionary(new Dictionary<string, string> { [AppSettings.Keys.PillCountScope] = text }).PillCountScope);
+}

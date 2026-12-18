@@ -1038,7 +1038,7 @@ public partial class IslandWindow : Window
 
     /// <summary>
     /// Esc closes the innermost thing first: a dialog card, the open edit form, the typed text, and only then the panel.
-    /// Ctrl+1…9 jump to a list, Ctrl+0 shows All lists, Ctrl+Tab / Ctrl+Shift+Tab cycle (PLAN.md section 6.4).
+    /// Ctrl+1…9 jump to a list, Ctrl+0 shows All lists, Ctrl+D shows Today, Ctrl+Tab / Ctrl+Shift+Tab cycle (PLAN.md section 6.4).
     /// </summary>
     private bool HandlePanelKey(KeyEventArgs e)
     {
@@ -1063,6 +1063,12 @@ public partial class IslandWindow : Window
         if (digit >= 0)
         {
             _vm.SelectChipAt(digit);
+            e.Handled = true;
+            return true;
+        }
+        if (e.Key == Key.D && mods == ModifierKeys.Control)
+        {
+            _vm.SelectToday();   // Ctrl+D
             e.Handled = true;
             return true;
         }

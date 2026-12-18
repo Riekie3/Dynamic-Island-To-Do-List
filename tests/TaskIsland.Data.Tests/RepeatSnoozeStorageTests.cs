@@ -687,3 +687,35 @@ public class SnoozeStorageTests
         Assert.Equal([a.Id], await sim.CheckAsync(Due.AddHours(1)));
     }
 }
+
+/// <summary>Clearing exactly the completed tasks the Today view shows (docs/V1.2-BUILD.md, D2).</summary>
+public class ClearCompletedByIdsTests
+{
+    private const long P = TestDb.PersonalId;
+
+    [Fact]
+    public async Task Only_the_given_completed_tasks_are_cleared()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await t.Tasks.AddAsync(P, "a", Priority.Medium);
+        var b = await t.Tasks.AddAsync(P, "b", Priority.Medium);
+        var c = await t.Tasks.AddAsync(P, "c", Priority.Medium);   // open
+        await t.Tasks.SetCompletedAsync(a.Id, true);
+        await t.Tasks.SetCompletedAsync(b.Id, true);
+
+        int n = await t.Tasks.ClearCompletedAsync([a.Id, c.Id, 9999]);
+
+        Assert.Equal(1, n);                                          // c is open, 9999 does not exist
+        var left = (await t.Tasks.GetAllAsync()).Select(x => x.Id).ToHashSet();
+        Assert.DoesNotContain(a.Id, left);
+        Assert.Contains(b.Id, left);                                 // completed but not asked for
+        Assert.Contains(c.Id, left);
+    }
+
+    [Fact]
+    public async Task An_empty_list_clears_nothing()
+    {
+        using var t = await TestDb.CreateAsync();
+        Assert.Equal(0, await t.Tasks.ClearCompletedAsync(Array.Empty<long>()));
+    }
+}

@@ -122,13 +122,14 @@ public sealed partial class IslandViewModel
     /// <summary>One chip per list in order; chips of unchanged lists are kept so their bindings are not disturbed.</summary>
     private void RebuildChips()
     {
-        var byId = Chips.Where(c => !c.IsAll).ToDictionary(c => c.Id);
-        for (int i = Chips.Count - 1; i >= 1; i--)
+        // Chips[0] is All and Chips[1] is Today; the lists follow.
+        var byId = Chips.Where(c => !c.IsBuiltIn).ToDictionary(c => c.Id);
+        for (int i = Chips.Count - 1; i >= 2; i--)
             if (_lists.All(l => l.Id != Chips[i].Id)) Chips.RemoveAt(i);
         for (int i = 0; i < _lists.Count; i++)
         {
             var l = _lists[i];
-            int at = i + 1;
+            int at = i + 2;
             if (byId.TryGetValue(l.Id, out var chip) && Chips.Contains(chip))
             {
                 chip.Update(l);
@@ -158,7 +159,7 @@ public sealed partial class IslandViewModel
     [RelayCommand]
     private void RenameList(ListChipViewModel? chip)
     {
-        if (chip is null || chip.IsAll) return;
+        if (chip is null || chip.IsBuiltIn) return;
         CancelTransientUi();
         ListEditor = new ListEditorViewModel(chip.Id, chip.Name, chip.ColorHex);
     }
@@ -213,14 +214,14 @@ public sealed partial class IslandViewModel
     // ---- colour, order ----
 
     public Task SetListColorAsync(ListChipViewModel chip, string hex) =>
-        chip.IsAll ? Task.CompletedTask : RunAsync("change the colour", async () =>
+        chip.IsBuiltIn ? Task.CompletedTask : RunAsync("change the colour", async () =>
         {
             await _listsRepo.SetColorAsync(chip.Id, hex);
             await ReloadAsync();
         });
 
     public Task MoveListAsync(ListChipViewModel chip, int direction) =>
-        RunAsync("move the list", async () =>
+        chip.IsBuiltIn ? Task.CompletedTask : RunAsync("move the list", async () =>
         {
             var ids = _lists.Select(l => l.Id).ToList();
             int from = ids.IndexOf(chip.Id), to = from + Math.Sign(direction);
@@ -232,7 +233,7 @@ public sealed partial class IslandViewModel
 
     /// <summary>Drag and drop: puts the list at <paramref name="slot"/> (0 = first, Lists.Count = after the last).</summary>
     public Task MoveListToAsync(ListChipViewModel chip, int slot) =>
-        chip.IsAll ? Task.CompletedTask : RunAsync("move the list", async () =>
+        chip.IsBuiltIn ? Task.CompletedTask : RunAsync("move the list", async () =>
         {
             var ids = _lists.Select(l => l.Id).ToList();
             int from = ids.IndexOf(chip.Id);
@@ -257,7 +258,7 @@ public sealed partial class IslandViewModel
     [RelayCommand]
     private void OpenDeleteList(ListChipViewModel? chip)
     {
-        if (chip is null || chip.IsAll) return;
+        if (chip is null || chip.IsBuiltIn) return;
         if (_lists.Count <= 1)
         {
             ShowNotice("The last remaining list can't be deleted.", error: true);

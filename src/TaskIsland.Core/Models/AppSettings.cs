@@ -5,7 +5,7 @@ namespace TaskIsland.Core.Models;
 
 public enum ThemeMode { Dark, Light, System }
 public enum DensityMode { Comfortable, Compact }
-public enum PillCountScope { AllLists, SelectedList }
+public enum PillCountScope { AllLists, SelectedList, Today }
 /// <summary>How often the mascot pops up on its own (PLAN.md section 6.8).</summary>
 public enum IdleReactions { Off, Rare, Normal, Lively }
 /// <summary>Small idle movements of the face between reactions: blinks, glances, breathing (PLAN.md section 6.8).</summary>

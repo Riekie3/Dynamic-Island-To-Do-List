@@ -58,7 +58,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<string> ListSwitcherOptions { get; } = ["Chips", "Drop-down"];
     public IReadOnlyList<string> IdleOptions { get; } = ["Off", "Rare", "Normal", "Lively"];
     public IReadOnlyList<string> CompanionOptions { get; } = ["Off", "Calm", "Lively"];
-    public IReadOnlyList<string> PillScopeOptions { get; } = ["All lists", "Selected list"];
+    public IReadOnlyList<string> PillScopeOptions { get; } = ["All lists", "Selected list", "Today"];
     public IReadOnlyList<string> LeadOptions { get; } = ["Off", "5 minutes", "15 minutes", "30 minutes", "1 hour", "2 hours", "1 day"];
     public IReadOnlyList<string> AlertWidthOptions { get; } =
         ["Compact", "30% of the screen", "40% of the screen", "50% of the screen", "60% of the screen", "75% of the screen", "Full width"];

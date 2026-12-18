@@ -22,6 +22,7 @@ namespace TaskIsland.App.ViewModels;
 public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
 {
     private static readonly Color AllColor = Color.FromRgb(0x2F, 0x8C, 0xFF);
+    private static readonly Color TodayColor = Color.FromRgb(0xFF, 0x9F, 0x0A);
     private static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan NoticeTime = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan SlideOutDelay = TimeSpan.FromSeconds(2);
@@ -59,6 +60,8 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         _selectedListId = settings.SelectedListId;
         _quickAddListId = settings.DefaultListId;
         Chips.Add(new ListChipViewModel(0, "All", AllColor) { IsSelected = _selectedListId == 0 });
+        // Today is a view, not a list: it sits right after All and has its own colour.
+        Chips.Add(new ListChipViewModel(TaskScope.TodayId, "Today", TodayColor) { ColorHex = "#FF9F0A", IsSelected = _selectedListId == TaskScope.TodayId });
         _lastDay = _clock.Now.Date;
         _undoTimer = OneShot(UndoTime, () => _ = ExpireUndoAsync());
         _noticeTimer = OneShot(NoticeTime, HideNotice);
@@ -110,10 +113,14 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     [ObservableProperty] private string _noticeText = "";
     [ObservableProperty] private bool _noticeIsError;
 
-    public bool ShowQuickAddList => SelectedListId == 0;
+    /// <summary>In All lists and in Today a new task goes to the list picked on the quick-add chip.</summary>
+    public bool ShowQuickAddList => SelectedListId <= 0;
+
+    /// <summary>What the panel shows now: all lists, one list, or Today.</summary>
+    private TaskScope Scope() => TaskScope.FromId(SelectedListId, _clock.Now);
 
     /// <summary>Dragging is allowed in the Active filter of a single list only (PLAN.md section 6.4).</summary>
-    public bool CanReorder => Filter == TaskFilter.Active && SelectedListId != 0;
+    public bool CanReorder => Filter == TaskFilter.Active && SelectedListId > 0;
 
     /// <summary>The row whose edit form is open (only one at a time).</summary>
     public TaskItemViewModel? Editing { get; private set; }
@@ -142,7 +149,8 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         _tasksById = _tasks.ToDictionary(t => t.Id);
         if (_lists.Count > 0 && _settings.DefaultListId != 0 && _lists.All(l => l.Id != _settings.DefaultListId))
             _settings.DefaultListId = _lists[0].Id;
-        if (SelectedListId != 0 && _lists.All(l => l.Id != SelectedListId)) SelectListInternal(0);
+        // Only a real list can be "gone"; Today (-1) and All (0) always exist.
+        if (SelectedListId > 0 && _lists.All(l => l.Id != SelectedListId)) SelectListInternal(0);
         if (_lists.All(l => l.Id != QuickAddListId)) QuickAddListId = DefaultListId();
         RebuildChips();
         UpdateQuickAddList();
@@ -299,11 +307,17 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         if (chip is not null) SelectedListId = chip.Id;
     }
 
-    /// <summary>Ctrl+1…9 / Ctrl+0 / Ctrl+Tab (PLAN.md section 6.4). Index 0 is All.</summary>
-    public void SelectChipAt(int index)
+    /// <summary>
+    /// Ctrl+0 shows All lists; Ctrl+1…9 the first to ninth real list (Today sits between, so digit 1 is Chips[2]).
+    /// Ctrl+D shows Today.
+    /// </summary>
+    public void SelectChipAt(int digit)
     {
+        int index = digit == 0 ? 0 : digit + 1;
         if (index >= 0 && index < Chips.Count) SelectedListId = Chips[index].Id;
     }
+
+    public void SelectToday() => SelectedListId = TaskScope.TodayId;
 
     public void SelectNextChip(int step)
     {
@@ -392,7 +406,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         var typed = Typed(typedText);
         var title = typed.Matched ? typed.Title : typedText;
         if (title.Length > TaskItem.MaxTitleLength) title = title[..TaskItem.MaxTitleLength];
-        long listId = SelectedListId != 0 ? SelectedListId : QuickAddListId;
+        long listId = SelectedListId > 0 ? SelectedListId : QuickAddListId;
         var priority = NewPriority;
         await RunAsync("add the task", async () =>
         {
@@ -449,7 +463,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         _director.Request(reaction);
     }
 
-    private bool InScope(TaskItem t) => SelectedListId == 0 || t.ListId == SelectedListId;
+    private bool InScope(TaskItem t) => Scope().Contains(t);
 
     private void StartLinger(long id)
     {
@@ -557,7 +571,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         await RunAsync("clear the completed tasks", async () =>
         {
             var ids = _tasks.Where(t => t.IsCompleted).Select(t => t.Id).ToList();
-            cleared = await _tasksRepo.ClearCompletedAsync(null);
+            cleared = await _tasksRepo.ClearCompletedAsync();
             await ReloadAsync(leave: RowLeave.SlideOut);
             if (cleared > 0) ShowUndo(cleared == 1 ? "1 completed task cleared" : $"{cleared} completed tasks cleared", ids);
         });
@@ -575,7 +589,8 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             ShowNotice("No completed tasks to clear.", error: false);
             return;
         }
-        string where = SelectedListId == 0 ? "in all lists" : $"in {_lists.FirstOrDefault(l => l.Id == SelectedListId)?.Name}";
+        string where = SelectedListId == TaskScope.TodayId ? "finished today"
+            : SelectedListId == 0 ? "in all lists" : $"in {_lists.FirstOrDefault(l => l.Id == SelectedListId)?.Name}";
         Confirm = new ConfirmViewModel(
             "Clear completed tasks?",
             $"{done.Count} completed {(done.Count == 1 ? "task" : "tasks")} {where} will be removed. You can undo this for 5 seconds.",
@@ -587,7 +602,10 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         var ids = _tasks.Where(t => t.IsCompleted && InScope(t)).Select(t => t.Id).ToList();
         await RunAsync("clear the completed tasks", async () =>
         {
-            int n = await _tasksRepo.ClearCompletedAsync(SelectedListId == 0 ? null : SelectedListId);
+            // Today clears exactly the rows it shows; a list or All lists clears by list.
+            int n = SelectedListId == TaskScope.TodayId
+                ? await _tasksRepo.ClearCompletedAsync(ids)
+                : await _tasksRepo.ClearCompletedAsync(SelectedListId == 0 ? (long?)null : SelectedListId);
             await ReloadAsync(leave: RowLeave.SlideOut);
             if (n > 0) ShowUndo(n == 1 ? "1 completed task cleared" : $"{n} completed tasks cleared", ids);
         });
@@ -735,7 +753,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     /// <summary>The tasks to show now. A row that was just ticked (or unticked) stays for its 2 s even though it no longer matches.</summary>
     private IReadOnlyList<TaskItem> VisibleTasks()
     {
-        long? scope = SelectedListId == 0 ? null : SelectedListId;
+        var scope = Scope();
         if (_lingering.Count == 0) return TaskSorter.Apply(_tasks, Filter, scope, _lists);
         var projected = _tasks.Select(t =>
         {
@@ -756,7 +774,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     {
         var nowLocal = _clock.Now;
         var listsById = _lists.ToDictionary(l => l.Id);
-        bool showList = SelectedListId == 0;
+        bool showList = SelectedListId <= 0;
         var desired = VisibleTasks();
         var wanted = desired.Select(t => t.Id).ToHashSet();
 
@@ -803,7 +821,8 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     }
 
     private string ScopeName() =>
-        SelectedListId != 0 && _lists.FirstOrDefault(l => l.Id == SelectedListId) is { } l ? l.Name : "all lists";
+        SelectedListId == TaskScope.TodayId ? "Today"
+        : SelectedListId > 0 && _lists.FirstOrDefault(l => l.Id == SelectedListId) is { } l ? l.Name : "all lists";
 
     /// <summary>
     /// Recomputes everything that depends on the clock: the rows' due labels and overdue styling, the counts and the
@@ -815,6 +834,11 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         var nowLocal = _clock.Now;
         foreach (var row in Tasks) row.UpdateDue(nowLocal);
         RefreshCounts();
+
+        // Today depends on the date and on which tasks are late (late ones come first): when the rows should be another set
+        // or order now (midnight, a task became late), reconcile them. Nothing happens when they are already right.
+        if (SelectedListId == TaskScope.TodayId && !Tasks.Select(r => r.Id).SequenceEqual(VisibleTasks().Select(t => t.Id)))
+            _ = RunAsync("refresh Today", () => ReconcileAsync());
 
         if (nowLocal.Date != _lastDay)
         {
@@ -836,16 +860,22 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private void RefreshCounts()
     {
         var nowLocal = _clock.Now;
-        long? scope = SelectedListId == 0 ? null : SelectedListId;
+        var scope = Scope();
         var s = TaskStats.Compute(_tasks, scope);
         ScopeOutstanding = s.Outstanding;
         ScopeFraction = s.Total == 0 ? 0 : s.Percent / 100.0;
         FooterText = $"{s.Total} total · {s.Completed} done · {s.Percent}%";
 
         foreach (var chip in Chips)
-            chip.Count = TaskStats.Compute(_tasks, chip.IsAll ? null : chip.Id).Outstanding;
+            chip.Count = TaskStats.Compute(_tasks,
+                chip.IsAll ? TaskScope.All : chip.IsToday ? TaskScope.Today(nowLocal) : TaskScope.List(chip.Id)).Outstanding;
 
-        long? pillScope = _settings.PillCountScope == PillCountScope.SelectedList ? scope : null;
+        var pillScope = _settings.PillCountScope switch
+        {
+            PillCountScope.SelectedList => scope,
+            PillCountScope.Today => TaskScope.Today(nowLocal),
+            _ => TaskScope.All,
+        };
         var p = TaskStats.Compute(_tasks, pillScope);
         AllDone = p.Outstanding == 0;
         PillText = p.Outstanding switch { 0 => "All done", 1 => "1 task", var n => $"{n} tasks" };

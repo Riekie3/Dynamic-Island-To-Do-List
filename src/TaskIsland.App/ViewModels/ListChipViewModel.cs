@@ -5,7 +5,7 @@ using TaskIsland.Core.Services;
 
 namespace TaskIsland.App.ViewModels;
 
-/// <summary>One chip in the list switcher: All (Id 0) or a list, with its outstanding count.</summary>
+/// <summary>One chip in the list switcher: All (Id 0), Today (Id -1) or a list, with its outstanding count.</summary>
 public sealed partial class ListChipViewModel : ObservableObject
 {
     public ListChipViewModel(long id, string name, Color color)
@@ -17,6 +17,10 @@ public sealed partial class ListChipViewModel : ObservableObject
 
     public long Id { get; }
     public bool IsAll => Id == 0;
+    /// <summary>The Today view: a chip like a list, but not a list (no rename, colour, move or delete).</summary>
+    public bool IsToday => Id == TaskScope.TodayId;
+    /// <summary>All and Today: chips that are not real lists.</summary>
+    public bool IsBuiltIn => Id <= 0;
 
     [ObservableProperty] private string _name;
     [ObservableProperty] private Brush _colorBrush = Brushes.Transparent;

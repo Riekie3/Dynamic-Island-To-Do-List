@@ -245,6 +245,22 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             """, ("@now", now), ("@list", listId));
     }
 
+    public async Task<int> ClearCompletedAsync(IReadOnlyList<long> ids)
+    {
+        if (ids.Count == 0) return 0;
+        var now = IsoDate.ToUtcString(clock.UtcNow);
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginAsync();
+        int n = 0;
+        foreach (var id in ids.Distinct())
+            n += await conn.ExecAsync(tx, """
+                UPDATE Tasks SET DeletedAt = @now, UpdatedAt = @now
+                WHERE Id = @id AND IsCompleted = 1 AND DeletedAt IS NULL
+                """, ("@now", now), ("@id", id));
+        await tx.CommitAsync();
+        return n;
+    }
+
     public async Task SnoozeAsync(IReadOnlyList<long> ids, DateTime untilLocal)
     {
         if (ids.Count == 0) return;

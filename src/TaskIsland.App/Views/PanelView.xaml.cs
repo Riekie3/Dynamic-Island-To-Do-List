@@ -206,10 +206,10 @@ public partial class PanelView : UserControl
         return owner?.DataContext as ListChipViewModel;
     }
 
-    /// <summary>The All chip has no menu, and the move items are greyed out at the ends.</summary>
+    /// <summary>The All and Today chips have no menu, and the move items are greyed out at the ends.</summary>
     private void Chip_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: ListChipViewModel chip } el || chip.IsAll)
+        if (sender is not FrameworkElement { DataContext: ListChipViewModel chip } el || chip.IsBuiltIn)
         {
             e.Handled = true;
             return;
@@ -251,7 +251,7 @@ public partial class PanelView : UserControl
     private void QuickAddList_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = QuickAddListButton, Placement = PlacementMode.Top };
-        foreach (var chip in _vm.Chips.Where(c => !c.IsAll))
+        foreach (var chip in _vm.Chips.Where(c => !c.IsBuiltIn))
         {
             var item = new MenuItem { Header = chip.Name };
             System.Windows.Automation.AutomationProperties.SetName(item, "New tasks go to " + chip.Name);

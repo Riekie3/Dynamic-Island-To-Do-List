@@ -51,6 +51,9 @@ public interface ITaskRepository
     /// <summary>Soft-deletes completed tasks (all lists, or one list) so the action can be undone. Returns the count.</summary>
     Task<int> ClearCompletedAsync(long? listId = null);
 
+    /// <summary>Clears exactly these completed tasks (the Today view clears what it shows). Returns how many were removed.</summary>
+    Task<int> ClearCompletedAsync(IReadOnlyList<long> ids);
+
     Task MarkReminderShownAsync(long id);
 
     /// <summary>Marks the early reminder as shown (or deliberately skipped) so it never fires twice, also after a restart.</summary>

@@ -28,7 +28,7 @@ public partial class PanelView
     // ---- list chips: drag source ----
 
     private void Chip_PreviewMouseDown(object sender, MouseButtonEventArgs e) =>
-        _chipDragStart = sender is FrameworkElement { DataContext: ListChipViewModel { IsAll: false } } && !_vm.HasOverlay
+        _chipDragStart = sender is FrameworkElement { DataContext: ListChipViewModel { IsBuiltIn: false } } && !_vm.HasOverlay
             ? e.GetPosition(ChipStrip)
             : null;
 
@@ -77,7 +77,7 @@ public partial class PanelView
     private List<ChipSlot> ChipSlots()
     {
         var slots = new List<ChipSlot>();
-        for (int i = 1; i < ChipItems.Items.Count; i++)
+        for (int i = 2; i < ChipItems.Items.Count; i++)   // Chips[0] is All and Chips[1] is Today: neither can be moved
         {
             if (ChipItems.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement element) continue;
             if (element.DataContext is not ListChipViewModel chip) continue;

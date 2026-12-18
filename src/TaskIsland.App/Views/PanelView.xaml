@@ -248,7 +248,7 @@
                                                         <Button.Style>
                                                             <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsAll}" Value="True">
+                                                                    <DataTrigger Binding="{Binding IsBuiltIn}" Value="True">
                                                                         <Setter Property="Visibility" Value="Collapsed"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
