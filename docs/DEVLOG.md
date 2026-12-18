@@ -982,3 +982,31 @@ Not run: the old UI scripts (nothing visible changed in phase A), the owner's re
 `GetAsync(conn, tx, id)` for reads inside it. `UpdateAsync` already validates "a repeat needs a due date" and the anchor rules.
 The 1.1.0 fixture is `tests/TaskIsland.Data.Tests/Fixtures/taskisland-1.1.0.db` (copy it, never open it in place). Next:
 V1.2-BUILD.md phase B, step B1 (`RepeatRules.Next`, with the table in the guide).
+
+## 1.2.0 phase B: dates (2026-12-19)
+
+Built on Sonnet 5.5 from docs/V1.2-BUILD.md; one commit per step (B1 d8ad8e7, B2 62c7294, B3 e36c333, B4 4e79b51, B5 13c2489, B6 this one).
+
+- **B1** `RepeatRules.Next/First/Label` (Core, pure). All 21 rows of the guide's table pass, plus 1,000 random cases and a
+  daily task due in 1900 returns at once (it jumps near now first).
+- **B2** Ticking a repeating task creates the next one inside the tick transaction (`CreateNextAsync`); unticking removes an
+  untouched next task (`RemoveNextAsync`), or, if the owner edited, snoozed or ticked it, keeps it and ends the old repeat.
+  "Untouched" = open, `UpdatedAt == CreatedAt`, not snoozed; reminder marks and reordering do not change `UpdatedAt`.
+  `TickResult` now carries `NextTaskId`, `NextDue`, `NextHasTime`, `NextRemoved`.
+- **B3** Repeat row in the edit form (ChoiceChip buttons "Repeat never" ... "Repeat yearly"), repeat label with icon after the
+  due text on open tasks, "Next: <date>" and "The next one was removed" notices. Choosing a rule with no date sets today;
+  clearing the due date sets Never; saving a rule without a date shows "A repeating task needs a due date."
+- **B4** `QuickAddParser` (English only, `[GeneratedRegex]` with 50 ms timeouts, text over 500 characters is left alone). All 51
+  rows of the guide's table pass; random and odd input never throws and stays under 100 ms.
+- **B5** Preview line under the add box (clock icon, accent text, "Ignore the date" cross). `AddAsync` uses the parsed title,
+  due, has-time and repeat unless ignored; the box clears by comparing the typed text, not the cleaned title.
+  `ITaskRepository.AddAsync` has a new last parameter `RepeatRule? repeat = null`.
+- **B6** `tools/ui-tests/repeat.ps1` (21 checks, all pass on the Debug build).
+
+Tests: 503 Core + 190 Data = 693, all green, build 0 warnings (586 before phase B).
+
+Notes for later phases:
+- `repeat.ps1` starts from an empty list and turns `CollapseOnClickOutside` off in its own temporary data: the panel only draws
+  rows that fit, and it closes when another window takes the focus (the owner's installed TaskIsland runs at the same time).
+- The preview text uses `DueLabel.Format(due, hasTime, isCompleted: true, now)` so a time already passed does not say "Overdue".
+- Not run: the older UI scripts (t1, listswitcher, and so on). The panel's add area changed, so run them before the release.
