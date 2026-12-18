@@ -191,7 +191,7 @@ public static partial class JsonTransfer
                 if (el.TryGetProperty("repeat", out var repeatEl) && repeatEl.ValueKind != JsonValueKind.Null)
                 {
                     var text = repeatEl.ValueKind == JsonValueKind.String ? repeatEl.GetString() : null;
-                    if (text is null || int.TryParse(text, out _) || !Enum.TryParse<RepeatRule>(text, ignoreCase: true, out var rule)
+                    if (text is null || text.Contains(',') || int.TryParse(text, out _) || !Enum.TryParse<RepeatRule>(text, ignoreCase: true, out var rule)
                         || !Enum.IsDefined(rule))
                         throw new ImportValidationException($"{where}: the repeat must be Daily, Weekdays, Weekly, Monthly or Yearly.");
                     if (due is null)

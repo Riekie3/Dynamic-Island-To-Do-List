@@ -346,6 +346,7 @@ public class JsonTransferFormat2Tests
     [InlineData("\"1\"")]
     [InlineData("3")]
     [InlineData("\"\"")]
+    [InlineData("\"Weekdays, Weekly\"")]   // Enum.TryParse would OR these into Monthly
     public void An_unknown_repeat_is_refused(string value) =>
         Fails(Doc($$"""{"title":"x","dueDate":"2026-12-20","repeat":{{value}}}"""), "the repeat must be");
 

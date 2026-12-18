@@ -62,9 +62,9 @@ internal static class Sql
         NextTaskId = r.IsDBNull(18) ? null : r.GetInt64(18),
     };
 
-    /// <summary>A rule stored by name; unknown text (or a bare number) reads as "never".</summary>
+    /// <summary>A rule stored by name; unknown text (a bare number, or a comma list that Enum.TryParse would OR together) reads as "never".</summary>
     public static RepeatRule? ParseRule(string? text) =>
-        Enum.TryParse<RepeatRule>(text, ignoreCase: false, out var rule) && Enum.IsDefined(rule) && !int.TryParse(text, out _)
+        text is not null && !text.Contains(',') && Enum.TryParse<RepeatRule>(text, ignoreCase: false, out var rule) && Enum.IsDefined(rule) && !int.TryParse(text, out _)
             ? rule : null;
 
     public static string? RuleText(RepeatRule? rule) => rule?.ToString();

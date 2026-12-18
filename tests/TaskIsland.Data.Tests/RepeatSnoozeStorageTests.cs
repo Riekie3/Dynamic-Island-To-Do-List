@@ -58,6 +58,7 @@ public class RepeatSnoozeStorageTests
     [InlineData("1")]
     [InlineData("daily")]   // names are case-sensitive: only what the app wrote counts
     [InlineData("")]
+    [InlineData("Weekdays,Weekly")]   // Enum.TryParse would OR these into Monthly
     public async Task Unknown_rule_text_reads_as_never(string text)
     {
         using var t = await TestDb.CreateAsync();
