@@ -46,7 +46,15 @@
     </UserControl.RenderTransform>
 
     <Grid>
-        <Border x:Name="Root" CornerRadius="12" Padding="10,8,6,8" Margin="0,0,0,4" MinHeight="{DynamicResource RowMinHeight}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <!-- Group heading in the Today view ("Overdue" / "Today"): a plain text line, no CollectionView grouping (it turns virtualisation off). -->
+        <TextBlock Grid.Row="0" Text="{Binding GroupHeading}" FontSize="11" FontWeight="SemiBold" Margin="10,6,0,4"
+                   Foreground="{DynamicResource TextTertiaryBrush}"
+                   Visibility="{Binding HasGroupHeading, Converter={StaticResource Vis}}"/>
+        <Border Grid.Row="1" x:Name="Root" CornerRadius="12" Padding="10,8,6,8" Margin="0,0,0,4" MinHeight="{DynamicResource RowMinHeight}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Background" Value="Transparent"/>

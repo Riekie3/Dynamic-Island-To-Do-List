@@ -280,6 +280,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         OnPropertyChanged(nameof(ShowQuickAddList));
         OnPropertyChanged(nameof(CanReorder));
         foreach (var chip in Chips) chip.IsSelected = chip.Id == value;
+        UpdateTyped();
         if (_internalSelect) return;
         _ = PersistAsync(AppSettings.Keys.SelectedListId, value.ToString());
         CancelAllLingering();
@@ -363,22 +364,34 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     partial void OnNewTitleChanged(string value)
     {
         if (value.Length > 0) _director.Keep(Reaction.Focused);
-        else _ignoreTyped = false;
+        else { _ignoreTyped = false; _ignoreTodayDefault = false; }
         UpdateTyped();
     }
 
     // ---- dates typed into the add box ("Call supplier tomorrow 3pm") ----
 
     private bool _ignoreTyped;
+    /// <summary>The cross was pressed in Today: this one task gets no date at all.</summary>
+    private bool _ignoreTodayDefault;
     [ObservableProperty] private bool _hasTypedDate;
     [ObservableProperty] private string _typedDateText = "";
 
     /// <summary>What the add box understands from the text right now (nothing after the owner pressed the cross).</summary>
     private QuickAddResult Typed(string text) => _ignoreTyped ? QuickAddResult.None(text) : QuickAddParser.Parse(text, _clock.Now);
 
+    /// <summary>A task added in Today without a typed date is due today (the preview line says "Today"; the cross removes it).</summary>
+    private bool TodayDefaultApplies(QuickAddResult typed) =>
+        SelectedListId == TaskScope.TodayId && !_ignoreTodayDefault && typed.Due is null && NewTitle.Trim().Length > 0;
+
     private void UpdateTyped()
     {
         var typed = Typed(NewTitle);
+        if (TodayDefaultApplies(typed))
+        {
+            HasTypedDate = true;
+            TypedDateText = "Today";
+            return;
+        }
         HasTypedDate = typed.Matched;
         TypedDateText = typed is { Matched: true, Due: { } due }
             ? DueLabel.Format(due, typed.HasTime, isCompleted: true, _clock.Now)   // "completed" only hides the Overdue prefix
@@ -391,6 +404,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private void IgnoreTypedDate()
     {
         _ignoreTyped = true;
+        _ignoreTodayDefault = true;
         UpdateTyped();
     }
 
@@ -406,16 +420,23 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         var typed = Typed(typedText);
         var title = typed.Matched ? typed.Title : typedText;
         if (title.Length > TaskItem.MaxTitleLength) title = title[..TaskItem.MaxTitleLength];
+        // In Today a task without a typed date is due today (no time).
+        DateTime? due = typed.Due;
+        bool hasTime = typed.HasTime;
+        if (TodayDefaultApplies(typed)) { due = _clock.Now.Date; hasTime = false; }
         long listId = SelectedListId > 0 ? SelectedListId : QuickAddListId;
         var priority = NewPriority;
         await RunAsync("add the task", async () =>
         {
             if (_lists.All(l => l.Id != listId))
                 throw new InvalidOperationException("That list no longer exists. Pick another list.");
-            var added = await _tasksRepo.AddAsync(listId, title, priority, typed.Due, typed.HasTime, null, typed.Repeat);
+            var added = await _tasksRepo.AddAsync(listId, title, priority, due, hasTime, null, typed.Repeat);
             if (NewTitle.Trim() == typedText) NewTitle = "";
             await ReloadAsync(enter: new HashSet<long> { added.Id });
             _director.Request(Reaction.Wink);
+            // Added to a place this view does not show (a later date in Today): say where it went.
+            if (_tasksById.TryGetValue(added.Id, out var stored) && !InScope(stored))
+                ShowNotice("Added to " + WhereText(stored), error: false);
         });
     }
 
@@ -464,6 +485,15 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     }
 
     private bool InScope(TaskItem t) => Scope().Contains(t);
+
+    /// <summary>"Personal, due Fri": where a task went when it leaves the view.</summary>
+    private string WhereText(TaskItem t)
+    {
+        string list = ListName(t.ListId) ?? "that list";
+        if (t.DueDate is not { } due) return list;
+        string text = DueLabel.Format(due, t.DueHasTime, isCompleted: true, _clock.Now);
+        return $"{list}, due {(text is "Tomorrow" or "Today" or "Yesterday" ? text.ToLowerInvariant() : text)}";
+    }
 
     private void StartLinger(long id)
     {
@@ -685,6 +715,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             // A different single list is on screen: the row slides out after saving. A new priority fades the row in at its new place.
             if (priorityChanged && !listChanged) row.PlayEnter = true;
             await ReloadAsync(leave: RowLeave.SlideOut);
+            if (!InScope(item)) ShowNotice("Moved to " + WhereText(item), error: false);
         });
         if (!saved && row.IsEditing) row.EditError = NoticeText;
     }
@@ -815,9 +846,26 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             }
         }
 
-        EmptyTitle = Filter == TaskFilter.Completed ? "Nothing completed yet." : $"All done in {ScopeName()}";
-        EmptyHint = Filter == TaskFilter.Completed ? "" : "Add something new above.";
+        bool today = SelectedListId == TaskScope.TodayId;
+        EmptyTitle = today ? (Filter == TaskFilter.Completed ? "Nothing finished yet today" : "Nothing due today")
+            : Filter == TaskFilter.Completed ? "Nothing completed yet." : $"All done in {ScopeName()}";
+        EmptyHint = today ? (Filter == TaskFilter.Completed ? "" : "Enjoy your day")
+            : Filter == TaskFilter.Completed ? "" : "Add something new above.";
         IsEmpty = Tasks.Count == 0;
+        ApplyHeadings();
+    }
+
+    /// <summary>"Overdue" / "Today" above the first row of each group, only in Today with the Active filter.</summary>
+    private void ApplyHeadings()
+    {
+        bool on = SelectedListId == TaskScope.TodayId && Filter == TaskFilter.Active;
+        string? previous = null;
+        foreach (var r in Tasks)
+        {
+            string group = on ? (r.IsOverdue ? "Overdue" : "Today") : "";
+            r.GroupHeading = on && group != previous ? group : "";
+            previous = group;
+        }
     }
 
     private string ScopeName() =>
@@ -833,6 +881,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     {
         var nowLocal = _clock.Now;
         foreach (var row in Tasks) row.UpdateDue(nowLocal);
+        ApplyHeadings();
         RefreshCounts();
 
         // Today depends on the date and on which tasks are late (late ones come first): when the rows should be another set

@@ -65,6 +65,10 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private bool _isCompleted;
     [ObservableProperty] private bool _hasSnooze;
     [ObservableProperty] private string _snoozeText = "";
+    /// <summary>"Overdue" or "Today" on the first row of each group in the Today view; empty everywhere else.</summary>
+    [ObservableProperty] private string _groupHeading = "";
+    public bool HasGroupHeading => GroupHeading.Length > 0;
+    partial void OnGroupHeadingChanged(string value) => OnPropertyChanged(nameof(HasGroupHeading));
     [ObservableProperty] private bool _hasRepeat;
     [ObservableProperty] private string _repeatText = "";
 
