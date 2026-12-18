@@ -15,8 +15,9 @@ public static class DueRefresh
         foreach (var task in tasks)
         {
             if (task.IsCompleted || task.DeletedAt is not null) continue;
-            if (ReminderScheduler.GetDueMoment(task) is not { } due) continue;
-            if (due >= nowLocal && due < next) next = due;
+            if (ReminderScheduler.GetDueMoment(task) is { } due && due >= nowLocal && due < next) next = due;
+            // A snoozed reminder is a change point too (the row says "Snoozed to ..." until then).
+            if (task.SnoozedUntil is { } snooze && snooze >= nowLocal && snooze < next) next = snooze;
         }
         return next;
     }

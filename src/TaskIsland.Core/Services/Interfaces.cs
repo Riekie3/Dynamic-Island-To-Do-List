@@ -29,6 +29,12 @@ public interface ITaskRepository
     Task UpdateAsync(TaskItem item);
 
     /// <summary>
+    /// Snooze: the reminder of these open tasks comes back at <paramref name="untilLocal"/>. One transaction; tasks that are
+    /// done, deleted, gone or have no due date are skipped. Sets SnoozedUntil, clears ReminderShownAt, stamps UpdatedAt.
+    /// </summary>
+    Task SnoozeAsync(IReadOnlyList<long> ids, DateTime untilLocal);
+
+    /// <summary>
     /// The one way to tick or untick a task (checkbox, reminder "Done", focus "Done"): everything that goes with it happens
     /// in a single transaction. Ticking or unticking a task that is already in that state changes nothing.
     /// </summary>

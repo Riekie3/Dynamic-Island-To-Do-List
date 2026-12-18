@@ -18,6 +18,13 @@ public static class ReminderScheduler
         return task.DueHasTime ? due : due.Date + DateOnlyDueTime;
     }
 
+    /// <summary>
+    /// The local moment the *due* reminder fires: the snooze time when the task is snoozed, else the due moment. Early
+    /// reminders, labels and the red "overdue" colour keep using <see cref="GetDueMoment"/>.
+    /// </summary>
+    public static DateTime? GetReminderMoment(TaskItem task) =>
+        task.DueDate is null ? null : task.SnoozedUntil ?? GetDueMoment(task);
+
     /// <summary>Not completed, not deleted, has a due date, and its reminder was not shown yet.</summary>
     public static bool NeedsReminder(TaskItem task) =>
         task.DueDate is not null && !task.IsCompleted && task.DeletedAt is null && task.ReminderShownAt is null;
@@ -39,7 +46,7 @@ public static class ReminderScheduler
     /// <summary>Tasks whose reminder moment has passed (at or before <paramref name="nowLocal"/>), earliest first.</summary>
     public static IReadOnlyList<DueReminder> GetOverdue(IEnumerable<TaskItem> tasks, DateTime nowLocal) =>
         tasks.Where(NeedsReminder)
-            .Select(t => new DueReminder(t, GetDueMoment(t)!.Value))
+            .Select(t => new DueReminder(t, GetReminderMoment(t)!.Value))
             .Where(r => r.Moment <= nowLocal)
             .OrderBy(r => r.Moment).ThenBy(r => r.Task.Id)
             .ToList();
@@ -63,7 +70,7 @@ public static class ReminderScheduler
     {
         var all = tasks as IReadOnlyCollection<TaskItem> ?? tasks.ToList();
         var due = all.Where(NeedsReminder)
-            .Select(t => new DueReminder(t, GetDueMoment(t)!.Value))
+            .Select(t => new DueReminder(t, GetReminderMoment(t)!.Value))
             .Where(r => r.Moment > nowLocal);
         var early = all.Where(t => NeedsEarlyReminder(t, leadMinutes))
             .Select(t => new DueReminder(t, GetEarlyMoment(t, leadMinutes)!.Value, Early: true))

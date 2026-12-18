@@ -245,6 +245,21 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             """, ("@now", now), ("@list", listId));
     }
 
+    public async Task SnoozeAsync(IReadOnlyList<long> ids, DateTime untilLocal)
+    {
+        if (ids.Count == 0) return;
+        var now = IsoDate.ToUtcString(clock.UtcNow);
+        var until = IsoDate.ToLocalString(untilLocal, hasTime: true);
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginAsync();
+        foreach (var id in ids.Distinct())
+            await conn.ExecAsync(tx, """
+                UPDATE Tasks SET SnoozedUntil = @until, ReminderShownAt = NULL, UpdatedAt = @now
+                WHERE Id = @id AND IsCompleted = 0 AND DeletedAt IS NULL AND DueDate IS NOT NULL
+                """, ("@until", until), ("@now", now), ("@id", id));
+        await tx.CommitAsync();
+    }
+
     public async Task MarkReminderShownAsync(long id)
     {
         await using var conn = await db.OpenAsync();

@@ -548,3 +548,142 @@ public class AddWithRepeatTests
         Assert.Empty(await t.Tasks.GetAllAsync());
     }
 }
+
+/// <summary>Snooze in the database (docs/V1.2-BUILD.md, C1).</summary>
+public class SnoozeStorageTests
+{
+    private const long P = TestDb.PersonalId;
+    private static readonly DateTime Due = new(2026, 12, 16, 9, 0, 0);
+
+    private static Task<TaskItem> Timed(TestDb t, string title = "T") =>
+        t.Tasks.InsertAsync(new TaskItem { ListId = P, Title = title, DueDate = Due, DueHasTime = true });
+
+    private static async Task<TaskItem> Get(TestDb t, long id) => (await t.Tasks.GetAllAsync(includeDeleted: true)).Single(x => x.Id == id);
+
+    [Fact]
+    public async Task Snooze_sets_the_time_clears_the_shown_mark_and_stamps_the_change()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await Timed(t);
+        await t.Tasks.MarkReminderShownAsync(a.Id);
+        t.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        await t.Tasks.SnoozeAsync([a.Id], new DateTime(2026, 12, 16, 9, 10, 0));
+
+        var read = await Get(t, a.Id);
+        Assert.Equal(new DateTime(2026, 12, 16, 9, 10, 0), read.SnoozedUntil);
+        Assert.Null(read.ReminderShownAt);
+        Assert.Equal(t.Clock.UtcNow, read.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Snooze_skips_done_deleted_missing_and_dateless_tasks_and_changes_the_rest()
+    {
+        using var t = await TestDb.CreateAsync();
+        var open = await Timed(t, "open");
+        var done = await Timed(t, "done");
+        var gone = await Timed(t, "gone");
+        var plain = await t.Tasks.AddAsync(P, "no date", Priority.Low);
+        await t.Tasks.SetCompletedAsync(done.Id, true);
+        await t.Tasks.SoftDeleteAsync(gone.Id);
+
+        await t.Tasks.SnoozeAsync([open.Id, done.Id, gone.Id, plain.Id, 9999], new DateTime(2026, 12, 16, 9, 10, 0));
+
+        Assert.NotNull((await Get(t, open.Id)).SnoozedUntil);
+        Assert.Null((await Get(t, done.Id)).SnoozedUntil);
+        Assert.Null((await Get(t, gone.Id)).SnoozedUntil);
+        Assert.Null((await Get(t, plain.Id)).SnoozedUntil);
+    }
+
+    [Fact]
+    public async Task Snooze_with_no_ids_does_nothing()
+    {
+        using var t = await TestDb.CreateAsync();
+        await t.Tasks.SnoozeAsync([], new DateTime(2026, 12, 16, 9, 10, 0));
+    }
+
+    [Fact]
+    public async Task Snoozing_twice_keeps_the_last_time()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await Timed(t);
+        await t.Tasks.SnoozeAsync([a.Id], new DateTime(2026, 12, 16, 9, 10, 0));
+        await t.Tasks.SnoozeAsync([a.Id], new DateTime(2026, 12, 17, 9, 0, 0));
+        Assert.Equal(new DateTime(2026, 12, 17, 9, 0, 0), (await Get(t, a.Id)).SnoozedUntil);
+    }
+
+    /// <summary>What ReminderService does on every check, with the real scheduler, marks and repository.</summary>
+    private sealed class Sim(TestDb t)
+    {
+        public Dictionary<long, DateTime> Notified = [];
+
+        public async Task<List<long>> CheckAsync(DateTime now)
+        {
+            var tasks = await t.Tasks.GetAllAsync();
+            ReminderMarks.Reconcile(Notified, tasks, early: false);
+            var view = tasks.Select(x =>
+            {
+                var m = ReminderScheduler.GetReminderMoment(x);
+                if (m is not null && Notified.TryGetValue(x.Id, out var mark) && mark == m) { var c = x.Clone(); c.ReminderShownAt ??= DateTime.UtcNow; return c; }
+                return x;
+            }).ToList();
+            var fired = ReminderScheduler.GetOverdue(view, now).Where(r => !(Notified.TryGetValue(r.Task.Id, out var m) && m == r.Moment)).ToList();
+            foreach (var r in fired)
+            {
+                Notified[r.Task.Id] = r.Moment;
+                await t.Tasks.MarkReminderShownAsync(r.Task.Id);
+            }
+            return fired.Select(r => r.Task.Id).ToList();
+        }
+    }
+
+    [Fact]
+    public async Task The_whole_chain_fires_once_at_the_due_time_then_once_after_the_snooze()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await Timed(t);
+        var sim = new Sim(t);
+
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(-1)));                     // not yet
+        Assert.Equal([a.Id], await sim.CheckAsync(Due));                            // fires at the due time
+        Assert.Empty(await sim.CheckAsync(Due.AddSeconds(30)));                     // not again
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(1)));
+
+        await t.Tasks.SnoozeAsync([a.Id], Due.AddMinutes(11));                      // snoozed at 09:01 to 09:11
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(1)));                      // reload: not fired before the time
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(10).AddSeconds(59)));
+        Assert.Equal([a.Id], await sim.CheckAsync(Due.AddMinutes(11)));             // fired once at the time
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(11).AddSeconds(5)));       // not again after a reload
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(30)));
+    }
+
+    [Fact]
+    public async Task A_restart_after_the_snooze_time_fires_once_and_a_restart_before_it_does_not()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await Timed(t);
+        var first = new Sim(t);
+        await first.CheckAsync(Due);
+        await t.Tasks.SnoozeAsync([a.Id], Due.AddMinutes(10));
+
+        Assert.Empty(await new Sim(t).CheckAsync(Due.AddMinutes(5)));               // restart while snoozed
+        var restarted = new Sim(t);
+        Assert.Equal([a.Id], await restarted.CheckAsync(Due.AddHours(3)));          // app was closed past the time
+        Assert.Empty(await new Sim(t).CheckAsync(Due.AddHours(3).AddMinutes(1)));   // and the next restart is quiet
+    }
+
+    [Fact]
+    public async Task Changing_the_due_date_of_a_snoozed_task_makes_it_fire_at_the_new_due_time()
+    {
+        using var t = await TestDb.CreateAsync();
+        var a = await Timed(t);
+        await t.Tasks.SnoozeAsync([a.Id], Due.AddHours(5));
+        var task = await Get(t, a.Id);
+        task.DueDate = Due.AddHours(1);
+        await t.Tasks.UpdateAsync(task);
+
+        var sim = new Sim(t);
+        Assert.Empty(await sim.CheckAsync(Due.AddMinutes(59)));
+        Assert.Equal([a.Id], await sim.CheckAsync(Due.AddHours(1)));
+    }
+}

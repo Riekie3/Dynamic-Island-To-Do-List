@@ -79,7 +79,8 @@ public sealed class ReminderService : IDisposable
         foreach (var t in _tasks)
         {
             var due = ReminderScheduler.GetDueMoment(t);
-            bool dueDone = due is not null && _notified.TryGetValue(t.Id, out var dm) && dm == due;
+            var remind = ReminderScheduler.GetReminderMoment(t);   // the snooze time when snoozed
+            bool dueDone = remind is not null && _notified.TryGetValue(t.Id, out var dm) && dm == remind;
             bool earlyDone = due is not null && lead > 0 && _earlyNotified.TryGetValue(t.Id, out var em) && em == due;
             if (!dueDone && !earlyDone) { view.Add(t); continue; }
             var c = t.Clone();

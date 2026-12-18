@@ -20,7 +20,8 @@ public static class ReminderMarks
         foreach (var task in tasks)
         {
             if (early ? task.EarlyReminderShownAt is null : task.ReminderShownAt is null) continue;
-            if (ReminderScheduler.GetDueMoment(task) is { } due
+            // The due mark follows the reminder moment (the snooze time), the early mark the due moment.
+            if ((early ? ReminderScheduler.GetDueMoment(task) : ReminderScheduler.GetReminderMoment(task)) is { } due
                 && marks.TryGetValue(task.Id, out var marked)
                 && marked == due)
             {
