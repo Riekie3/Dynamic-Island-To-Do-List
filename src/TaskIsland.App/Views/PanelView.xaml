@@ -65,6 +65,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Canvas x:Name="FaceHost" Width="105" Height="28" VerticalAlignment="Center" ClipToBounds="False"/>
                 <Border x:Name="TickIcon" Width="28" Height="28" CornerRadius="14" Background="{DynamicResource AccentSoftBrush}"
@@ -79,7 +80,9 @@
                     <TextBlock Text="{Binding ScopeOutstanding}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
                                Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <Button x:Name="MoreButton" Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="More"
+                <Button x:Name="SearchButton" Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE721;" ToolTip="Search (Ctrl+F)"
+                        AutomationProperties.Name="Search" Command="{Binding StartSearchCommand}"/>
+                <Button x:Name="MoreButton" Grid.Column="5" Style="{StaticResource IconButton}" Content="&#xE712;" ToolTip="More"
                         AutomationProperties.Name="More options" Click="More_Click">
                     <Button.ContextMenu>
                         <ContextMenu x:Name="MoreMenu">
@@ -90,12 +93,20 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Collapse (Esc)"
+                <Button Grid.Column="6" Style="{StaticResource IconButton}" Content="&#xE711;" ToolTip="Collapse (Esc)"
                         AutomationProperties.Name="Collapse" Click="Close_Click"/>
             </Grid>
 
-            <!-- 2. List switcher -->
-            <ScrollViewer x:Name="ChipScroller" Grid.Row="1" Margin="0,6,0,0" HorizontalScrollBarVisibility="Hidden"
+            <!-- 2. List switcher (hidden while searching) -->
+            <Grid x:Name="SwitcherHost" Grid.Row="1">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <ScrollViewer x:Name="ChipScroller" Margin="0,6,0,0" HorizontalScrollBarVisibility="Hidden"
                           VerticalScrollBarVisibility="Disabled" PreviewMouseWheel="Chips_MouseWheel" Focusable="False"
                           AllowDrop="True" DragOver="Chips_DragOver" DragLeave="Chips_DragLeave" Drop="Chips_Drop">
                 <StackPanel x:Name="ChipStrip" Orientation="Horizontal" Background="Transparent">
@@ -145,7 +156,7 @@
             </ScrollViewer>
 
             <!-- 2b. List switcher, drop-down style (docs/LIST-SWITCHER-PLAN.md). Only one of the two styles is visible. -->
-            <Grid x:Name="ListDropdown" Grid.Row="1" Margin="0,6,0,0" Visibility="Collapsed">
+            <Grid x:Name="ListDropdown" Margin="0,6,0,0" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -273,8 +284,37 @@
                 </Popup>
             </Grid>
 
+            </Grid>
+
+            <!-- Search box: takes the place of the list switcher and the add box while searching -->
+            <Border x:Name="SearchBar" Grid.Row="1" Grid.RowSpan="2" Margin="0,10,0,8" Height="50" CornerRadius="14" Padding="14,0,7,0"
+                    VerticalAlignment="Top" Background="{DynamicResource SurfaceRaisedBrush}"
+                    Visibility="{Binding IsSearching, Converter={StaticResource Vis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                               Foreground="{DynamicResource TextTertiaryBrush}" VerticalAlignment="Center"/>
+                    <TextBox x:Name="SearchBox" Grid.Column="1" Margin="10,0,8,0" Style="{StaticResource QuickAddBox}"
+                             Tag="Search all lists" MaxLength="200" AutomationProperties.Name="Search all lists"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                    <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE711;" Width="32" Height="32" FontSize="11"
+                            ToolTip="Close search (Esc)" AutomationProperties.Name="Close search" Command="{Binding EndSearchCommand}"/>
+                </Grid>
+            </Border>
+
             <!-- 3. Quick add -->
             <StackPanel Grid.Row="2">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
             <Border x:Name="QuickAdd" Margin="0,10,0,8" Height="50" CornerRadius="14" Padding="14,0,7,0"
                     Background="{DynamicResource SurfaceRaisedBrush}">
                 <Border.RenderTransform><TranslateTransform x:Name="QuickAddShake"/></Border.RenderTransform>
@@ -437,6 +477,14 @@
                     </Grid>
                 </Border>
                 <Border Height="2" CornerRadius="1" Margin="0,8,0,0" Background="{DynamicResource SurfaceRaisedBrush}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Border x:Name="ProgressBar" Background="{DynamicResource AccentBrush}" CornerRadius="1" RenderTransformOrigin="0,0.5">
                         <Border.RenderTransform><ScaleTransform x:Name="ProgressScale" ScaleX="0"/></Border.RenderTransform>
                     </Border>
@@ -445,6 +493,14 @@
                     <TextBlock Text="{Binding FooterText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                                Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
                     <Border HorizontalAlignment="Right" CornerRadius="10" Padding="2" Background="{DynamicResource SurfaceRaisedBrush}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <Grid>
                             <Border x:Name="FilterIndicator" Width="76" HorizontalAlignment="Left" CornerRadius="8"
                                     Background="{DynamicResource SurfacePressedBrush}">

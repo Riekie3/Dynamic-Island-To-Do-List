@@ -120,7 +120,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private TaskScope Scope() => TaskScope.FromId(SelectedListId, _clock.Now);
 
     /// <summary>Dragging is allowed in the Active filter of a single list only (PLAN.md section 6.4).</summary>
-    public bool CanReorder => Filter == TaskFilter.Active && SelectedListId > 0;
+    public bool CanReorder => Filter == TaskFilter.Active && SelectedListId > 0 && !IsSearching;
 
     /// <summary>The row whose edit form is open (only one at a time).</summary>
     public TaskItemViewModel? Editing { get; private set; }
@@ -281,6 +281,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         OnPropertyChanged(nameof(CanReorder));
         foreach (var chip in Chips) chip.IsSelected = chip.Id == value;
         UpdateTyped();
+        if (IsSearching) EndSearchCore();   // picking a list or Today ends the search (the reconcile below shows it)
         if (_internalSelect) return;
         _ = PersistAsync(AppSettings.Keys.SelectedListId, value.ToString());
         CancelAllLingering();
@@ -435,7 +436,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             await ReloadAsync(enter: new HashSet<long> { added.Id });
             _director.Request(Reaction.Wink);
             // Added to a place this view does not show (a later date in Today): say where it went.
-            if (_tasksById.TryGetValue(added.Id, out var stored) && !InScope(stored))
+            if (!IsSearching && _tasksById.TryGetValue(added.Id, out var stored) && !InScope(stored))
                 ShowNotice("Added to " + WhereText(stored), error: false);
         });
     }
@@ -461,7 +462,8 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         if (!completed) _streak.Undo();
 
         // Does the row still belong in this view? If not it lingers for 2 s (tick + strikethrough), then slides out.
-        bool belongs = Filter == TaskFilter.All || (Filter == TaskFilter.Active) == !completed;
+        // In search results a ticked row stays where it is (no linger); the results hold open and completed tasks.
+        bool belongs = IsSearching || Filter == TaskFilter.All || (Filter == TaskFilter.Active) == !completed;
         if (belongs) CancelLinger(id);
         else if (_settings.CompletedFadeOut) StartLinger(id);
         else CancelLinger(id);
@@ -613,6 +615,11 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     [RelayCommand]
     private void ClearCompleted()
     {
+        if (IsSearching)
+        {
+            ShowNotice("Close the search first, then clear completed tasks.", error: false);
+            return;
+        }
         var done = _tasks.Where(t => t.IsCompleted && InScope(t)).ToList();
         if (done.Count == 0)
         {
@@ -715,7 +722,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             // A different single list is on screen: the row slides out after saving. A new priority fades the row in at its new place.
             if (priorityChanged && !listChanged) row.PlayEnter = true;
             await ReloadAsync(leave: RowLeave.SlideOut);
-            if (!InScope(item)) ShowNotice("Moved to " + WhereText(item), error: false);
+            if (!IsSearching && !InScope(item)) ShowNotice("Moved to " + WhereText(item), error: false);
         });
         if (!saved && row.IsEditing) row.EditError = NoticeText;
     }
@@ -784,6 +791,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     /// <summary>The tasks to show now. A row that was just ticked (or unticked) stays for its 2 s even though it no longer matches.</summary>
     private IReadOnlyList<TaskItem> VisibleTasks()
     {
+        if (IsSearching) return TaskSearch.Find(_tasks, _activeQuery, _lists);   // every list, open first, then completed
         var scope = Scope();
         if (_lingering.Count == 0) return TaskSorter.Apply(_tasks, Filter, scope, _lists);
         var projected = _tasks.Select(t =>
@@ -805,7 +813,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     {
         var nowLocal = _clock.Now;
         var listsById = _lists.ToDictionary(l => l.Id);
-        bool showList = SelectedListId <= 0;
+        bool showList = SelectedListId <= 0 || IsSearching;
         var desired = VisibleTasks();
         var wanted = desired.Select(t => t.Id).ToHashSet();
 
@@ -847,18 +855,28 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         }
 
         bool today = SelectedListId == TaskScope.TodayId;
+        _searchFound = desired.Count;
+        if (IsSearching)
+        {
+            EmptyTitle = _activeQuery.Length == 0 ? "Search all lists" : "Nothing found";
+            EmptyHint = _activeQuery.Length == 0 ? "Words from a title or notes" : "Try fewer or other words";
+            FooterText = FoundText();
+        }
+        else
         EmptyTitle = today ? (Filter == TaskFilter.Completed ? "Nothing finished yet today" : "Nothing due today")
             : Filter == TaskFilter.Completed ? "Nothing completed yet." : $"All done in {ScopeName()}";
-        EmptyHint = today ? (Filter == TaskFilter.Completed ? "" : "Enjoy your day")
-            : Filter == TaskFilter.Completed ? "" : "Add something new above.";
+        if (!IsSearching)
+            EmptyHint = today ? (Filter == TaskFilter.Completed ? "" : "Enjoy your day")
+                : Filter == TaskFilter.Completed ? "" : "Add something new above.";
         IsEmpty = Tasks.Count == 0;
         ApplyHeadings();
+        foreach (var r in Tasks) r.HighlightQuery = SearchQuery;
     }
 
     /// <summary>"Overdue" / "Today" above the first row of each group, only in Today with the Active filter.</summary>
     private void ApplyHeadings()
     {
-        bool on = SelectedListId == TaskScope.TodayId && Filter == TaskFilter.Active;
+        bool on = SelectedListId == TaskScope.TodayId && Filter == TaskFilter.Active && !IsSearching;
         string? previous = null;
         foreach (var r in Tasks)
         {
@@ -913,7 +931,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         var s = TaskStats.Compute(_tasks, scope);
         ScopeOutstanding = s.Outstanding;
         ScopeFraction = s.Total == 0 ? 0 : s.Percent / 100.0;
-        FooterText = $"{s.Total} total · {s.Completed} done · {s.Percent}%";
+        FooterText = IsSearching ? FoundText() : $"{s.Total} total · {s.Completed} done · {s.Percent}%";
 
         foreach (var chip in Chips)
             chip.Count = TaskStats.Compute(_tasks,

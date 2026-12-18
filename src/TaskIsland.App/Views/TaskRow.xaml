@@ -87,7 +87,8 @@
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <Grid HorizontalAlignment="Left">
-                            <TextBlock x:Name="TitleText" Text="{Binding Title}" FontSize="14" TextWrapping="Wrap" SizeChanged="TitleText_SizeChanged">
+                            <TextBlock x:Name="TitleText" c:SearchHighlight.Title="{Binding Title}" c:SearchHighlight.Query="{Binding HighlightQuery}"
+                                       AutomationProperties.Name="{Binding Title}" FontSize="14" TextWrapping="Wrap" SizeChanged="TitleText_SizeChanged">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>

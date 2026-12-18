@@ -975,6 +975,7 @@ public partial class IslandWindow : Window
         _expanded = false;
         _autoCollapseTimer.Stop();
         _vm.CancelTransientUi(); // an open edit form or dialog card is dropped, not saved
+        _vm.EndSearch();         // the search words are forgotten when the panel closes
         Host.ShowShadow(false, TimeSpan.Zero);
         EndPeekVisual();
         var d = _motion.MorphCollapse;
@@ -1037,7 +1038,7 @@ public partial class IslandWindow : Window
     }
 
     /// <summary>
-    /// Esc closes the innermost thing first: a dialog card, the open edit form, the typed text, and only then the panel.
+    /// Esc closes the innermost thing first: the list menu, a dialog card, the open edit form, the search, the typed text, and only then the panel.
     /// Ctrl+1…9 jump to a list, Ctrl+0 shows All lists, Ctrl+D shows Today, Ctrl+Tab / Ctrl+Shift+Tab cycle (PLAN.md section 6.4).
     /// </summary>
     private bool HandlePanelKey(KeyEventArgs e)
@@ -1053,12 +1054,19 @@ public partial class IslandWindow : Window
         {
             e.Handled = true;
             if (_vm.HasOverlay || _vm.Editing is not null) _vm.CancelTransientUi();
+            else if (_vm.IsSearching) _vm.EndSearch();
             else if (_panel is { QuickAddHasText: true } p && p.IsKeyboardFocusWithin) p.ClearQuickAdd();
             else Collapse();
             return true;
         }
         if (mods != ModifierKeys.Control && !(mods == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Tab)) return false;
         if (_vm.HasOverlay) return false;
+        if (e.Key == Key.F && mods == ModifierKeys.Control)
+        {
+            _vm.StartSearch();   // Ctrl+F
+            e.Handled = true;
+            return true;
+        }
         int digit = e.Key is >= Key.D0 and <= Key.D9 ? e.Key - Key.D0 : e.Key is >= Key.NumPad0 and <= Key.NumPad9 ? e.Key - Key.NumPad0 : -1;
         if (digit >= 0)
         {

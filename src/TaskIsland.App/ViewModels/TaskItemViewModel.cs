@@ -69,6 +69,8 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private string _groupHeading = "";
     public bool HasGroupHeading => GroupHeading.Length > 0;
     partial void OnGroupHeadingChanged(string value) => OnPropertyChanged(nameof(HasGroupHeading));
+    /// <summary>The words of the current search, for the highlight on the title (empty outside search).</summary>
+    [ObservableProperty] private string _highlightQuery = "";
     [ObservableProperty] private bool _hasRepeat;
     [ObservableProperty] private string _repeatText = "";
 

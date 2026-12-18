@@ -34,6 +34,12 @@ public partial class PanelView : UserControl
         SetMascot(mascot);
 
         vm.PropertyChanged += OnVmChanged;
+        vm.SearchFocusRequested += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            SearchBox.Focus();
+            Keyboard.Focus(SearchBox);
+            SearchBox.SelectAll();
+        }, System.Windows.Threading.DispatcherPriority.Input);
         vm.AddRejected += (_, _) => Shake();
         SyncBar(ReminderBar, ReminderSlide, vm.HasReminderBar, animate: false);
         SyncBar(UndoBar, UndoSlide, vm.HasUndo, animate: false);
@@ -54,6 +60,9 @@ public partial class PanelView : UserControl
     public event EventHandler? SettingsRequested;
 
     public bool QuickAddHasText => QuickAddBox.Text.Length > 0;
+
+    /// <summary>The search box is the one in use (Esc ends the search before it clears typed text).</summary>
+    public bool IsSearchActive => _vm.IsSearching;
 
     /// <summary>A calendar popup (a window of its own) is open; the island must not treat that as a click outside.</summary>
     public bool IsPopupOpen => ListPopup.IsOpen || FindRows().Any(r => r.IsPopupOpen);
@@ -118,7 +127,10 @@ public partial class PanelView : UserControl
                 else if (!_vm.HasOverlay) FocusQuickAdd();
                 break;
             case nameof(IslandViewModel.HasOverlay):
-                if (!_vm.HasOverlay && _vm.Editing is null) FocusQuickAdd();
+                if (!_vm.HasOverlay && _vm.Editing is null && !_vm.IsSearching) FocusQuickAdd();
+                break;
+            case nameof(IslandViewModel.IsSearching):
+                if (!_vm.IsSearching && !_vm.HasOverlay && _vm.Editing is null) FocusQuickAdd();
                 break;
         }
     }
