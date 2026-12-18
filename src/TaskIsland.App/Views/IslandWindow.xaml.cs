@@ -49,6 +49,17 @@ public partial class IslandWindow : Window
     private ReminderNotice? _alert;                // the widening reminder pill is showing (PLAN.md section 7.9)
     private bool _alertHeld;                       // 5 s are over but the mouse is on it
     private static readonly TimeSpan AlertTime = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan AlertTimeWithButtons = TimeSpan.FromSeconds(10);
+    private readonly Queue<(ReminderNotice Notice, IReadOnlyList<PillAction> Actions)> _alertQueue = new();
+
+    /// <summary>A button on the reminder (or focus) pill: the text on it, its accessible name and what it does.</summary>
+    public sealed record PillAction(string Text, string Name, Func<Task> Run, bool Primary = false);
+
+    /// <summary>
+    /// The panel opened while more reminders were waiting behind the one on the pill (the mouse was on it): they go to the
+    /// panel's reminder bar instead.
+    /// </summary>
+    public event Action<ReminderNotice, IReadOnlyList<PillAction>>? AlertHandedToPanel;
 
     public IslandWindow(IslandViewModel vm, AppSettings settings, MotionPolicy motion, ReactionDirector director,
         EfficiencyMode efficiency, IslandPositioner positioner, ISettingsStore store)
@@ -354,9 +365,17 @@ public partial class IslandWindow : Window
     /// again once the island has rested). With <see cref="AppSettings.ReminderBlink"/> a red border blinks around it
     /// (steady in reduced motion) instead of the accent pulse.
     /// </summary>
-    public bool ShowReminderAlert(ReminderNotice notice)
+    public bool ShowReminderAlert(ReminderNotice notice, IReadOnlyList<PillAction>? actions = null)
     {
         if (!_settings.ReminderPillAlert || _expanded || !IsVisible || _userHidden || _paused || _fullScreen) return false;
+        actions ??= [];
+        // A second reminder while the mouse is on the first waits its turn; otherwise the newer one replaces the older.
+        if (_alert is not null && _hovering)
+        {
+            _alertQueue.Enqueue((notice, actions));
+            FileLogger.Info($"reminder pill alert queued: \"{notice.PillText}\"");
+            return true;
+        }
         _peekTimer.Stop();
         EndPeekVisual();
         _tuckTimer.Stop();
@@ -368,8 +387,8 @@ public partial class IslandWindow : Window
         SetWindowWidth(w * IslandHost.CompactScale);
         InfoGrid.Width = Math.Max(420, w);
         AlertText.Text = notice.PillText;
-        AlertText.MaxWidth = w - 40;
         AlertText.FontSize = w >= 600 ? 15 : 13;
+        double h = BuildAlertButtons(actions, w);
         bool blink = _settings.ReminderBlink;
         if (blink) Host.StartAlertBorder(blink: !_motion.IsReduced);
         AlertDot.Fill = _vm.ReminderDotBrush(notice.ListId);
@@ -381,14 +400,87 @@ public partial class IslandWindow : Window
         string border = !blink ? "" : _motion.IsReduced ? ", red border steady" : ", red border blinking";
         FileLogger.Info($"reminder pill alert: \"{notice.PillText}\" width {w:0}" +
             $" ({_settings.ReminderAlertWidthPercent}% setting, window {_windowWidth:0}){border}");
-        Host.AnimateTo(IslandState.Info, w, 36, morph, FluentEase.Decelerate, () =>
+        Host.AnimateTo(IslandState.Info, w, h, morph, FluentEase.Decelerate, () =>
         {
             if (_alert == notice && !blink) PulseReminder();
         });
         AutomationProperties.SetName(Host, "TaskIsland reminder: " + notice.PillText);
         _alertTimer.Stop();
+        _alertTimer.Interval = actions.Count > 0 ? AlertTimeWithButtons : AlertTime;
         _alertTimer.Start();
         return true;
+    }
+
+    /// <summary>
+    /// Puts the buttons on the pill and returns the island height in design units: 36 without buttons, 56 with one row
+    /// (dot, text, buttons), 72 with two (text above, buttons below) when the text would get less than 120 units.
+    /// </summary>
+    private double BuildAlertButtons(IReadOnlyList<PillAction> actions, double width)
+    {
+        AlertButtons.Children.Clear();
+        if (actions.Count == 0)
+        {
+            AlertButtons.Visibility = Visibility.Collapsed;
+            InfoAlert.ClearValue(WidthProperty);
+            InfoGrid.Height = 36;
+            AlertText.MaxWidth = width - 40;
+            ArrangeAlert(twoRows: false);
+            return 36;
+        }
+        foreach (var a in actions)
+        {
+            var action = a;
+            var button = new System.Windows.Controls.Button
+            {
+                Content = action.Text,
+                Style = (Style)FindResource(action.Primary ? "PillButtonPrimary" : "PillButton"),
+                Focusable = false,
+            };
+            AutomationProperties.SetName(button, action.Name);
+            button.Click += (_, e) => { e.Handled = true; _ = RunAlertActionAsync(action); };
+            AlertButtons.Children.Add(button);
+        }
+        AlertButtons.Visibility = Visibility.Visible;
+        double inner = Math.Max(300, width - 28);
+        InfoAlert.Width = inner;
+        AlertButtons.MaxWidth = inner;
+        AlertButtons.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double textRoom = inner - 7 - 8 - AlertButtons.DesiredSize.Width - 10;   // dot, gap, buttons, gap
+        bool twoRows = textRoom < 120;
+        ArrangeAlert(twoRows);
+        AlertText.MaxWidth = double.PositiveInfinity;
+        double h = twoRows ? 72 : 56;
+        InfoGrid.Height = h;
+        return h;
+    }
+
+    private void ArrangeAlert(bool twoRows)
+    {
+        if (twoRows)
+        {
+            System.Windows.Controls.Grid.SetRow(AlertButtons, 1);
+            System.Windows.Controls.Grid.SetColumn(AlertButtons, 0);
+            System.Windows.Controls.Grid.SetColumnSpan(AlertButtons, 3);
+            AlertButtons.HorizontalAlignment = HorizontalAlignment.Center;
+            AlertButtons.Margin = new Thickness(0, 8, 0, 0);
+        }
+        else
+        {
+            System.Windows.Controls.Grid.SetRow(AlertButtons, 0);
+            System.Windows.Controls.Grid.SetColumn(AlertButtons, 2);
+            System.Windows.Controls.Grid.SetColumnSpan(AlertButtons, 1);
+            AlertButtons.HorizontalAlignment = HorizontalAlignment.Right;
+            AlertButtons.Margin = new Thickness(10, 0, 0, 0);
+        }
+    }
+
+    /// <summary>A button was pressed: the pill goes back to rest first, then the action runs.</summary>
+    private async Task RunAlertActionAsync(PillAction action)
+    {
+        FileLogger.Info($"reminder pill button: {action.Name}");
+        EndAlert();
+        try { await action.Run(); }
+        catch (Exception ex) { FileLogger.Error($"reminder pill button \"{action.Name}\" failed", ex); }
     }
 
     /// <summary>Back to the resting notch. <paramref name="settle"/> false: the panel is about to open, so nothing animates here.</summary>
@@ -403,8 +495,27 @@ public partial class IslandWindow : Window
         Anim.Stop(InfoCount, OpacityProperty, 1);
         InfoCount.Opacity = 1;
         InfoGrid.Width = 420;
+        InfoGrid.Height = 36;                    // the pill was taller while it had buttons
+        InfoAlert.ClearValue(WidthProperty);
+        AlertButtons.Children.Clear();
+        AlertButtons.Visibility = Visibility.Collapsed;
         Host.StopAlertBorder();
         FileLogger.Info("reminder pill alert ended");
+        if (!settle)
+        {
+            // The panel is opening: reminders that were waiting go to its reminder bar.
+            while (_alertQueue.Count > 0)
+            {
+                var (n, a) = _alertQueue.Dequeue();
+                AlertHandedToPanel?.Invoke(n, a);
+            }
+            return;
+        }
+        if (!_expanded && _alertQueue.Count > 0)
+        {
+            var (next, nextActions) = _alertQueue.Dequeue();
+            if (ShowReminderAlert(next, nextActions)) return;
+        }
         if (settle && !_expanded) GoResting(animate: true);
     }
 
@@ -665,12 +776,22 @@ public partial class IslandWindow : Window
     {
         _pressAt = null;
         if (!CanPlace) return;
+        // A press on a button of the pill (Snooze, Done, ...) belongs to the button: capturing the mouse here would kill it.
+        if (e.OriginalSource is DependencyObject source && IsInsideButton(source)) return;
         var p = _positioner.LastPlacement!;
         _pressAt = Host.PointToScreen(e.GetPosition(Host));
         _pressPillLeft = p.Monitor.Left + p.Pill.LeftDip * p.Monitor.Scale;
         _pressPillTop = p.Monitor.Top + p.Pill.TopDip * p.Monitor.Scale;
         // Hold the mouse from the press on, so a quick flick that leaves the pill before the 6 px threshold still drags.
         Host.CaptureMouse();
+    }
+
+    private bool IsInsideButton(DependencyObject source)
+    {
+        for (DependencyObject? d = source; d is not null && !ReferenceEquals(d, Host); d = d is Visual or System.Windows.Media.Media3D.Visual3D
+                 ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is System.Windows.Controls.Primitives.ButtonBase) return true;
+        return false;
     }
 
     private void OnPlaceMove(object sender, MouseEventArgs e)

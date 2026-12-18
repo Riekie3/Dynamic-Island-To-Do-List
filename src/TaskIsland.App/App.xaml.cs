@@ -124,7 +124,7 @@ public partial class App : Application
                 });
                 // The widening pill (setting on) takes the notch for 5 s and pulses once it is wide; otherwise the pulse ring
                 // and, for "due now", the Surprised face. The early reminder keeps the face unchanged (PLAN.md section 7.9).
-                if (!window.ShowReminderAlert(notice))
+                if (!window.ShowReminderAlert(notice, ReminderActions(vm, notice)))
                 {
                     window.PulseReminder();
                     if (!notice.Early) director.Request(Reaction.Surprised);
@@ -183,6 +183,24 @@ public partial class App : Application
     /// Opens the database. If it is locked or damaged, asks: open the data folder, restore a backup (the broken file is kept
     /// in Backups), or exit. Never deletes anything. Returns null when the user chose Exit.
     /// </summary>
+    /// <summary>
+    /// The buttons on a reminder: one due task gets Done and the three snoozes, several tasks the snoozes only, an early
+    /// reminder Done only (it is not due yet, so there is nothing to snooze).
+    /// </summary>
+    private static IReadOnlyList<IslandWindow.PillAction> ReminderActions(IslandViewModel vm, ReminderNotice notice)
+    {
+        if (notice.TaskIds is not { Count: > 0 }) return [];
+        var done = new IslandWindow.PillAction("Done", "Done", () => vm.DoneFromReminderAsync(notice), Primary: true);
+        if (notice.Early) return [done];
+        var snoozes = new List<IslandWindow.PillAction>
+        {
+            new("10 min", "Snooze 10 minutes", () => vm.SnoozeFromReminderAsync(notice, SnoozeChoice.TenMinutes)),
+            new("1 hour", "Snooze 1 hour", () => vm.SnoozeFromReminderAsync(notice, SnoozeChoice.OneHour)),
+            new("Tomorrow", "Snooze until tomorrow", () => vm.SnoozeFromReminderAsync(notice, SnoozeChoice.Tomorrow)),
+        };
+        return notice.TaskIds.Count == 1 ? [done, .. snoozes] : snoozes;
+    }
+
     private static async Task<AppSettings?> OpenDatabaseAsync(Database db, AppPaths paths, IClock clock)
     {
         while (true)

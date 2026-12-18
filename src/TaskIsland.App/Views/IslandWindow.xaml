@@ -44,13 +44,26 @@
                         <TextBlock Text="{Binding TopTaskTitle}" Margin="8,0,0,0" MaxWidth="290" FontSize="13" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" Foreground="{StaticResource IslandTextBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <!-- Reminder pill alert (section 7.9): shown for 5 s in place of the count. -->
-                    <StackPanel x:Name="InfoAlert" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Opacity="0" Visibility="Collapsed">
+                    <!-- Reminder pill alert (section 7.9): shown for 5 s (10 s with buttons) in place of the count. One row:
+                         dot, text, buttons. Two rows when the text would get too little room: text above, buttons below
+                         (the code moves AlertButtons). -->
+                    <Grid x:Name="InfoAlert" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Opacity="0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Ellipse x:Name="AlertDot" Width="7" Height="7" Fill="{StaticResource IslandTextBrush}" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="AlertText" Margin="8,0,0,0" MaxWidth="340" FontSize="13" FontWeight="SemiBold"
+                        <TextBlock x:Name="AlertText" Grid.Column="1" Margin="8,0,0,0" MaxWidth="340" FontSize="13" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" Foreground="{StaticResource IslandTextBrush}" VerticalAlignment="Center"/>
-                    </StackPanel>
+                        <WrapPanel x:Name="AlertButtons" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                   Margin="10,0,0,0" Visibility="Collapsed"/>
+                    </Grid>
                 </Grid>
             </c:IslandHost.Info>
         </c:IslandHost>
