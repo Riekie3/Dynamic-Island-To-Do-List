@@ -126,10 +126,12 @@ public partial class App : Application
                 // and, for "due now", the Surprised face. The early reminder keeps the face unchanged (PLAN.md section 7.9).
                 if (!window.ShowReminderAlert(notice, ReminderActions(vm, notice)))
                 {
+                    vm.ShowReminderBar(notice);   // the panel offers the same buttons (open now, or within 10 minutes)
                     window.PulseReminder();
                     if (!notice.Early) director.Request(Reaction.Surprised);
                 }
             };
+            window.AlertHandedToPanel += (queued, _) => vm.ShowReminderBar(queued);
             vm.DataChanged += reminders.OnDataChanged;
             reminders.Start(vm.AllTasks);
 

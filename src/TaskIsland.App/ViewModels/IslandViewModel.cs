@@ -148,6 +148,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         UpdateQuickAddList();
         RefreshCounts();
         await ReconcileAsync(leave, enter);
+        RefreshReminderBar();
         DataChanged?.Invoke(_tasks);
     }
 

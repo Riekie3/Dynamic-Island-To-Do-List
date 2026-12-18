@@ -35,6 +35,7 @@ public partial class PanelView : UserControl
 
         vm.PropertyChanged += OnVmChanged;
         vm.AddRejected += (_, _) => Shake();
+        SyncBar(ReminderBar, ReminderSlide, vm.HasReminderBar, animate: false);
         SyncBar(UndoBar, UndoSlide, vm.HasUndo, animate: false);
         SyncBar(NoticeBar, NoticeSlide, vm.HasNotice, animate: false);
         InitListSwitcher();
@@ -95,6 +96,9 @@ public partial class PanelView : UserControl
                 // Priority change: the chip's colour and label crossfade (150 ms).
                 if (!(MotionPolicy.Current?.IsReduced ?? true))
                     Anim.Keys(NewPriorityChip, OpacityProperty, FluentEase.Decelerate, null, (0, 0.25), (150, 1));
+                break;
+            case nameof(IslandViewModel.HasReminderBar):
+                SyncBar(ReminderBar, ReminderSlide, _vm.HasReminderBar, animate: true);
                 break;
             case nameof(IslandViewModel.HasUndo):
                 SyncBar(UndoBar, UndoSlide, _vm.HasUndo, animate: true);

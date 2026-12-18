@@ -4,6 +4,7 @@
              xmlns:c="clr-namespace:TaskIsland.App.Controls"
              xmlns:v="clr-namespace:TaskIsland.App.Views"
              xmlns:m="clr-namespace:TaskIsland.Core.Models;assembly=TaskIsland.Core"
+             xmlns:s="clr-namespace:TaskIsland.Core.Services;assembly=TaskIsland.Core"
              Width="420" MaxHeight="550" Focusable="False"
              FontFamily="{StaticResource TextFont}" Foreground="{DynamicResource TextPrimaryBrush}">
     <!-- The expanded panel (PLAN.md section 6.4). Laid out once at its final size, revealed by the island clip. -->
@@ -372,6 +373,37 @@
 
             <!-- 5/6. Undo bar and notices, then the footer: progress bar · counts · segmented filter -->
             <StackPanel Grid.Row="4" Margin="0,4,0,0">
+                <!-- A reminder that was not on the pill: the same actions as its buttons. -->
+                <Border x:Name="ReminderBar" Style="{StaticResource BarStyle}" Visibility="Collapsed">
+                    <Border.RenderTransform><TranslateTransform x:Name="ReminderSlide"/></Border.RenderTransform>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding ReminderBarText}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" ToolTip="{Binding ReminderBarText}"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <Button Style="{StaticResource LinkButton}" Content="Done" FontWeight="SemiBold" FontSize="12" Padding="7,0"
+                                    Visibility="{Binding ReminderBarCanDone, Converter={StaticResource Vis}}"
+                                    Command="{Binding ReminderBarDoneCommand}" AutomationProperties.Name="Reminder Done"/>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding ReminderBarCanSnooze, Converter={StaticResource Vis}}">
+                                <Button Style="{StaticResource LinkButton}" Content="10 min" Padding="5,0" FontSize="12"
+                                        Command="{Binding ReminderBarSnoozeCommand}" CommandParameter="{x:Static s:SnoozeChoice.TenMinutes}"
+                                        AutomationProperties.Name="Reminder snooze 10 minutes"/>
+                                <Button Style="{StaticResource LinkButton}" Content="1 hour" Padding="5,0" FontSize="12"
+                                        Command="{Binding ReminderBarSnoozeCommand}" CommandParameter="{x:Static s:SnoozeChoice.OneHour}"
+                                        AutomationProperties.Name="Reminder snooze 1 hour"/>
+                                <Button Style="{StaticResource LinkButton}" Content="Tomorrow" Padding="5,0" FontSize="12"
+                                        Command="{Binding ReminderBarSnoozeCommand}" CommandParameter="{x:Static s:SnoozeChoice.Tomorrow}"
+                                        AutomationProperties.Name="Reminder snooze until tomorrow"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="11" Content="&#xE711;"
+                                Command="{Binding DismissReminderBarCommand}" ToolTip="Dismiss" AutomationProperties.Name="Dismiss reminder"/>
+                    </Grid>
+                </Border>
                 <Border x:Name="UndoBar" Style="{StaticResource BarStyle}" Visibility="Collapsed">
                     <Border.RenderTransform><TranslateTransform x:Name="UndoSlide"/></Border.RenderTransform>
                     <Grid>

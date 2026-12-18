@@ -938,6 +938,7 @@ public partial class IslandWindow : Window
     {
         if (_expanded) return;
         EndAlert(settle: false);
+        _vm.PanelOpened();
         _expanded = true;
         _peekTimer.Stop();
         _tuckTimer.Stop();
