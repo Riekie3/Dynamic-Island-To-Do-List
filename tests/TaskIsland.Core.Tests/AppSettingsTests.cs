@@ -181,3 +181,26 @@ public class AppSettingsTests
     public void List_switcher_reads_any_case_and_falls_back_to_chips(string stored, ListSwitcherStyle expected)
         => Assert.Equal(expected, From((AppSettings.Keys.ListSwitcher, stored)).ListSwitcher);
 }
+
+public class SelectedListSettingTests
+{
+    private static AppSettings Load(string? value) => AppSettings.FromDictionary(
+        value is null ? new Dictionary<string, string>() : new Dictionary<string, string> { [AppSettings.Keys.SelectedListId] = value });
+
+    [Theory]
+    [InlineData("-1", -1)]   // the Today view
+    [InlineData("0", 0)]
+    [InlineData("4", 4)]
+    [InlineData("-5", 0)]
+    [InlineData("abc", 0)]
+    [InlineData("", 0)]
+    public void Selected_list_accepts_today_and_ignores_nonsense(string text, long expected) =>
+        Assert.Equal(expected, Load(text).SelectedListId);
+
+    [Fact]
+    public void Today_survives_a_round_trip()
+    {
+        var s = new AppSettings { SelectedListId = -1 };
+        Assert.Equal(-1, AppSettings.FromDictionary(s.ToDictionary()).SelectedListId);
+    }
+}

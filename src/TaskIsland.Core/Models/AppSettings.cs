@@ -124,7 +124,7 @@ public sealed class AppSettings
     public bool FirstRunCompleted { get; set; } = false;
     public DateTime? LastBackupAt { get; set; }
     public TaskFilter CurrentFilter { get; set; } = TaskFilter.Active;
-    /// <summary>0 = "All lists".</summary>
+    /// <summary>0 = "All lists", -1 = the Today view, above 0 = a list.</summary>
     public long SelectedListId { get; set; } = 0;
 
     public static AppSettings FromDictionary(IReadOnlyDictionary<string, string> values)
@@ -182,7 +182,9 @@ public sealed class AppSettings
         s.FirstRunCompleted = B(Keys.FirstRunCompleted, s.FirstRunCompleted);
         s.LastBackupAt = IsoDate.TryParseUtc(Get(Keys.LastBackupAt), out var lb) ? lb : null;
         s.CurrentFilter = E(Keys.CurrentFilter, s.CurrentFilter);
-        s.SelectedListId = L(Keys.SelectedListId, s.SelectedListId);
+        // -1 is the Today view; 0 is All lists.
+        s.SelectedListId = long.TryParse(Get(Keys.SelectedListId), NumberStyles.Integer, CultureInfo.InvariantCulture, out var sel) && sel >= -1
+            ? sel : s.SelectedListId;
         return s;
     }
 
