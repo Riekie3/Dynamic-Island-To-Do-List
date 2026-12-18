@@ -15,7 +15,10 @@ public sealed record TransferTask(
     DateTime? CompletedAt,
     DateTime? DueDate,
     bool DueHasTime,
-    int SortOrder);
+    int SortOrder,
+    DateTime? SnoozedUntil = null,
+    RepeatRule? Repeat = null,
+    int? RepeatAnchorDay = null);
 
 /// <summary>Validated contents of a TaskIsland JSON export.</summary>
 public sealed record TransferData(IReadOnlyList<TransferList> Lists, IReadOnlyList<TransferTask> Tasks);

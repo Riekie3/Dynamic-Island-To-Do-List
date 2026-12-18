@@ -54,6 +54,9 @@ public sealed class ImportService(ITaskRepository tasks, ITodoListRepository lis
                 CompletedAt = t.CompletedAt,
                 DueDate = t.DueDate,
                 DueHasTime = t.DueHasTime,
+                SnoozedUntil = t.SnoozedUntil,
+                RepeatRule = t.Repeat,
+                RepeatAnchorDay = t.RepeatAnchorDay,
             });
             imported++;
         }

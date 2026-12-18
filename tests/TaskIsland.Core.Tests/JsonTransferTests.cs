@@ -62,7 +62,7 @@ public class JsonTransferTests
     {
         using var doc = JsonDocument.Parse(JsonTransfer.Export([Personal], [], T0));
         Assert.Equal("TaskIsland", doc.RootElement.GetProperty("app").GetString());
-        Assert.Equal(1, doc.RootElement.GetProperty("formatVersion").GetInt32());
+        Assert.Equal(2, doc.RootElement.GetProperty("formatVersion").GetInt32());
         Assert.Equal(JsonValueKind.Array, doc.RootElement.GetProperty("tasks").ValueKind);
     }
 
@@ -149,7 +149,7 @@ public class JsonTransferTests
     public void Wrong_app_name_is_rejected(string app) => Fails(Doc(app: app));
 
     [Theory]
-    [InlineData("2")]
+    [InlineData("3")]
     [InlineData("0")]
     [InlineData("\"1\"")]
     public void Unsupported_format_version_is_rejected(string version) => Fails(Doc(version: version));
@@ -278,4 +278,100 @@ public class JsonTransferTests
         Assert.Equal("Beli kuih 🍰 untuk 妈妈", Parse(json).Tasks[0].Title);
         Assert.NotEmpty(Encoding.UTF8.GetBytes(json));
     }
+}
+
+/// <summary>Export format 2: snooze and repeat fields (docs/V1.2-BUILD.md, A5).</summary>
+public class JsonTransferFormat2Tests
+{
+    private static TransferData Parse(string json) => JsonTransfer.Parse(json, T0);
+
+    private static string Doc(string task, int version = 2) =>
+        $$"""{"app":"TaskIsland","formatVersion":{{version}},"lists":[{"name":"Personal","color":"#1E90FF"}],"tasks":[{{task}}]}""";
+
+    private static void Fails(string json, string contains) =>
+        Assert.Contains(contains, Assert.Throws<ImportValidationException>(() => Parse(json)).Message);
+
+    [Fact]
+    public void Repeat_snooze_and_anchor_survive_export_and_parse()
+    {
+        var t = Task(1, "Pay rent", listId: 1, due: new DateTime(2027, 2, 28, 9, 0, 0), hasTime: true);
+        t.RepeatRule = RepeatRule.Monthly;
+        t.RepeatAnchorDay = 31;
+        t.SnoozedUntil = new DateTime(2027, 2, 28, 9, 10, 0);
+
+        var back = Parse(JsonTransfer.Export([Personal], [t], T0)).Tasks.Single();
+        Assert.Equal(RepeatRule.Monthly, back.Repeat);
+        Assert.Equal(31, back.RepeatAnchorDay);
+        Assert.Equal(new DateTime(2027, 2, 28, 9, 10, 0), back.SnoozedUntil);
+    }
+
+    [Fact]
+    public void A_plain_task_writes_none_of_the_new_fields()
+    {
+        var json = JsonTransfer.Export([Personal], [Task(1, "plain", listId: 1, due: new DateTime(2026, 12, 20))], T0);
+        Assert.DoesNotContain("repeat", json);
+        Assert.DoesNotContain("snoozedUntil", json);
+    }
+
+    [Fact]
+    public void A_format_1_file_from_1_1_0_still_imports()
+    {
+        var data = Parse(Doc("""{"title":"old","dueDate":"2026-12-20","priority":"High"}""", version: 1));
+        var t = data.Tasks.Single();
+        Assert.Equal("old", t.Title);
+        Assert.Null(t.Repeat);
+        Assert.Null(t.SnoozedUntil);
+        Assert.Null(t.RepeatAnchorDay);
+    }
+
+    [Fact]
+    public void Format_3_is_refused_with_the_new_message()
+    {
+        Fails(Doc("""{"title":"x"}""", version: 3), "formatVersion must be 1 or 2");
+    }
+
+    [Theory]
+    [InlineData("Daily", RepeatRule.Daily)]
+    [InlineData("weekdays", RepeatRule.Weekdays)]
+    [InlineData("Yearly", RepeatRule.Yearly)]
+    public void Repeat_names_are_read(string name, RepeatRule expected)
+    {
+        var t = Parse(Doc($$"""{"title":"x","dueDate":"2026-12-20","repeat":"{{name}}"}""")).Tasks.Single();
+        Assert.Equal(expected, t.Repeat);
+        Assert.Null(t.RepeatAnchorDay);   // the database layer takes the due day
+    }
+
+    [Theory]
+    [InlineData("\"Fortnightly\"")]
+    [InlineData("\"1\"")]
+    [InlineData("3")]
+    [InlineData("\"\"")]
+    public void An_unknown_repeat_is_refused(string value) =>
+        Fails(Doc($$"""{"title":"x","dueDate":"2026-12-20","repeat":{{value}}}"""), "the repeat must be");
+
+    [Fact]
+    public void A_repeat_without_a_due_date_is_refused() =>
+        Fails(Doc("""{"title":"Weekly review","repeat":"Weekly"}"""), "needs a due date");
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("32")]
+    [InlineData("-1")]
+    public void An_anchor_outside_1_to_31_is_refused(string anchor) =>
+        Fails(Doc($$"""{"title":"x","dueDate":"2026-12-20","repeat":"Monthly","repeatAnchorDay":{{anchor}}}"""), "1 to 31");
+
+    [Fact]
+    public void An_anchor_that_is_not_a_number_is_refused() =>
+        Fails(Doc("""{"title":"x","dueDate":"2026-12-20","repeat":"Monthly","repeatAnchorDay":"31"}"""), "whole number");
+
+    [Fact]
+    public void A_snooze_without_a_due_date_is_ignored()
+    {
+        var t = Parse(Doc("""{"title":"x","snoozedUntil":"2026-12-20T09:10:00"}""")).Tasks.Single();
+        Assert.Null(t.SnoozedUntil);
+    }
+
+    [Fact]
+    public void A_broken_snooze_is_refused() =>
+        Fails(Doc("""{"title":"x","dueDate":"2026-12-20","snoozedUntil":"tomorrow"}"""), "snoozedUntil");
 }

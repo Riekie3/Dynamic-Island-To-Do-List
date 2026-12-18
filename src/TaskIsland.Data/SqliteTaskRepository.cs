@@ -245,14 +245,18 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             counters[(listId, (int)t.Priority)] = next + 1;
             await conn.ExecAsync(tx, """
                 INSERT INTO Tasks (ListId, Title, Description, Priority, IsCompleted, CreatedAt, UpdatedAt, CompletedAt,
-                                   DueDate, DueHasTime, SortOrder)
-                VALUES (@list, @title, @desc, @prio, @done, @created, @updated, @completedAt, @due, @hasTime, @order)
+                                   DueDate, DueHasTime, SortOrder, SnoozedUntil, RepeatRule, RepeatAnchorDay)
+                VALUES (@list, @title, @desc, @prio, @done, @created, @updated, @completedAt, @due, @hasTime, @order,
+                        @snooze, @rule, @anchor)
                 """,
                 ("@list", listId), ("@title", t.Title), ("@desc", t.Description), ("@prio", (int)t.Priority),
                 ("@done", t.IsCompleted ? 1 : 0), ("@created", IsoDate.ToUtcString(t.CreatedAt)),
                 ("@updated", IsoDate.ToUtcString(t.UpdatedAt)), ("@completedAt", Sql.Text(t.CompletedAt)),
                 ("@due", t.DueDate is { } d ? IsoDate.ToLocalString(d, t.DueHasTime) : null),
-                ("@hasTime", t.DueDate is not null && t.DueHasTime ? 1 : 0), ("@order", next));
+                ("@hasTime", t.DueDate is not null && t.DueHasTime ? 1 : 0), ("@order", next),
+                ("@snooze", t.DueDate is null ? null : Sql.LocalText(t.SnoozedUntil)),
+                ("@rule", t.DueDate is null ? null : Sql.RuleText(t.Repeat)),
+                ("@anchor", t.DueDate is null || t.Repeat is null ? null : t.RepeatAnchorDay ?? t.DueDate.Value.Day));
         }
         await tx.CommitAsync();
     }

@@ -12,7 +12,8 @@ public sealed class ImportValidationException(string message) : Exception(messag
 public static partial class JsonTransfer
 {
     public const string AppName = "TaskIsland";
-    public const int FormatVersion = 1;
+    /// <summary>Written by this version. 2 added snooze and repeat fields; 1 (TaskIsland 1.1.0 and older) is still read.</summary>
+    public const int FormatVersion = 2;
     public const int MaxTasks = 10_000;
     public const int MaxFileBytes = 10 * 1024 * 1024;
 
@@ -64,6 +65,13 @@ public static partial class JsonTransfer
                 if (t.DueDate is { } d) w.WriteString("dueDate", IsoDate.ToLocalString(d, t.DueHasTime)); else w.WriteNull("dueDate");
                 w.WriteBoolean("dueHasTime", t.DueHasTime);
                 w.WriteNumber("sortOrder", t.SortOrder);
+                if (t.DueDate is not null && t.SnoozedUntil is { } snooze)
+                    w.WriteString("snoozedUntil", IsoDate.ToLocalString(snooze, hasTime: true));
+                if (t.DueDate is not null && t.RepeatRule is { } rule)
+                {
+                    w.WriteString("repeat", rule.ToString());
+                    w.WriteNumber("repeatAnchorDay", t.RepeatAnchorDay ?? t.DueDate.Value.Day);
+                }
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -94,8 +102,8 @@ public static partial class JsonTransfer
             if (!TryString(root, "app", out var app) || app != AppName)
                 throw new ImportValidationException("The file is not a TaskIsland export (\"app\" must be \"TaskIsland\").");
             if (!root.TryGetProperty("formatVersion", out var fv) || fv.ValueKind != JsonValueKind.Number
-                || !fv.TryGetInt32(out var version) || version != FormatVersion)
-                throw new ImportValidationException($"Unsupported export format (formatVersion must be {FormatVersion}).");
+                || !fv.TryGetInt32(out var version) || version is not (1 or 2))
+                throw new ImportValidationException("Unsupported export format (formatVersion must be 1 or 2).");
 
             // lists
             var lists = new List<TransferList>();
@@ -178,8 +186,36 @@ public static partial class JsonTransfer
                 bool hasTime = ReadBool(el, "dueHasTime", due is { TimeOfDay.Ticks: > 0 }, where);
                 if (due is null) hasTime = false;
 
+                // Repeat and snooze (format 2). A snooze without a due date means nothing and is ignored.
+                RepeatRule? repeat = null;
+                if (el.TryGetProperty("repeat", out var repeatEl) && repeatEl.ValueKind != JsonValueKind.Null)
+                {
+                    var text = repeatEl.ValueKind == JsonValueKind.String ? repeatEl.GetString() : null;
+                    if (text is null || int.TryParse(text, out _) || !Enum.TryParse<RepeatRule>(text, ignoreCase: true, out var rule)
+                        || !Enum.IsDefined(rule))
+                        throw new ImportValidationException($"{where}: the repeat must be Daily, Weekdays, Weekly, Monthly or Yearly.");
+                    if (due is null)
+                        throw new ImportValidationException($"{where}: a repeating task needs a due date.");
+                    repeat = rule;
+                }
+                int? anchor = null;
+                if (repeat is not null && el.TryGetProperty("repeatAnchorDay", out var anchorEl) && anchorEl.ValueKind != JsonValueKind.Null)
+                {
+                    int a = ReadInt(el, "repeatAnchorDay", 0, where);
+                    if (a is < 1 or > 31)
+                        throw new ImportValidationException($"{where}: \"repeatAnchorDay\" must be 1 to 31.");
+                    anchor = a;
+                }
+                DateTime? snoozedUntil = null;
+                if (TryString(el, "snoozedUntil", out var snoozeText) && !string.IsNullOrWhiteSpace(snoozeText))
+                {
+                    if (!IsoDate.TryParseLocal(snoozeText, out var sv))
+                        throw new ImportValidationException($"{where}: \"snoozedUntil\" must look like 2026-11-30T14:30:00.");
+                    if (due is not null) snoozedUntil = sv;
+                }
+
                 tasks.Add(new TransferTask(listName, title, description, priority, completed, created, updated,
-                    completedAt, due, hasTime, ReadInt(el, "sortOrder", n2, where)));
+                    completedAt, due, hasTime, ReadInt(el, "sortOrder", n2, where), snoozedUntil, repeat, anchor));
             }
 
             return new TransferData(lists, tasks);

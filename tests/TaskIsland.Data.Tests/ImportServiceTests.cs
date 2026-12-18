@@ -232,3 +232,67 @@ public class ImportServiceTests
         Assert.Equal(["office stuff"], (await target.Tasks.GetAllAsync()).Select(x => x.Title).ToArray());
     }
 }
+
+/// <summary>Repeat and snooze go through import in both modes (docs/V1.2-BUILD.md, A5).</summary>
+public class ImportRepeatTests
+{
+    private static readonly DateTime Created = new(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+
+    private static TransferTask Repeating(string title, RepeatRule? rule, int? anchor, DateTime? snooze = null) =>
+        new(null, title, null, Priority.Medium, false, Created, Created, null, new DateTime(2027, 2, 28, 9, 0, 0), true, 0,
+            snooze, rule, anchor);
+
+    [Theory]
+    [InlineData(ImportMode.Merge)]
+    [InlineData(ImportMode.Replace)]
+    public async Task Repeat_snooze_and_anchor_are_kept(ImportMode mode)
+    {
+        using var t = await TestDb.CreateAsync();
+        var snooze = new DateTime(2027, 2, 28, 9, 10, 0);
+        var data = new TransferData([new("Personal", "#1E90FF", 0)], [Repeating("rent", RepeatRule.Monthly, 31, snooze)]);
+
+        await t.Import.ImportAsync(data, mode);
+
+        var task = (await t.Tasks.GetAllAsync()).Single(x => x.Title == "rent");
+        Assert.Equal(RepeatRule.Monthly, task.RepeatRule);
+        Assert.Equal(31, task.RepeatAnchorDay);
+        Assert.Equal(snooze, task.SnoozedUntil);
+    }
+
+    [Theory]
+    [InlineData(ImportMode.Merge)]
+    [InlineData(ImportMode.Replace)]
+    public async Task A_repeat_without_an_anchor_takes_the_due_day(ImportMode mode)
+    {
+        using var t = await TestDb.CreateAsync();
+        var data = new TransferData([new("Personal", "#1E90FF", 0)], [Repeating("rent", RepeatRule.Weekly, null)]);
+        await t.Import.ImportAsync(data, mode);
+        Assert.Equal(28, (await t.Tasks.GetAllAsync()).Single(x => x.Title == "rent").RepeatAnchorDay);
+    }
+
+    [Fact]
+    public async Task A_task_from_a_format_1_file_has_no_repeat_or_snooze()
+    {
+        using var t = await TestDb.CreateAsync();
+        var json = """{"app":"TaskIsland","formatVersion":1,"lists":[{"name":"Personal","color":"#1E90FF"}],"tasks":[{"title":"old","dueDate":"2026-12-20"}]}""";
+        await t.Import.ImportAsync(JsonTransfer.Parse(json, Created), ImportMode.Replace);
+        var task = (await t.Tasks.GetAllAsync()).Single();
+        Assert.Null(task.RepeatRule);
+        Assert.Null(task.SnoozedUntil);
+    }
+
+    [Fact]
+    public async Task Export_of_the_real_database_round_trips_the_repeat()
+    {
+        using var t = await TestDb.CreateAsync();
+        await t.Tasks.InsertAsync(new TaskItem { ListId = TestDb.PersonalId, Title = "gym", DueDate = new DateTime(2026, 12, 16, 20, 0, 0),
+            DueHasTime = true, RepeatRule = RepeatRule.Weekdays });
+        var json = JsonTransfer.Export(await t.Lists.GetAllAsync(), await t.Tasks.GetAllAsync(), Created);
+
+        await t.Import.ImportAsync(JsonTransfer.Parse(json, Created), ImportMode.Replace);
+
+        var task = (await t.Tasks.GetAllAsync()).Single();
+        Assert.Equal(RepeatRule.Weekdays, task.RepeatRule);
+        Assert.Equal(16, task.RepeatAnchorDay);
+    }
+}
