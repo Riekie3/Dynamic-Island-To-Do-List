@@ -73,6 +73,11 @@ public partial class App : Application
         {
             var db = new Database(paths);
             var clock = new SystemClock();
+            db.BeforeUpgrade = async from =>
+            {
+                var copy = await new BackupService(db, clock).BackupBeforeUpgradeAsync(from);
+                FileLogger.Info($"safety copy before the upgrade from schema {from}: {System.IO.Path.GetFileName(copy)}");
+            };
             var settings = await OpenDatabaseAsync(db, paths, clock);
             if (settings is null)
             {

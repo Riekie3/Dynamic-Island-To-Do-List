@@ -11,6 +11,8 @@ public sealed class BackupService(Database db, IClock clock)
     public const string ManualPrefix = "manual-";
     public const string PreRestorePrefix = "pre-restore-";
     public const string PreDeletePrefix = "pre-delete-";
+    /// <summary>Full copy made before the database schema is upgraded (never pruned by the daily clean-up).</summary>
+    public const string PreUpgradePrefix = "pre-upgrade-";
     public const int KeepAutoBackups = 3;
     /// <summary>Safety copies made before a list is deleted are kept for one day, then removed automatically.</summary>
     public static readonly TimeSpan PreDeleteRetention = TimeSpan.FromHours(24);
@@ -52,6 +54,10 @@ public sealed class BackupService(Database db, IClock clock)
         }
         return dest;
     }
+
+    /// <summary>Safety copy before an upgrade from schema <paramref name="fromVersion"/>: "pre-upgrade-v2-&lt;date&gt;.db".</summary>
+    public Task<string> BackupBeforeUpgradeAsync(int fromVersion) =>
+        BackupAsync(prefix: $"{PreUpgradePrefix}v{fromVersion}-");
 
     /// <summary>True when <paramref name="path"/> is the live database or one of its -wal/-shm side files.</summary>
     private bool IsLiveFile(string path)

@@ -27,6 +27,12 @@ public sealed class Database
 
     public AppPaths Paths { get; }
 
+    /// <summary>
+    /// Called with the current schema version before an existing database is upgraded (the app makes a full copy in
+    /// Backups). If it throws, the upgrade stops and the database is left as it was.
+    /// </summary>
+    public Func<int, Task>? BeforeUpgrade { get; set; }
+
     public async Task<SqliteConnection> OpenAsync()
     {
         var conn = new SqliteConnection(_connectionString);
@@ -55,6 +61,18 @@ public sealed class Database
         if (current > Migrations.Latest)
             throw new InvalidOperationException(
                 $"The database was created by a newer version of TaskIsland (schema {current}, this version supports {Migrations.Latest}).");
+
+        // An existing database that is about to change gets a full copy first. A new file (version 0) has nothing to save.
+        // If the copy fails, nothing is changed at all.
+        if (current > 0 && current < Migrations.Latest && BeforeUpgrade is { } safetyCopy)
+        {
+            try { await safetyCopy(current); }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(
+                    "The safety copy before the upgrade could not be made. Nothing was changed.", ex);
+            }
+        }
 
         foreach (var (version, sql) in Migrations.All.Where(m => m.Version > current).OrderBy(m => m.Version))
         {
