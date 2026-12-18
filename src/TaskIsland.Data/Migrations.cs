@@ -50,6 +50,12 @@ internal static class Migrations
               SELECT 'DefaultListId', CAST(Id AS TEXT) FROM Lists WHERE Name = 'Personal';
             """),
         (2, "ALTER TABLE Tasks ADD COLUMN EarlyReminderShownAt TEXT;"),
+        (3, """
+            ALTER TABLE Tasks ADD COLUMN SnoozedUntil TEXT;
+            ALTER TABLE Tasks ADD COLUMN RepeatRule TEXT;
+            ALTER TABLE Tasks ADD COLUMN RepeatAnchorDay INTEGER;
+            ALTER TABLE Tasks ADD COLUMN NextTaskId INTEGER;
+            """),
     ];
 
     public static int Latest => All[^1].Version;

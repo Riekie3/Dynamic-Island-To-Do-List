@@ -37,7 +37,7 @@ internal static class Sql
         (SqliteTransaction)await conn.BeginTransactionAsync();
 
     public const string TaskColumns =
-        "Id, ListId, Title, Description, Priority, IsCompleted, CreatedAt, UpdatedAt, CompletedAt, DueDate, DueHasTime, ReminderShownAt, SortOrder, DeletedAt, EarlyReminderShownAt";
+        "Id, ListId, Title, Description, Priority, IsCompleted, CreatedAt, UpdatedAt, CompletedAt, DueDate, DueHasTime, ReminderShownAt, SortOrder, DeletedAt, EarlyReminderShownAt, SnoozedUntil, RepeatRule, RepeatAnchorDay, NextTaskId";
 
     public static TaskItem ReadTask(SqliteDataReader r) => new()
     {
@@ -56,7 +56,20 @@ internal static class Sql
         SortOrder = r.GetInt32(12),
         DeletedAt = r.IsDBNull(13) ? null : Utc(r.GetString(13)),
         EarlyReminderShownAt = r.IsDBNull(14) ? null : Utc(r.GetString(14)),
+        SnoozedUntil = r.IsDBNull(15) ? null : IsoDate.TryParseLocal(r.GetString(15), out var snooze) ? snooze : null,
+        RepeatRule = r.IsDBNull(16) ? null : ParseRule(r.GetString(16)),
+        RepeatAnchorDay = r.IsDBNull(17) ? null : r.GetInt32(17),
+        NextTaskId = r.IsDBNull(18) ? null : r.GetInt64(18),
     };
+
+    /// <summary>A rule stored by name; unknown text (or a bare number) reads as "never".</summary>
+    public static RepeatRule? ParseRule(string? text) =>
+        Enum.TryParse<RepeatRule>(text, ignoreCase: false, out var rule) && Enum.IsDefined(rule) && !int.TryParse(text, out _)
+            ? rule : null;
+
+    public static string? RuleText(RepeatRule? rule) => rule?.ToString();
+
+    public static string? LocalText(DateTime? local) => local is { } v ? IsoDate.ToLocalString(v, hasTime: true) : null;
 
     public static TodoList ReadList(SqliteDataReader r) => new()
     {

@@ -39,6 +39,9 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
     {
         var title = ValidateTitle(item.Title);
         var description = ValidateDescription(item.Description);
+        ValidateRepeat(item);
+        int? anchor = item.RepeatRule is null ? null : item.RepeatAnchorDay ?? item.DueDate!.Value.Day;
+        var snoozedUntil = item.DueDate is null ? null : Sql.LocalText(item.SnoozedUntil);
         var created = item.CreatedAt == default ? clock.UtcNow : item.CreatedAt;
         var updated = item.UpdatedAt == default ? created : item.UpdatedAt;
 
@@ -47,8 +50,9 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         long order = await NextOrderAsync(conn, tx, item.ListId, item.Priority);
         long id = (await conn.ScalarAsync<long>(tx, """
             INSERT INTO Tasks (ListId, Title, Description, Priority, IsCompleted, CreatedAt, UpdatedAt, CompletedAt,
-                               DueDate, DueHasTime, SortOrder)
-            VALUES (@list, @title, @desc, @prio, @done, @created, @updated, @completedAt, @due, @hasTime, @order);
+                               DueDate, DueHasTime, SortOrder, SnoozedUntil, RepeatRule, RepeatAnchorDay)
+            VALUES (@list, @title, @desc, @prio, @done, @created, @updated, @completedAt, @due, @hasTime, @order,
+                    @snooze, @rule, @anchor);
             SELECT last_insert_rowid();
             """,
             ("@list", item.ListId), ("@title", title), ("@desc", description), ("@prio", (int)item.Priority),
@@ -56,7 +60,8 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             ("@updated", IsoDate.ToUtcString(updated)),
             ("@completedAt", item.IsCompleted ? Sql.Text(item.CompletedAt ?? updated) : null),
             ("@due", item.DueDate is { } d ? IsoDate.ToLocalString(d, item.DueHasTime) : null),
-            ("@hasTime", item.DueDate is not null && item.DueHasTime ? 1 : 0), ("@order", order)));
+            ("@hasTime", item.DueDate is not null && item.DueHasTime ? 1 : 0), ("@order", order),
+            ("@snooze", snoozedUntil), ("@rule", Sql.RuleText(item.RepeatRule)), ("@anchor", anchor)));
         await tx.CommitAsync();
         return await GetAsync(conn, id) ?? throw new InvalidOperationException("The new task could not be read back.");
     }
@@ -77,6 +82,7 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
     {
         var title = ValidateTitle(item.Title);
         var description = ValidateDescription(item.Description);
+        ValidateRepeat(item);
 
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginAsync();
@@ -95,17 +101,29 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         bool hasTime = item.DueDate is not null && item.DueHasTime;
         bool dueChanged = old.DueDate != item.DueDate || old.DueHasTime != hasTime;
 
+        // The anchor day is the day of the month the series started on. It is taken again when the rule or the due *date*
+        // changes (a changed time of day keeps it), and dropped together with the rule.
+        int? anchor = null;
+        if (item.RepeatRule is not null)
+        {
+            bool restart = old.RepeatRule != item.RepeatRule || old.DueDate?.Date != item.DueDate?.Date
+                || old.RepeatAnchorDay is null;
+            anchor = restart ? item.DueDate!.Value.Day : old.RepeatAnchorDay;
+        }
+
         await conn.ExecAsync(tx, """
             UPDATE Tasks SET ListId = @list, Title = @title, Description = @desc, Priority = @prio,
                              DueDate = @due, DueHasTime = @hasTime, SortOrder = @order, UpdatedAt = @now,
                              ReminderShownAt = CASE WHEN @dueChanged = 1 THEN NULL ELSE ReminderShownAt END,
-                             EarlyReminderShownAt = CASE WHEN @dueChanged = 1 THEN NULL ELSE EarlyReminderShownAt END
+                             EarlyReminderShownAt = CASE WHEN @dueChanged = 1 THEN NULL ELSE EarlyReminderShownAt END,
+                             SnoozedUntil = CASE WHEN @dueChanged = 1 THEN NULL ELSE SnoozedUntil END,
+                             RepeatRule = @rule, RepeatAnchorDay = @anchor
             WHERE Id = @id
             """,
             ("@list", item.ListId), ("@title", title), ("@desc", description), ("@prio", (int)item.Priority),
             ("@due", item.DueDate is { } d ? IsoDate.ToLocalString(d, hasTime) : null), ("@hasTime", hasTime ? 1 : 0),
             ("@order", order), ("@now", IsoDate.ToUtcString(clock.UtcNow)), ("@dueChanged", dueChanged ? 1 : 0),
-            ("@id", item.Id));
+            ("@rule", Sql.RuleText(item.RepeatRule)), ("@anchor", anchor), ("@id", item.Id));
         await tx.CommitAsync();
     }
 
@@ -241,6 +259,12 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         if (t.Length is < 1 or > TaskItem.MaxTitleLength)
             throw new ArgumentException($"The title must be 1 to {TaskItem.MaxTitleLength} characters.", nameof(title));
         return t;
+    }
+
+    private static void ValidateRepeat(TaskItem item)
+    {
+        if (item.RepeatRule is not null && item.DueDate is null)
+            throw new ArgumentException("A repeating task needs a due date.", nameof(item));
     }
 
     private static string? ValidateDescription(string? description)

@@ -29,6 +29,18 @@ public sealed class TaskItem
     /// <summary>UTC. Set once the early reminder (ReminderLeadMinutes before the due time) was shown or skipped for this due time.</summary>
     public DateTime? EarlyReminderShownAt { get; set; }
 
+    /// <summary>Local. When set, the reminder fires at this moment instead of at the due moment (Snooze). Cleared when the due date changes or the task is ticked.</summary>
+    public DateTime? SnoozedUntil { get; set; }
+
+    /// <summary>Null = the task does not repeat. A repeating task needs a due date.</summary>
+    public RepeatRule? RepeatRule { get; set; }
+
+    /// <summary>Day of the month the series started on (1 to 31), so "monthly on the 31st" returns to the 31st after a short month.</summary>
+    public int? RepeatAnchorDay { get; set; }
+
+    /// <summary>The task created when this one was ticked (so unticking can remove it again).</summary>
+    public long? NextTaskId { get; set; }
+
     /// <summary>Order within (ListId, Priority).</summary>
     public int SortOrder { get; set; }
 
