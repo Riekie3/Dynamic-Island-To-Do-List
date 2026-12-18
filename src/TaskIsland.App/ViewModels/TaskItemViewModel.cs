@@ -63,6 +63,8 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private string _dueText = "";
     [ObservableProperty] private bool _isOverdue;
     [ObservableProperty] private bool _isCompleted;
+    [ObservableProperty] private bool _hasRepeat;
+    [ObservableProperty] private string _repeatText = "";
 
     partial void OnIsCompletedChanged(bool value)
     {
@@ -88,6 +90,9 @@ public sealed partial class TaskItemViewModel : ObservableObject
         ShowListName = showListName;
         SetCompletedSilently(model.IsCompleted);
         HasDue = model.DueDate is not null;
+        // The repeat shows next to the due date of an open task; a finished one no longer repeats on screen.
+        HasRepeat = model.RepeatRule is not null && model.DueDate is not null && !model.IsCompleted;
+        RepeatText = model.RepeatRule is { } rule ? RepeatRules.Label(rule) : "";
         UpdateDue(nowLocal);
         OnPropertyChanged(nameof(CanReorder));
     }
@@ -117,6 +122,15 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private long _editListId;
     [ObservableProperty] private string _editError = "";
     [ObservableProperty] private string _editDateText = "No date";
+    [ObservableProperty] private RepeatRule? _editRepeat;
+
+    public IReadOnlyList<RepeatChoiceViewModel> RepeatChoices { get; } =
+        [new(null), new(RepeatRule.Daily), new(RepeatRule.Weekdays), new(RepeatRule.Weekly), new(RepeatRule.Monthly), new(RepeatRule.Yearly)];
+
+    partial void OnEditRepeatChanged(RepeatRule? value)
+    {
+        foreach (var c in RepeatChoices) c.IsSelected = c.Rule == value;
+    }
 
     public bool IsEditHigh => EditPriority == Priority.High;
     public bool IsEditMedium => EditPriority == Priority.Medium;
@@ -151,6 +165,8 @@ public sealed partial class TaskItemViewModel : ObservableObject
         EditTime = Model.DueDate is { } d && Model.DueHasTime ? DueInput.FormatTime(d) : "";
         EditListId = Model.ListId;
         EditError = "";
+        EditRepeat = Model.RepeatRule;
+        OnEditRepeatChanged(EditRepeat);
         ListChoices.Clear();
         foreach (var l in lists)
             ListChoices.Add(new ListChoiceViewModel(l.Id, l.Name, BrushCache.Frozen(BrushCache.Parse(l.ColorHex), 1.0))
@@ -195,6 +211,15 @@ public sealed partial class TaskItemViewModel : ObservableObject
     {
         EditDate = null;
         EditTime = "";
+        EditRepeat = null;   // a repeating task needs a due date
+    }
+
+    [RelayCommand]
+    private void SetEditRepeat(RepeatChoiceViewModel? choice)
+    {
+        if (choice is null) return;
+        EditRepeat = choice.Rule;
+        if (choice.Rule is not null && EditDate is null) EditDate = DateTime.Today;
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]

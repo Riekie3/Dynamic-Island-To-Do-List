@@ -1,6 +1,7 @@
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TaskIsland.Core.Models;
+using TaskIsland.Core.Services;
 
 namespace TaskIsland.App.ViewModels;
 
@@ -44,6 +45,15 @@ public sealed partial class ListChoiceViewModel(long id, string name, Brush brus
     public long Id { get; } = id;
     public string Name { get; } = name;
     public Brush Brush { get; } = brush;
+
+    [ObservableProperty] private bool _isSelected;
+}
+
+/// <summary>One choice in the edit form's Repeat row ("Never" has no rule).</summary>
+public sealed partial class RepeatChoiceViewModel(RepeatRule? rule) : ObservableObject
+{
+    public RepeatRule? Rule { get; } = rule;
+    public string Label { get; } = rule is { } r ? RepeatRules.Label(r) : "Never";
 
     [ObservableProperty] private bool _isSelected;
 }

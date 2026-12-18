@@ -381,7 +381,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     {
         bool ok = await RunAsync(completed ? "tick the task" : "untick the task", async () =>
         {
-            await _tasksRepo.SetCompletedAsync(row.Id, completed);
+            var tick = await _tasksRepo.SetCompletedAsync(row.Id, completed);
             if (!completed) _streak.Undo();
 
             // Does the row still belong in this view? If not it lingers for 2 s (tick + strikethrough), then slides out.
@@ -391,8 +391,13 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             else CancelLinger(row.Id);
 
             bool high = row.Priority == Priority.High;
-            await ReloadAsync();
+            // The next task of a repeating one slides in by itself (it is not the ticked row, which lingers for 2 s).
+            await ReloadAsync(enter: tick.NextTaskId is { } next ? new HashSet<long> { next } : null);
             if (completed) ReactToTick(high);
+            if (tick.NextDue is { } nextDue)
+                ShowNotice("Next: " + DueLabel.Format(nextDue, tick.NextHasTime, false, _clock.Now), error: false);
+            else if (tick.NextRemoved)
+                ShowNotice("The next one was removed", error: false);
         });
         if (!ok) row.SetCompletedSilently(!completed);
     }
@@ -598,6 +603,12 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             return;
         }
 
+        if (row.EditRepeat is not null && due is null)
+        {
+            row.EditError = "A repeating task needs a due date.";
+            return;
+        }
+
         bool saved = await RunAsync("save the task", async () =>
         {
             var item = row.Model.Clone();
@@ -609,6 +620,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             item.ListId = row.EditListId;
             item.DueDate = due;
             item.DueHasTime = hasTime;
+            item.RepeatRule = row.EditRepeat;
             if (_lists.All(l => l.Id != item.ListId))
                 throw new InvalidOperationException("That list no longer exists. Pick another list.");
 
