@@ -63,6 +63,8 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private string _dueText = "";
     [ObservableProperty] private bool _isOverdue;
     [ObservableProperty] private bool _isCompleted;
+    [ObservableProperty] private bool _hasSnooze;
+    [ObservableProperty] private string _snoozeText = "";
     [ObservableProperty] private bool _hasRepeat;
     [ObservableProperty] private string _repeatText = "";
 
@@ -99,6 +101,10 @@ public sealed partial class TaskItemViewModel : ObservableObject
 
     public void UpdateDue(DateTime nowLocal)
     {
+        // "Snoozed to 3:10 PM" while a snooze is still ahead (the due refresh stops at that moment to clear it).
+        bool snoozed = Model is { DueDate: not null, IsCompleted: false, SnoozedUntil: { } until } && until > nowLocal;
+        HasSnooze = snoozed;
+        SnoozeText = snoozed ? SnoozeRules.Label(Model.SnoozedUntil!.Value, nowLocal) : "";
         if (Model.DueDate is not { } due)
         {
             DueText = "";

@@ -1010,3 +1010,41 @@ Notes for later phases:
   rows that fit, and it closes when another window takes the focus (the owner's installed TaskIsland runs at the same time).
 - The preview text uses `DueLabel.Format(due, hasTime, isCompleted: true, now)` so a time already passed does not say "Overdue".
 - Not run: the older UI scripts (t1, listswitcher, and so on). The panel's add area changed, so run them before the release.
+
+## 1.2.0 phase C: snooze and Done on reminders (2026-12-19)
+
+Built on Sonnet 5.5 from docs/V1.2-BUILD.md; one commit per step (C1 51495bc, C2 9a0b257, C3 e29c6d6, C4 05b7851, C5 this one).
+
+- **C1** `ReminderScheduler.GetReminderMoment` (snooze time, else due moment) is used for the *due* reminder in `GetOverdue`,
+  `GetNextUpcoming`, `ReminderMarks.Reconcile` and `ReminderService.View()`; early reminders, labels and the red overdue
+  colour keep `GetDueMoment`. `ITaskRepository.SnoozeAsync(ids, untilLocal)` (one transaction; open, undeleted tasks with a
+  due date only; sets `SnoozedUntil`, clears `ReminderShownAt`). `DueRefresh.NextMoment` stops at a future snooze time.
+  `SnoozeRules.Until/Label` and `enum SnoozeChoice`. The chain (fire, mark, snooze, reload, not before the time, once at the
+  time, not again, again after a restart past the time) is tested with the real scheduler, marks and repository.
+- **C2** `ReminderNotice.TaskIds`; one snoozed task says "Reminder: title". `IslandViewModel.Reminders.cs`:
+  `DoneFromReminderAsync` and `SnoozeFromReminderAsync`; `TickCoreAsync` is now the single tick path for the checkbox and the
+  reminder's Done (so repeating tasks make their next task from both).
+- **C3** `IslandWindow.PillAction`, `ShowReminderAlert(notice, actions)`. One due task: Done, 10 min, 1 hour, Tomorrow;
+  several: the three snoozes; early: Done. Pill height 56 (one row) or 72 (two rows, when the text would get under 120 units),
+  10 s on screen with buttons (5 s without). New styles `PillButton` and `PillButtonPrimary` (Controls.xaml). A second
+  reminder waits in a queue while the mouse is on the pill, then shows; opening the panel hands the queue to the panel bar
+  (`AlertHandedToPanel`). `OnPlacePress` ignores a press that starts on a button. Checked by eye in 13 pictures (top, bottom,
+  left, right, floating; compact, 50 %, 100 %; long title; two tasks; light theme; reduced motion).
+- **C4** Reminder bar above the Undo bar (`HasReminderBar`, `ShowReminderBar`, `PanelOpened`): shown when a reminder fires
+  with the panel open, with the pill alert off, or after being queued; one bar, newer due reminders join it; gone after an
+  action, the cross, or when none of its tasks is open; an offer older than 10 minutes is dropped when the panel opens.
+- **C5** Row line "Snoozed to 3:10 PM" / "Snoozed to Tomorrow 9:00 AM" while the snooze is ahead. `tools/ui-tests/snooze.ps1`
+  (19 checks, all pass: Done, 10 min, Tomorrow, two tasks, the window in front stays in front, a press on a button released
+  beside it does nothing, panel bar). `tools/trial.ps1` builds, makes `publish\trial\` with its own data folder and a copy of
+  the newest real backup, and writes `Start trial.cmd`.
+
+Tests: 525 Core + 197 Data = 722, all green, build 0 warnings (693 before phase C).
+
+Not run: the older UI scripts (p5a to p5f test the reminder pill and may notice the new layout: run them before the
+release); `tools/trial.ps1` with the real Backups folder and the real `publish.ps1` build (tested with a fake backups folder
+and the Debug build; the owner runs it for real); 150 % display scaling.
+
+Notes for later phases:
+- Reminder pill buttons are built from `PillAction`; the focus pill (phase F, F6) reuses `ShowReminderAlert(notice, actions)`.
+- `snooze.ps1` and `repeat.ps1` turn `CollapseOnClickOutside` off and set `ReminderAlertWidthPercent` to 0 in their own data.
+- Reminder notices carry `TaskIds`; anything that builds a notice must fill them, or the buttons do not show.

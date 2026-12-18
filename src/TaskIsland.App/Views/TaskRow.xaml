@@ -122,6 +122,10 @@
                                 <TextBlock Text="{Binding RepeatText}"/>
                             </StackPanel>
                         </StackPanel>
+                        <!-- Snooze: a third small line while the reminder is postponed. -->
+                        <TextBlock Margin="0,2,0,0" FontSize="12" Text="{Binding SnoozeText}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Visibility="{Binding HasSnooze, Converter={StaticResource Vis}}"/>
                     </StackPanel>
 
                     <c:PriorityChip x:Name="Chip" Grid.Column="3" Priority="{Binding Priority}" VerticalAlignment="Center"/>
