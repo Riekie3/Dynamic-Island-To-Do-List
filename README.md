@@ -60,11 +60,11 @@ Requirements: Windows 11 (or Windows 10 version 1809 or newer), 64-bit. Nothing 
 
 | File | SHA-256 |
 |---|---|
-| `TaskIsland-Setup-1.2.0-x64.exe` | `AF5AAEA87E544025369155589D5033493442CF6BC2E88C957173AD7D769D5E13` |
-| `TaskIsland-1.2.0-win-x64-portable.zip` | `4BB24D1BC1D22ECBFE76E3AB2D393F9CDC77CD316CBCAD6C412E22D28E0E5B86` |
+| `TaskIsland-Setup-1.2.0-x64.exe` | `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3` |
+| `TaskIsland-1.2.0-win-x64-portable.zip` | `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE` |
 
 The earlier rc.2 files were scanned on VirusTotal ([installer](https://www.virustotal.com/gui/file/e3ce55f9137a4a019e42bee2241e837dc53d5cf6bfb6808cd734e30929b771c1),
-[zip](https://www.virustotal.com/gui/file/8ace638d1d6be2010b817149a21c9d1c7e183893e9de883800d1c96a108fb5ea)). The 1.1.0 files have been scanned with Microsoft Defender
+[zip](https://www.virustotal.com/gui/file/8ace638d1d6be2010b817149a21c9d1c7e183893e9de883800d1c96a108fb5ea)). The 1.2.0 files have been scanned with Microsoft Defender
 (no threats); you can upload them to [VirusTotal](https://www.virustotal.com) yourself to compare.
 
 In PowerShell: `Get-FileHash .\TaskIsland-Setup-1.2.0-x64.exe` shows the hash of your download.
@@ -86,7 +86,7 @@ locally with up-to-date signatures, no threats found). We believe this is a **fa
 
 If you would rather not take our word for it: compare the SHA-256 hash above, scan the file with your own antivirus,
 or use the **portable zip** and the source code. We are asking the vendor to review the flag; such flags often
-disappear after a review, but we cannot promise when. The 1.1.0 files are unsigned on purpose for now (code signing is a paid
+disappear after a review, but we cannot promise when. The 1.2.0 files are unsigned on purpose for now (code signing is a paid
 certificate), which is also why Windows SmartScreen shows its warning.
 
 ## Install

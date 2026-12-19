@@ -81,6 +81,10 @@ No administrator rights, no internet connection, no .NET install needed (the run
   (0.115 % to 0.063 % of one core), 0 network connections with the update check off.
 - Upgrade: a 1.1.0 database with 500 tasks opened by 1.2.0 keeps all 500, gets the new tables and a safety copy; 1.1.0 runs
   on that copy.
+- Built from a clean, committed tree (`1.2.0+c0ed11e`). Microsoft Defender (signatures 1.467.70.0) scanned the portable zip,
+  the publish folder and the installer: no threats found. The installer test passed (install without administrator mode,
+  upgrade over the top with tasks kept, uninstall, reinstall); its last check against the real installed copy was skipped
+  because TaskIsland is already installed on this PC.
 - The update check against the real GitHub address made one connection (port 443) and closed it.
 
 ## Known limits (please tell us what you see)
@@ -104,8 +108,8 @@ No administrator rights, no internet connection, no .NET install needed (the run
 
 ## SHA-256
 
-- `TaskIsland-Setup-1.2.0-x64.exe`: `AF5AAEA87E544025369155589D5033493442CF6BC2E88C957173AD7D769D5E13`
-- `TaskIsland-1.2.0-win-x64-portable.zip`: `4BB24D1BC1D22ECBFE76E3AB2D393F9CDC77CD316CBCAD6C412E22D28E0E5B86`
+- `TaskIsland-Setup-1.2.0-x64.exe`: `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3`
+- `TaskIsland-1.2.0-win-x64-portable.zip`: `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE`
 
 ---
 
