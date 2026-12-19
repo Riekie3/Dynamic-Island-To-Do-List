@@ -704,7 +704,7 @@
                         <Button Style="{StaticResource PrimaryTextButton}" Content="{Binding ConfirmText}"
                                 Visibility="{Binding IsNotDestructive, Converter={StaticResource Vis}}"
                                 Command="{Binding DataContext.ConfirmYesCommand, RelativeSource={RelativeSource AncestorType={x:Type v:PanelView}}}"
-                                AutomationProperties.Name="Confirm"/>
+                                AutomationProperties.Name="{Binding ConfirmText}"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

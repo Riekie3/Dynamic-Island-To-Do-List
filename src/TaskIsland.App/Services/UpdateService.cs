@@ -23,7 +23,7 @@ public sealed class UpdateService : IDisposable
 {
     public const string LatestUrl = "https://api.github.com/repos/Riekie3/Dynamic-Island-To-Do-List/releases/latest";
     private static readonly TimeSpan Every = TimeSpan.FromHours(24);
-    private static readonly TimeSpan NotBeforeStart = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan NotBeforeStart = StartDelay();
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
     private readonly ISettingsStore _store;
@@ -64,6 +64,16 @@ public sealed class UpdateService : IDisposable
 
     /// <summary>A background check found a version to offer, or the offer changed (skip).</summary>
     public event Action? Changed;
+
+    /// <summary>Never in the first 2 minutes after start. Debug builds only: <c>TASKISLAND_UPDATE_DELAY_SECONDS</c> shortens it for tests.</summary>
+    private static TimeSpan StartDelay()
+    {
+#if DEBUG
+        if (int.TryParse(Environment.GetEnvironmentVariable("TASKISLAND_UPDATE_DELAY_SECONDS"), out var secs) && secs is >= 0 and <= 120)
+            return TimeSpan.FromSeconds(secs);
+#endif
+        return TimeSpan.FromMinutes(2);
+    }
 
     // ---- the timer ----
 

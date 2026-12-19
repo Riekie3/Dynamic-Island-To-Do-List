@@ -1139,3 +1139,30 @@ The two without a session are the same within noise. With a session the mascot's
 - UI Automation does not expose a Grid or Border's `AutomationProperties.Name`; put the name on a TextBlock. Also a name on a TextBlock
   replaces its text for UIA, so names on the week title and summary were removed (the text is read as it is).
 - A failed UI script leaves a Debug copy running, which then makes the next `dotnet build` fail on locked files: stop Debug copies first.
+
+## 1.2.0 phase G: update check (2026-12-19)
+
+**What was built**
+- G1 `UpdateCheck` (Core, pure): `TryParseVersion` accepts only `v1.3.0` (digits `[0-9]`, `\A..\z`), `ParseReply` (draft, pre-release, bad tag
+  or broken JSON = null, never throws, notes cut to 4,000 characters with control characters dropped), `PageFor` (the release page is built from the
+  version, never taken from the reply), `ShouldOffer` (newer and not skipped). The first test run found two real mistakes in the first regex
+  (`\d` matched Arabic-Indic digits, `$` matched before a final line break): fixed in the code, tests untouched.
+- G2 `UpdateService` (App): the only network code. A new `HttpClient` for each check, disposed after: no redirects, no cookies, 10 s (also for the body),
+  1 MB, user agent `TaskIsland`, answer 200 only. Automatic: one-shot timer, never in the first 2 minutes, 24 h counted from the last **try**
+  (`LastUpdateCheckAt`, also after a failure, a clock set back counts from now). Nothing is armed until `UpdateCheckEnabled` is on (the owner's Yes
+  or the switch in Settings > About). Debug builds only: `TASKISLAND_UPDATE_URL` (only `http://127.0.0.1:`) and `TASKISLAND_UPDATE_DELAY_SECONDS`.
+- G3 What the owner sees: Settings > About has "Updates" (switch, Check for updates, status, notes as plain text, Open download page, Skip this
+  version). The panel asks "Check for new versions?" once after the upgrade (a new install from the second day, `UpdateAskAfter`), with Yes / No
+  (the Confirm card got a `CancelText` and `CancelAction`, and a non-red Yes). A found version gives one notice line per version ("Details" opens
+  About) and "Update available (1.3.0)…" in the tray menu. "Check now" without a connection: "Could not reach GitHub. Try again later."
+- G4 Texts: README (3), PLAN (sections 2, 6.6, 7.11, 8 phase check, 10), RELEASE_NOTES, TESTING W18 and S4, PLAN-MAC and Settings > About now say
+  what is true. Old DEVLOG entries stay.
+- G5 `update.ps1` with `update_server.py`.
+
+**Tests** 717 Core + 243 Data. `update.ps1` ALL PASSED: newer, same, broken JSON, 404, redirect (not followed), draft and pre-release (ignored),
+5 MB (refused), slow 15 s (gives up at about 10 s, app still answers), skip, question No and Yes, the daily timer, no second request after a restart,
+no repeat notice. With the real address: nothing connected while the check was off; one remote endpoint (port 443) during "Check for updates"; the
+connection was closed afterwards; the answer was "You have the latest version (1.1.0)".
+
+**Known limit:** the version found is kept only while the app runs; after a restart the notice and the tray item come back at the next daily check
+(up to 24 h, or 2 minutes after start when the day has passed).
