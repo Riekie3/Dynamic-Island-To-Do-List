@@ -766,6 +766,29 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
 
     void ITaskRowHost.NoteTyping() => _director.Keep(Reaction.Focused);
 
+    // ---- steps under a row ----
+
+    private readonly HashSet<long> _stepsUnfolded = [];
+
+    bool ITaskRowHost.AreStepsUnfolded(long taskId) => _stepsUnfolded.Contains(taskId);
+
+    void ITaskRowHost.SetStepsUnfolded(long taskId, bool unfolded)
+    {
+        if (unfolded) _stepsUnfolded.Add(taskId); else _stepsUnfolded.Remove(taskId);
+    }
+
+    /// <summary>Saves one ticked step and refreshes just that row (no reload, so an unfolded list stays as it is).</summary>
+    async Task ITaskRowHost.SetStepDoneAsync(TaskItemViewModel row, StepRowViewModel step)
+    {
+        bool done = step.IsDone;
+        bool saved = await RunAsync("save the step", async () =>
+        {
+            await _tasksRepo.SetStepDoneAsync(step.Id, done);
+            row.ApplyStepDone(step.Id, done);
+        });
+        if (!saved) step.SetDoneSilently(!done);
+    }
+
     // ---- one-shot notices ----
 
     private void ShowNotice(string text, bool error)

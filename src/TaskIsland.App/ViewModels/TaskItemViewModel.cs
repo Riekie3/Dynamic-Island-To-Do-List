@@ -22,6 +22,10 @@ public interface ITaskRowHost
     Task DeleteAsync(TaskItemViewModel row);
     Task StepAsync(TaskItemViewModel row, int direction);
     void NoteTyping();
+    /// <summary>Steps are folded away until the owner unfolds them; the choice is remembered per task until the app closes.</summary>
+    bool AreStepsUnfolded(long taskId);
+    void SetStepsUnfolded(long taskId, bool unfolded);
+    Task SetStepDoneAsync(TaskItemViewModel row, StepRowViewModel step);
 }
 
 /// <summary>
@@ -59,6 +63,61 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private string _listName = "";
     [ObservableProperty] private Brush _listBrush = Brushes.Transparent;
     [ObservableProperty] private bool _showListName;
+    partial void OnShowListNameChanged(bool value) => OnPropertyChanged(nameof(ShowMetaLine));
+    /// <summary>The line under the title that holds the list name and the "2/5" steps button.</summary>
+    public bool ShowMetaLine => ShowListName || HasSteps;
+
+    // ---- steps under the row (docs/V1.2-BUILD.md, E3) ----
+    public ObservableCollection<StepRowViewModel> StepRows { get; } = [];
+    [ObservableProperty] private bool _hasSteps;
+    [ObservableProperty] private string _stepsLabel = "";
+    [ObservableProperty] private string _stepsAutomationName = "";
+    [ObservableProperty] private bool _isStepsExpanded;
+    partial void OnHasStepsChanged(bool value) => OnPropertyChanged(nameof(ShowMetaLine));
+
+    /// <summary>Unfolds or folds the steps (click, or Right / Left arrow). Rows without steps ignore it.</summary>
+    public void SetStepsExpanded(bool expanded)
+    {
+        expanded &= HasSteps;
+        if (IsStepsExpanded == expanded) return;
+        IsStepsExpanded = expanded;
+        _host.SetStepsUnfolded(Id, expanded);
+    }
+
+    [RelayCommand]
+    private void ToggleSteps() => SetStepsExpanded(!IsStepsExpanded);
+
+    private void ShowSteps(IReadOnlyList<TaskStep> steps)
+    {
+        int done = steps.Count(s => s.IsDone);
+        HasSteps = steps.Count > 0;
+        StepsLabel = $"{done}/{steps.Count}";
+        StepsAutomationName = $"Steps, {done} of {steps.Count} done";
+        // Same steps as before: update in place so an unfolded list does not blink; otherwise rebuild it.
+        if (StepRows.Count == steps.Count && StepRows.Select(r => r.Id).SequenceEqual(steps.Select(s => s.Id)))
+        {
+            for (int i = 0; i < steps.Count; i++)
+            {
+                StepRows[i].Title = steps[i].Title;
+                StepRows[i].SetDoneSilently(steps[i].IsDone);
+            }
+        }
+        else
+        {
+            StepRows.Clear();
+            foreach (var s in steps) StepRows.Add(new StepRowViewModel(s.Id, s.Title, s.IsDone, OnStepToggled));
+        }
+        IsStepsExpanded = HasSteps && _host.AreStepsUnfolded(Id);
+    }
+
+    private void OnStepToggled(StepRowViewModel step) => _ = _host.SetStepDoneAsync(this, step);
+
+    /// <summary>After a step was saved: show the new count without reloading the whole list.</summary>
+    public void ApplyStepDone(long stepId, bool done)
+    {
+        Model.Steps = Model.Steps.Select(s => s.Id == stepId ? s with { IsDone = done } : s).ToList();
+        ShowSteps(Model.Steps);
+    }
     [ObservableProperty] private bool _hasDue;
     [ObservableProperty] private string _dueText = "";
     [ObservableProperty] private bool _isOverdue;
@@ -101,6 +160,7 @@ public sealed partial class TaskItemViewModel : ObservableObject
         // The repeat shows next to the due date of an open task; a finished one no longer repeats on screen.
         HasRepeat = model.RepeatRule is not null && model.DueDate is not null && !model.IsCompleted;
         RepeatText = model.RepeatRule is { } rule ? RepeatRules.Label(rule) : "";
+        ShowSteps(model.Steps);
         UpdateDue(nowLocal);
         OnPropertyChanged(nameof(CanReorder));
     }

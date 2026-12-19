@@ -25,6 +25,30 @@
             <Setter Property="Margin" Value="2,8,0,4"/>
             <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}"/>
         </Style>
+        <!-- The "2/5" button that unfolds the steps of a task. -->
+        <Style x:Key="StepsToggle" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource AccentFocusVisual}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="Transparent" Padding="4,1">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE73A;" FontFamily="{StaticResource IconFont}" FontSize="11" Margin="0,1,4,0"
+                                           Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding StepsLabel}" FontSize="12" Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Shown while the row is not being edited / while it is. -->
         <Style x:Key="WhenViewing" TargetType="Grid">
             <Style.Triggers>
@@ -105,9 +129,16 @@
                                     Width="{Binding ActualWidth, ElementName=TitleText}" IsHitTestVisible="False"
                                     Background="{DynamicResource TextSecondaryBrush}"/>
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding ShowListName, Converter={StaticResource Vis}}">
-                            <Ellipse Width="6" Height="6" Fill="{Binding ListBrush}" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding ListName}" Margin="5,0,0,0" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding ShowMetaLine, Converter={StaticResource Vis}}">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0" Visibility="{Binding ShowListName, Converter={StaticResource Vis}}">
+                                <Ellipse Width="6" Height="6" Fill="{Binding ListBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ListName}" Margin="5,0,0,0" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <Button x:Name="StepsButton" Style="{StaticResource StepsToggle}" Margin="-4,-1,0,-1"
+                                    Visibility="{Binding HasSteps, Converter={StaticResource Vis}}"
+                                    Command="{Binding ToggleStepsCommand}"
+                                    AutomationProperties.Name="{Binding StepsAutomationName}"
+                                    ToolTip="Show or hide the steps (Right and Left arrow)"/>
                         </StackPanel>
                         <!-- The due date sits under the title, not in a column of its own, so the title keeps its width. -->
                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0" Visibility="{Binding HasDue, Converter={StaticResource Vis}}">
@@ -135,6 +166,33 @@
                         <TextBlock Margin="0,2,0,0" FontSize="12" Text="{Binding SnoozeText}"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    Visibility="{Binding HasSnooze, Converter={StaticResource Vis}}"/>
+                        <!-- Steps, unfolded under the task. Not counted in any total. -->
+                        <ItemsControl ItemsSource="{Binding StepRows}" Margin="0,4,0,2" Focusable="False"
+                                      Visibility="{Binding IsStepsExpanded, Converter={StaticResource Vis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,2">
+                                        <CheckBox Style="{StaticResource RoundCheck}" IsChecked="{Binding IsDone}" VerticalAlignment="Center"
+                                                  Margin="0,0,8,0" AutomationProperties.Name="{Binding Title}">
+                                            <CheckBox.LayoutTransform><ScaleTransform ScaleX="0.8" ScaleY="0.8"/></CheckBox.LayoutTransform>
+                                        </CheckBox>
+                                        <TextBlock Text="{Binding Title}" FontSize="13" TextWrapping="Wrap" MaxWidth="260" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                            <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
 
                     <c:PriorityChip x:Name="Chip" Grid.Column="3" Priority="{Binding Priority}" VerticalAlignment="Center"/>

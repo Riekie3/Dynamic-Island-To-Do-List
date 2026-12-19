@@ -93,5 +93,46 @@ Check 'the cross removes a step' ((StepBoxes).Count -eq 1 -and (StepTexts) -eq '
 Click 'Save task'; Start-Sleep -Milliseconds 900
 Check 'second save: one step, ticked' ((Db "select Title||':'||IsDone from Steps") -eq 'Get eggs:1') (Db "select Title||':'||IsDone from Steps")
 
+# ---- E3: steps on the row ----
+Stop-TI; Start-Sleep -Seconds 1
+python -I "$sp\seed_steps.py" "$root\Data\taskisland.db"
+$p = Start-TI $root @('--pop-seconds','3600')
+Tray 0x203
+Click 'All'
+function StepsButtons { @(Get-TIAll | Where-Object { $_.Current.Name -like 'Steps, *' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' }) }
+Check 'Pay rent has a steps button, 1 of 3' ((Find-TI 'Steps, 1 of 3 done' 'Button') -ne $null) ((StepsButtons | ForEach-Object { $_.Current.Name }) -join ',')
+Check 'only the two tasks with steps have one' ((StepsButtons).Count -eq 2) ((StepsButtons | ForEach-Object { $_.Current.Name }) -join ',')
+Check 'steps are folded at the start' ((Find-TI 'Step b' 'CheckBox') -eq $null)
+Click 'Steps, 1 of 3 done'
+Check 'click unfolds the steps' ((Find-TI 'Step b' 'CheckBox') -ne $null -and (Find-TI 'Step a' 'CheckBox') -ne $null)
+Check 'step a is shown as done, b as open' ((Get-TIChecked 'Step a') -eq $true -and (Get-TIChecked 'Step b') -eq $false)
+Toggle-TI 'Step b'; Start-Sleep -Milliseconds 500
+Check 'ticking a step saves it' ((Db "select IsDone from Steps where Title='Step b'") -eq '1') (Db "select IsDone from Steps where Title='Step b'")
+Check 'the count updates in place' ((Find-TI 'Steps, 2 of 3 done' 'Button') -ne $null)
+Check 'the steps stay unfolded and the task is still open' ((Find-TI 'Step c' 'CheckBox') -ne $null -and (Get-TIChecked 'Pay rent') -eq $false)
+Click 'Steps, 2 of 3 done'
+Check 'click again folds them' ((Find-TI 'Step c' 'CheckBox') -eq $null)
+
+# Keyboard: Right unfolds, Left folds.
+$row = Find-TI 'Pay rent' 'CheckBox'; $row.SetFocus(); Start-Sleep -Milliseconds 300
+Keys '{RIGHT}'
+Check 'Right arrow unfolds' ((Find-TI 'Step c' 'CheckBox') -ne $null)
+$row = Find-TI 'Pay rent' 'CheckBox'; $row.SetFocus(); Start-Sleep -Milliseconds 300
+Keys '{LEFT}'
+Check 'Left arrow folds' ((Find-TI 'Step c' 'CheckBox') -eq $null)
+
+# Remembered per task while the app runs; the button also shows in a single list (no list name on the row).
+$row = Find-TI 'Pay rent' 'CheckBox'; $row.SetFocus(); Start-Sleep -Milliseconds 300
+Keys '{RIGHT}'
+Click 'Personal'
+Check 'in one list the button is still there' ((Find-TI 'Steps, 2 of 3 done' 'Button') -ne $null)
+Check 'and the unfolded state was kept' ((Find-TI 'Step c' 'CheckBox') -ne $null)
+Click 'All'
+Check 'still unfolded back in All' ((Find-TI 'Step c' 'CheckBox') -ne $null)
+Check 'rows without steps have no steps button' ((StepsButtons).Count -eq 2)
+Toggle-TI 'Step a'; Start-Sleep -Milliseconds 400
+Check 'unticking a step works too' ((Db "select IsDone from Steps where Title='Step a'") -eq '0' -and (Find-TI 'Steps, 1 of 3 done' 'Button') -ne $null)
+'steps ticked in the database: ' + (Db "select count(*) from Steps where IsDone=1")
+
 Stop-TI
 if ($global:fails -eq 0) { 'ALL PASSED' } else { "$($global:fails) FAILED" }

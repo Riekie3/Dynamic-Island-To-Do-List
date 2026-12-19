@@ -285,6 +285,12 @@ public partial class TaskRow : UserControl
             e.Handled = true;
             _vm.DeleteCommand.Execute(null);
         }
+        else if (key is Key.Right or Key.Left && Keyboard.Modifiers == ModifierKeys.None && _vm.HasSteps)
+        {
+            // Right unfolds the steps, Left folds them (only on rows that have steps; other rows keep the normal arrow keys).
+            e.Handled = true;
+            _vm.SetStepsExpanded(key == Key.Right);
+        }
         else if (key is Key.Up or Key.Down && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) && _vm.CanReorder)
         {
             e.Handled = true;
