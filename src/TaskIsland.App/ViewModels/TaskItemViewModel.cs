@@ -136,6 +136,46 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private string _editDateText = "No date";
     [ObservableProperty] private RepeatRule? _editRepeat;
 
+    /// <summary>The steps of the open edit form. Saved together with the task; Cancel drops them.</summary>
+    public ObservableCollection<StepDraftViewModel> EditSteps { get; } = [];
+
+    /// <summary>Adds an empty step after <paramref name="after"/> (or at the end). Returns null when the task already has 50.</summary>
+    public StepDraftViewModel? AddStep(StepDraftViewModel? after = null)
+    {
+        if (EditSteps.Count >= TaskStep.MaxSteps)
+        {
+            EditError = $"A task can have at most {TaskStep.MaxSteps} steps.";
+            return null;
+        }
+        var draft = new StepDraftViewModel(0, "", false);
+        int at = after is null ? EditSteps.Count : EditSteps.IndexOf(after) + 1;
+        EditSteps.Insert(Math.Clamp(at, 0, EditSteps.Count), draft);
+        return draft;
+    }
+
+    /// <summary>Removes a step and returns the one before it (or the one after, or null when none are left).</summary>
+    public StepDraftViewModel? RemoveStep(StepDraftViewModel step)
+    {
+        int i = EditSteps.IndexOf(step);
+        if (i < 0) return null;
+        EditSteps.RemoveAt(i);
+        if (EditSteps.Count == 0) return null;
+        return EditSteps[Math.Max(0, i - 1)];
+    }
+
+    /// <summary>Moves a step one place up (-1) or down (+1). Returns false at the ends.</summary>
+    public bool MoveStep(StepDraftViewModel step, int direction)
+    {
+        int i = EditSteps.IndexOf(step), j = i + direction;
+        if (i < 0 || j < 0 || j >= EditSteps.Count) return false;
+        EditSteps.Move(i, j);
+        return true;
+    }
+
+    /// <summary>The steps as they will be saved: empty rows dropped, titles trimmed.</summary>
+    public List<TaskStep> StepsToSave() =>
+        EditSteps.Where(s => s.Title.Trim().Length > 0).Select(s => new TaskStep(s.Id, s.Title.Trim(), s.IsDone)).ToList();
+
     public IReadOnlyList<RepeatChoiceViewModel> RepeatChoices { get; } =
         [new(null), new(RepeatRule.Daily), new(RepeatRule.Weekdays), new(RepeatRule.Weekly), new(RepeatRule.Monthly), new(RepeatRule.Yearly)];
 
@@ -179,6 +219,8 @@ public sealed partial class TaskItemViewModel : ObservableObject
         EditError = "";
         EditRepeat = Model.RepeatRule;
         OnEditRepeatChanged(EditRepeat);
+        EditSteps.Clear();
+        foreach (var st in Model.Steps) EditSteps.Add(new StepDraftViewModel(st.Id, st.Title, st.IsDone));
         ListChoices.Clear();
         foreach (var l in lists)
             ListChoices.Add(new ListChoiceViewModel(l.Id, l.Name, BrushCache.Frozen(BrushCache.Parse(l.ColorHex), 1.0))
@@ -190,6 +232,7 @@ public sealed partial class TaskItemViewModel : ObservableObject
     {
         IsEditing = false;
         EditError = "";
+        EditSteps.Clear();
     }
 
     [RelayCommand]

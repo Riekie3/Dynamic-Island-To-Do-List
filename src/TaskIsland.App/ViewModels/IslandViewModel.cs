@@ -702,6 +702,13 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             return;
         }
 
+        var steps = row.StepsToSave();
+        if (steps.Any(st => st.Title.Length > TaskStep.MaxStepLength))
+        {
+            row.EditError = $"A step can be at most {TaskStep.MaxStepLength} characters.";
+            return;
+        }
+
         bool saved = await RunAsync("save the task", async () =>
         {
             var item = row.Model.Clone();
@@ -717,7 +724,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
             if (_lists.All(l => l.Id != item.ListId))
                 throw new InvalidOperationException("That list no longer exists. Pick another list.");
 
-            await _tasksRepo.UpdateAsync(item);
+            await _tasksRepo.UpdateAsync(item, steps);
             CancelEditCore(row);
             // A different single list is on screen: the row slides out after saving. A new priority fades the row in at its new place.
             if (priorityChanged && !listChanged) row.PlayEnter = true;

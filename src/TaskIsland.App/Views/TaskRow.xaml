@@ -179,6 +179,35 @@
                     </Grid>
 
                     <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="56"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Steps" Margin="2,7,0,0"/>
+                        <StackPanel Grid.Column="1">
+                            <ItemsControl x:Name="StepsList" ItemsSource="{Binding EditSteps}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Style="{StaticResource RoundCheck}" IsChecked="{Binding IsDone}" VerticalAlignment="Center"
+                                                      Margin="2,0,8,0" AutomationProperties.Name="Step done"/>
+                                            <TextBox Grid.Column="1" Style="{StaticResource FieldBox}" Tag="Step" MaxLength="200" FontSize="13"
+                                                     AutomationProperties.Name="Step" Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                                     PreviewKeyDown="StepBox_KeyDown"/>
+                                            <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE711;" Margin="2,0,0,0"
+                                                    ToolTip="Remove step" AutomationProperties.Name="Remove step" Click="RemoveStep_Click"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button x:Name="AddStepButton" Style="{StaticResource TextButton}" HorizontalAlignment="Left" Height="30" Padding="12,0"
+                                    Content="Add a step" Click="AddStep_Click" AutomationProperties.Name="Add a step"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="56"/>
                             <ColumnDefinition Width="*"/>

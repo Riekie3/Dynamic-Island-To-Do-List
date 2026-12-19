@@ -169,6 +169,71 @@ public partial class TaskRow : UserControl
         _vm.SaveEditCommand.Execute(null);
     }
 
+    // ---- steps in the edit form ----
+
+    private StepDraftViewModel? StepOf(object sender) => (sender as FrameworkElement)?.DataContext as StepDraftViewModel;
+
+    private void AddStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm?.AddStep() is { } draft) FocusStep(draft);
+    }
+
+    private void RemoveStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null || StepOf(sender) is not { } step) return;
+        if (_vm.RemoveStep(step) is { } before) FocusStep(before); else AddStepButton.Focus();
+    }
+
+    /// <summary>
+    /// Enter adds the next step below and moves there (it must not save: this handler runs before TitleBox_KeyDown could),
+    /// Backspace in an empty step removes it and goes to the one before, Alt+Up / Alt+Down move the step.
+    /// </summary>
+    private void StepBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (_vm is null || StepOf(sender) is not { } step) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key == Key.Enter)
+        {
+            e.Handled = true;
+            // An empty step plus Enter would pile up blank rows: stay put instead.
+            if (step.Title.Trim().Length == 0) return;
+            if (_vm.AddStep(step) is { } next) FocusStep(next);
+        }
+        else if (key == Key.Back && step.Title.Length == 0)
+        {
+            e.Handled = true;
+            if (_vm.RemoveStep(step) is { } before) FocusStep(before); else TitleBox.Focus();
+        }
+        else if (key is Key.Up or Key.Down && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+        {
+            e.Handled = true;
+            if (_vm.MoveStep(step, key == Key.Up ? -1 : 1)) FocusStep(step);
+        }
+    }
+
+    /// <summary>Puts the cursor in the text box of a step once its row exists on screen.</summary>
+    private void FocusStep(StepDraftViewModel step) => Dispatcher.BeginInvoke(() =>
+    {
+        StepsList.UpdateLayout();
+        if (StepsList.ItemContainerGenerator.ContainerFromItem(step) is not DependencyObject container) return;
+        if (FindTextBox(container) is { } box)
+        {
+            box.Focus();
+            box.CaretIndex = box.Text.Length;
+        }
+    }, System.Windows.Threading.DispatcherPriority.Background);
+
+    private static TextBox? FindTextBox(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is TextBox tb) return tb;
+            if (FindTextBox(child) is { } found) return found;
+        }
+        return null;
+    }
+
     private void DateButton_Click(object sender, RoutedEventArgs e)
     {
         Calendar.SelectedDate = _vm?.EditDate;
