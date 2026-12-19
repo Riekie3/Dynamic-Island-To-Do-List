@@ -323,3 +323,7 @@ A 1.1.0 database with 500 tasks (schema 2) opened by 1.2.0: schema 5, all 500 ta
 ### 1.2.0 H5 (2026-12-19)
 
 `publish.ps1`, `build-installer.ps1` from commit c0ed11e (`1.2.0+c0ed11e`): zip 67 MB, installer 51 MB. Defender (signatures 1.467.70.0): no threats in the zip, the installer and the publish folder. `installer-test.ps1`: ALL PASSED (29 checks; check 7, the real installer against a running real TaskIsland, skipped because TaskIsland is installed on this PC). SHA-256: installer `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3`, zip `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE`. Not uploaded to VirusTotal (waits for the owner's OK).
+
+### 1.2.0 H6 (2026-12-19)
+
+The owner said publish, without a VirusTotal upload. v1.2.0 published (tag target c0ed11e); both assets downloaded again and their SHA-256 match the README. The owner's sleep and second-monitor checks were **not** done before publishing.
