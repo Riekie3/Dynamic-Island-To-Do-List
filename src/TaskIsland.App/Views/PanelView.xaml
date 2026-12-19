@@ -86,6 +86,7 @@
                         AutomationProperties.Name="More options" Click="More_Click">
                     <Button.ContextMenu>
                         <ContextMenu x:Name="MoreMenu">
+                            <MenuItem Header="This week…" Command="{Binding OpenWeekCommand}" AutomationProperties.Name="This week"/>
                             <MenuItem Header="Clear completed…" Command="{Binding ClearCompletedCommand}"
                                       AutomationProperties.Name="Clear completed"/>
                             <MenuItem Header="Settings…" Click="Settings_Click" AutomationProperties.Name="Settings"/>
@@ -472,8 +473,12 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <Button Grid.Column="1" Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="11" Content="&#xE711;"
-                                Command="{Binding DismissNoticeCommand}" ToolTip="Dismiss" AutomationProperties.Name="Dismiss message"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Style="{StaticResource LinkButton}" Content="{Binding NoticeActionText}" Command="{Binding NoticeActionCommand}"
+                                    Visibility="{Binding HasNoticeAction, Converter={StaticResource Vis}}" AutomationProperties.Name="{Binding NoticeActionText}"/>
+                            <Button Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="11" Content="&#xE711;"
+                                    Command="{Binding DismissNoticeCommand}" ToolTip="Dismiss" AutomationProperties.Name="Dismiss message"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
                 <Border Height="2" CornerRadius="1" Margin="0,8,0,0" Background="{DynamicResource SurfaceRaisedBrush}">
@@ -616,6 +621,70 @@
                                 Command="{Binding DataContext.ConfirmDeleteListCommand, RelativeSource={RelativeSource AncestorType={x:Type v:PanelView}}}"
                                 AutomationProperties.Name="Delete list now"/>
                     </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- This week -->
+            <Border Style="{StaticResource CardWhenSet}" DataContext="{Binding Week}">
+                <StackPanel>
+                    <Canvas x:Name="WeekFaceHost" Width="105" Height="28" HorizontalAlignment="Center" ClipToBounds="False"/>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE76B;" ToolTip="Earlier week" AutomationProperties.Name="Earlier week"
+                                Command="{Binding EarlierCommand}" IsEnabled="{Binding CanGoEarlier}"/>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" AutomationProperties.Name="Week title"/>
+                            <TextBlock Text="{Binding Range}" FontSize="12" Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE76C;" ToolTip="Later week" AutomationProperties.Name="Later week"
+                                Command="{Binding LaterCommand}" IsEnabled="{Binding CanGoLater}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Headline}" Margin="0,10,0,0" FontSize="14" HorizontalAlignment="Center" TextWrapping="Wrap"
+                               AutomationProperties.Name="Week summary"/>
+                    <ItemsControl ItemsSource="{Binding Bars}" Margin="0,14,0,0" Focusable="False" Height="124">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid AutomationProperties.Name="{Binding Label}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel VerticalAlignment="Bottom">
+                                        <TextBlock Text="{Binding Count}" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,3"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <Border Height="{Binding Height}" Width="24" CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                                    <Setter Property="Opacity" Value="0.55"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsToday}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" Text="{Binding Letter}" FontSize="12" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource TextTertiaryBrush}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding StreakText}" Margin="0,12,0,0" FontSize="13" Visibility="{Binding HasStreak, Converter={StaticResource Vis}}"/>
+                    <TextBlock Text="{Binding FocusText}" Margin="0,4,0,0" FontSize="13" Visibility="{Binding HasFocus, Converter={StaticResource Vis}}"/>
+                    <TextBlock Text="{Binding Note}" Margin="0,10,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextTertiaryBrush}"
+                               Visibility="{Binding HasNote, Converter={StaticResource Vis}}"/>
+                    <Button x:Name="WeekCloseButton" Style="{StaticResource PrimaryTextButton}" Content="Close" HorizontalAlignment="Right" Margin="0,16,0,0"
+                            Command="{Binding CloseCommand}" AutomationProperties.Name="Close summary"/>
                 </StackPanel>
             </Border>
 

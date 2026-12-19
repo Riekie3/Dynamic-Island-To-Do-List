@@ -127,6 +127,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool HideInFullScreen { get => _s.HideInFullScreen; set => Set(_s.HideInFullScreen, value, v => _s.HideInFullScreen = v, AppSettings.Keys.HideInFullScreen); }
     public bool RestoreAfterWake { get => _s.RestoreAfterWake; set => Set(_s.RestoreAfterWake, value, v => _s.RestoreAfterWake = v, AppSettings.Keys.RestoreAfterWake); }
     public bool PeekOnHover { get => _s.PeekOnHover; set => Set(_s.PeekOnHover, value, v => _s.PeekOnHover = v, AppSettings.Keys.PeekOnHover); }
+    public bool WeeklyNote { get => _s.WeeklyNote; set => Set(_s.WeeklyNote, value, v => _s.WeeklyNote = v, AppSettings.Keys.WeeklyNote); }
     public bool CompletedFadeOut { get => _s.CompletedFadeOut; set => Set(_s.CompletedFadeOut, value, v => _s.CompletedFadeOut = v, AppSettings.Keys.CompletedFadeOut); }
     public bool RemindersEnabled { get => _s.RemindersEnabled; set => Set(_s.RemindersEnabled, value, v => _s.RemindersEnabled = v, AppSettings.Keys.RemindersEnabled); }
     public bool ReminderPillAlert { get => _s.ReminderPillAlert; set => Set(_s.ReminderPillAlert, value, v => _s.ReminderPillAlert = v, AppSettings.Keys.ReminderPillAlert); }

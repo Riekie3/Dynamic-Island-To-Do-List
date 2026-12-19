@@ -61,6 +61,8 @@ public sealed class AppSettings
         public const string LastBackupAt = nameof(LastBackupAt);
         public const string CurrentFilter = nameof(CurrentFilter);
         public const string SelectedListId = nameof(SelectedListId);
+        public const string WeeklyNote = nameof(WeeklyNote);
+        public const string LastWeeklyNote = nameof(LastWeeklyNote);
     }
 
     // General
@@ -111,6 +113,8 @@ public sealed class AppSettings
     public bool ReminderBlink { get; set; } = true;
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+T";
     public bool CompletedFadeOut { get; set; } = true;
+    /// <summary>On the first panel opening of a new week, one notice says how many tasks were done last week.</summary>
+    public bool WeeklyNote { get; set; } = true;
 
     // Data
     public bool DailyBackupEnabled { get; set; } = true;
@@ -123,6 +127,8 @@ public sealed class AppSettings
     // Internal
     public bool FirstRunCompleted { get; set; } = false;
     public DateTime? LastBackupAt { get; set; }
+    /// <summary>Local date (Monday) of the week for which the weekly note was last handled. Null = never.</summary>
+    public DateTime? LastWeeklyNote { get; set; }
     public TaskFilter CurrentFilter { get; set; } = TaskFilter.Active;
     /// <summary>0 = "All lists", -1 = the Today view, above 0 = a list.</summary>
     public long SelectedListId { get; set; } = 0;
@@ -177,6 +183,8 @@ public sealed class AppSettings
         s.ToggleHotkey = string.IsNullOrWhiteSpace(hotkey) ? s.ToggleHotkey : hotkey.Trim();
         s.CompletedFadeOut = B(Keys.CompletedFadeOut, s.CompletedFadeOut);
         s.DailyBackupEnabled = B(Keys.DailyBackupEnabled, s.DailyBackupEnabled);
+        s.WeeklyNote = B(Keys.WeeklyNote, s.WeeklyNote);
+        s.LastWeeklyNote = IsoDate.TryParseLocal(Get(Keys.LastWeeklyNote), out var lw) ? lw.Date : null;
         s.DefaultListId = L(Keys.DefaultListId, s.DefaultListId);
         s.PillCountScope = E(Keys.PillCountScope, s.PillCountScope);
         s.FirstRunCompleted = B(Keys.FirstRunCompleted, s.FirstRunCompleted);
@@ -234,6 +242,7 @@ public sealed class AppSettings
             [Keys.ReminderBlink] = B(ReminderBlink),
             [Keys.ToggleHotkey] = ToggleHotkey,
             [Keys.CompletedFadeOut] = B(CompletedFadeOut),
+            [Keys.WeeklyNote] = B(WeeklyNote),
             [Keys.DailyBackupEnabled] = B(DailyBackupEnabled),
             [Keys.DefaultListId] = DefaultListId.ToString(CultureInfo.InvariantCulture),
             [Keys.PillCountScope] = PillCountScope.ToString(),
@@ -242,6 +251,7 @@ public sealed class AppSettings
             [Keys.SelectedListId] = SelectedListId.ToString(CultureInfo.InvariantCulture),
         };
         if (LastBackupAt is { } lb) d[Keys.LastBackupAt] = IsoDate.ToUtcString(lb);
+        if (LastWeeklyNote is { } lw) d[Keys.LastWeeklyNote] = IsoDate.ToLocalString(lw, hasTime: false);
         return d;
     }
 }

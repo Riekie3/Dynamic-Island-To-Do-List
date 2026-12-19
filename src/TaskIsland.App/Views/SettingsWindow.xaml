@@ -188,6 +188,10 @@
                                 <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CompletedFadeOut}"/>
                             </c:SettingRow>
                             <Rectangle Style="{StaticResource CardDivider}"/>
+                            <c:SettingRow Title="Weekly summary note" Description="Once a week, when you open the panel, says how many tasks you finished last week.">
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WeeklyNote}"/>
+                            </c:SettingRow>
+                            <Rectangle Style="{StaticResource CardDivider}"/>
                             <c:SettingRow Title="Open or close shortcut" Description="Works from any app. Click the box, then press the keys.">
                                 <c:HotkeyBox x:Name="HotkeyBox" Text="{Binding ToggleHotkey, Mode=OneWay}"/>
                             </c:SettingRow>

@@ -57,6 +57,7 @@ public class AppSettingsTests
             RemindersEnabled = false, ToggleHotkey = "Ctrl+Shift+Y", CompletedFadeOut = false, DailyBackupEnabled = false,
             DefaultListId = 7, PillCountScope = PillCountScope.SelectedList, FirstRunCompleted = true,
             LastBackupAt = T0, CurrentFilter = TaskFilter.Completed, SelectedListId = 3,
+            WeeklyNote = false, LastWeeklyNote = new DateTime(2026, 12, 14),
         };
         var copy = AppSettings.FromDictionary(original.ToDictionary());
         Assert.Equivalent(original, copy);
@@ -214,4 +215,26 @@ public class PillCountScopeSettingTests
     [InlineData("Tomorrow", PillCountScope.AllLists)]
     public void Pill_count_scope_reads_today_and_ignores_nonsense(string text, PillCountScope expected) =>
         Assert.Equal(expected, AppSettings.FromDictionary(new Dictionary<string, string> { [AppSettings.Keys.PillCountScope] = text }).PillCountScope);
+
+    [Fact]
+    public void The_weekly_note_is_on_by_default_and_remembers_no_week()
+    {
+        var s = AppSettings.FromDictionary(new Dictionary<string, string>());
+        Assert.True(s.WeeklyNote);
+        Assert.Null(s.LastWeeklyNote);
+        Assert.DoesNotContain("LastWeeklyNote", s.ToDictionary().Keys);
+    }
+
+    [Theory]
+    [InlineData("yesterday")]
+    [InlineData("")]
+    public void A_broken_last_weekly_note_reads_as_never(string value) =>
+        Assert.Null(AppSettings.FromDictionary(new Dictionary<string, string> { ["LastWeeklyNote"] = value }).LastWeeklyNote);
+
+    [Fact]
+    public void The_last_weekly_note_is_a_local_date()
+    {
+        var d = new AppSettings { LastWeeklyNote = new DateTime(2026, 12, 14) }.ToDictionary();
+        Assert.Equal("2026-12-14", d["LastWeeklyNote"]);
+    }
 }

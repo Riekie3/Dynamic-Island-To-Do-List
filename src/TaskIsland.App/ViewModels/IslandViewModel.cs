@@ -33,6 +33,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private readonly AppSettings _settings;
     private readonly IClock _clock;
     private readonly BackupService _backup;
+    private readonly IActivityLog _activity;
     private readonly ReactionDirector _director;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly TickStreak _streak = new();
@@ -47,7 +48,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private bool _internalSelect;
 
     public IslandViewModel(ITaskRepository tasks, ITodoListRepository lists, ISettingsStore settingsStore,
-        AppSettings settings, IClock clock, BackupService backup, ReactionDirector director)
+        AppSettings settings, IClock clock, BackupService backup, ReactionDirector director, IActivityLog activity)
     {
         _tasksRepo = tasks;
         _listsRepo = lists;
@@ -56,6 +57,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         _clock = clock;
         _backup = backup;
         _director = director;
+        _activity = activity;
         _filter = settings.CurrentFilter;
         _selectedListId = settings.SelectedListId;
         _quickAddListId = settings.DefaultListId;
@@ -112,6 +114,11 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     [ObservableProperty] private bool _hasNotice;
     [ObservableProperty] private string _noticeText = "";
     [ObservableProperty] private bool _noticeIsError;
+    /// <summary>A notice may carry one link-style button ("See summary").</summary>
+    [ObservableProperty] private string _noticeActionText = "";
+    private Action? _noticeAction;
+    public bool HasNoticeAction => NoticeActionText.Length > 0;
+    partial void OnNoticeActionTextChanged(string value) => OnPropertyChanged(nameof(HasNoticeAction));
 
     /// <summary>In All lists and in Today a new task goes to the list picked on the quick-add chip.</summary>
     public bool ShowQuickAddList => SelectedListId <= 0;
@@ -670,6 +677,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     public void CancelTransientUi()
     {
         if (Editing is { } r) CancelEditCore(r);
+        Week = null;
         ListEditor = null;
         DeleteList = null;
         Confirm = null;
@@ -791,10 +799,12 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
 
     // ---- one-shot notices ----
 
-    private void ShowNotice(string text, bool error)
+    private void ShowNotice(string text, bool error, string? actionText = null, Action? action = null)
     {
         NoticeText = text;
         NoticeIsError = error;
+        NoticeActionText = actionText ?? "";
+        _noticeAction = action;
         HasNotice = true;
         _noticeTimer.Stop();
         _noticeTimer.Start();
@@ -804,6 +814,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     {
         _noticeTimer.Stop();
         HasNotice = false;
+        _noticeAction = null;
     }
 
     [RelayCommand]

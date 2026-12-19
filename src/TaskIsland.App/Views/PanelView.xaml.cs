@@ -80,8 +80,32 @@ public partial class PanelView : UserControl
         Keyboard.Focus(QuickAddBox);
     }
 
+    private FaceRig? _weekFace;
+    private bool _mascotOn = true;
+
+    /// <summary>The card shows a face on top: excited when more was done than the week before, otherwise happy (only with the mascot on).</summary>
+    private void ShowWeekFace()
+    {
+        if (_vm.Week is not { } week) return;
+        if (_mascotOn)
+        {
+            if (_weekFace is null)
+            {
+                _weekFace = new FaceRig(withShell: true) { RenderTransform = new ScaleTransform(FaceScale, FaceScale) };
+                Canvas.SetLeft(_weekFace, -4 * FaceScale);
+                Canvas.SetTop(_weekFace, -4 * FaceScale);
+                WeekFaceHost.Children.Add(_weekFace);
+            }
+            WeekFaceHost.Visibility = Visibility.Visible;
+            _weekFace.Show(week.Excited ? Reaction.Excited : Reaction.Happy, animate: true);
+        }
+        else WeekFaceHost.Visibility = Visibility.Collapsed;
+        Dispatcher.BeginInvoke(() => { WeekCloseButton.Focus(); Keyboard.Focus(WeekCloseButton); }, System.Windows.Threading.DispatcherPriority.Input);
+    }
+
     public void SetMascot(bool on)
     {
+        _mascotOn = on;
         FaceHost.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         TickIcon.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -125,6 +149,9 @@ public partial class PanelView : UserControl
                         ListNameBox.SelectAll();
                     }, System.Windows.Threading.DispatcherPriority.Input);
                 else if (!_vm.HasOverlay) FocusQuickAdd();
+                break;
+            case nameof(IslandViewModel.Week):
+                ShowWeekFace();
                 break;
             case nameof(IslandViewModel.HasOverlay):
                 if (!_vm.HasOverlay && _vm.Editing is null && !_vm.IsSearching) FocusQuickAdd();

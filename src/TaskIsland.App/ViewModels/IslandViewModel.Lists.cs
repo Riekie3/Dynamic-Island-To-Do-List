@@ -104,7 +104,7 @@ public sealed partial class IslandViewModel
     [ObservableProperty] private ConfirmViewModel? _confirm;
 
     /// <summary>A card is open over the panel; the panel underneath is disabled.</summary>
-    public bool HasOverlay => ListEditor is not null || DeleteList is not null || Confirm is not null;
+    public bool HasOverlay => ListEditor is not null || DeleteList is not null || Confirm is not null || Week is not null;
 
     partial void OnListEditorChanged(ListEditorViewModel? value) => OnPropertyChanged(nameof(HasOverlay));
     partial void OnDeleteListChanged(DeleteListViewModel? value) => OnPropertyChanged(nameof(HasOverlay));

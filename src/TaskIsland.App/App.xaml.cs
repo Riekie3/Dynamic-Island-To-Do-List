@@ -446,6 +446,7 @@ public partial class App : Application
         services.AddSingleton<ITaskRepository, SqliteTaskRepository>();
         services.AddSingleton<ITodoListRepository, SqliteTodoListRepository>();
         services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
+        services.AddSingleton<IActivityLog, SqliteActivityLog>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<DataMaintenanceService>();
         services.AddSingleton<ImportService>();

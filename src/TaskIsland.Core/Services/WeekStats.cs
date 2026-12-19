@@ -73,3 +73,24 @@ public static class WeekStats
         return streak;
     }
 }
+
+/// <summary>The words on the weekly card (plain English, short).</summary>
+public static class WeekText
+{
+    /// <summary>"18 done, 4 more than last week", "Nothing done yet this week".</summary>
+    public static string Headline(WeekSummary w, int offset)
+    {
+        string than = offset == 0 ? "last week" : "the week before";
+        if (w.Total == 0) return offset == 0 ? "Nothing done yet this week" : "Nothing done this week";
+        int diff = w.Total - w.PreviousTotal;
+        string compare = diff > 0 ? $", {diff} more than {than}" : diff < 0 ? $", {-diff} fewer than {than}" : $", the same as {than}";
+        return $"{w.Total} done{compare}";
+    }
+
+    /// <summary>"25 min", "2 h", "2 h 15 min".</summary>
+    public static string Minutes(int minutes)
+    {
+        int h = minutes / 60, m = minutes % 60;
+        return h == 0 ? $"{m} min" : m == 0 ? $"{h} h" : $"{h} h {m} min";
+    }
+}

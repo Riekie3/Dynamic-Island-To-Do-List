@@ -139,3 +139,26 @@ public class WeekStatsTests
         Assert.Equal(3, Week(done, offset: 2).Streak);
     }
 }
+
+public class WeekTextTests
+{
+    private static WeekSummary W(int total, int previous) => new(new DateTime(2026, 12, 14), [0, 0, 0, 0, 0, 0, 0], total, previous, 0, 0);
+
+    [Theory]
+    [InlineData(18, 14, 0, "18 done, 4 more than last week")]
+    [InlineData(3, 7, 0, "3 done, 4 fewer than last week")]
+    [InlineData(5, 5, 0, "5 done, the same as last week")]
+    [InlineData(5, 0, 0, "5 done, 5 more than last week")]
+    [InlineData(0, 4, 0, "Nothing done yet this week")]
+    [InlineData(0, 4, 1, "Nothing done this week")]
+    [InlineData(6, 2, 2, "6 done, 4 more than the week before")]
+    public void The_headline(int total, int previous, int offset, string expected) =>
+        Assert.Equal(expected, WeekText.Headline(W(total, previous), offset));
+
+    [Theory]
+    [InlineData(1, "1 min")]
+    [InlineData(25, "25 min")]
+    [InlineData(60, "1 h")]
+    [InlineData(135, "2 h 15 min")]
+    public void Minutes_read_in_plain_words(int minutes, string expected) => Assert.Equal(expected, WeekText.Minutes(minutes));
+}
