@@ -96,7 +96,8 @@ Check 'L12 Ctrl+2 selects the second list' ((Db "select SettingValue from Settin
 Keys '^0'; Start-Sleep -Milliseconds 300
 Check 'L12 Ctrl+0 selects All' ((Db "select SettingValue from Settings where SettingKey='SelectedListId'") -eq '0')
 Keys '^{TAB}'; Start-Sleep -Milliseconds 300
-Check 'L12 Ctrl+Tab goes to the next chip' ((Db "select SettingValue from Settings where SettingKey='SelectedListId'") -eq (Db "select Id from Lists order by SortOrder limit 1"))
+# 1.2.0 (phase D): the Today chip sits between All and the first list, so Ctrl+Tab from All goes to Today (-1)
+Check 'L12 Ctrl+Tab goes to the next chip (Today)' ((Db "select SettingValue from Settings where SettingKey='SelectedListId'") -eq '-1')
 Keys '^+{TAB}'; Start-Sleep -Milliseconds 300
 Check 'L12 Ctrl+Shift+Tab goes back to All' ((Db "select SettingValue from Settings where SettingKey='SelectedListId'") -eq '0')
 

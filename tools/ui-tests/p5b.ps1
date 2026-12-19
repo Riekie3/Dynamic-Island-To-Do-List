@@ -399,7 +399,7 @@ Check 'open data folder runs Explorer on our folder' (@(Get-Process explorer -Er
 
 # ======== About ========
 Nav 'About'
-Check 'About: version, runtime, credit and privacy lines' ((Has-Text '1.0.*') -and (Has-Text '*.NET*') -and (Has-Text 'Developed by RieSources') -and (Has-Text '*No data leaves this PC*'))
+Check 'About: version, runtime, credit and privacy lines' ((Has-Text '1.*') -and (Has-Text '*.NET*') -and (Has-Text 'Developed by RieSources') -and (Has-Text '*Your tasks never leave this PC*'))
 Check 'About: links are buttons that wait for a click' ((Find-TI 'Open rie-sources.com' 'Button') -ne $null)
 
 # ======== close, restart, persistence ========

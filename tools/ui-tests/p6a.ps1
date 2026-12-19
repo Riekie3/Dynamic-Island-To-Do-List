@@ -84,13 +84,13 @@ $p = Start-TI $root @('--pop-seconds','3600') 'Release'
 Start-Sleep -Seconds 3
 $auto = @(Get-ChildItem $bk -Filter 'taskisland-*.db' | Sort-Object Name)
 Check 'D9 a new backup was written today' (($auto | Where-Object { $_.Name -like ("taskisland-{0}-*" -f (Get-Date -Format yyyyMMdd)) }).Count -eq 1) ($auto.Name -join ',')
-Check 'D9 exactly 7 automatic backups kept' ($auto.Count -eq 7) "$($auto.Count): $($auto.Name -join ',')"
-Check 'D9 the oldest ones were removed' (-not (Test-Path "$bk\taskisland-20260101-120000.db") -and -not (Test-Path "$bk\taskisland-20260102-120000.db") -and -not (Test-Path "$bk\taskisland-20260103-120000.db"))
+Check 'D9 exactly 3 automatic backups kept (KeepAutoBackups = 3 since 1.0.x)' ($auto.Count -eq 3) "$($auto.Count): $($auto.Name -join ',')"
+Check 'D9 the oldest ones were removed' (-not (Test-Path "$bk\taskisland-20260101-120000.db") -and -not (Test-Path "$bk\taskisland-20260102-120000.db") -and -not (Test-Path "$bk\taskisland-20260107-120000.db"))
 Check 'D9 manual backup untouched' (Test-Path "$bk\manual-20260101-120000.db")
 Stop-TI; Start-Sleep -Milliseconds 800
 $p = Start-TI $root @('--pop-seconds','3600') 'Release'
 Start-Sleep -Seconds 3
 $after = @(Get-ChildItem $bk -Filter 'taskisland-*.db').Count
-Check 'D9 a second start within 24 h writes no new backup' ($after -eq 7) "$after"
+Check 'D9 a second start within 24 h writes no new backup' ($after -eq 3) "$after"
 Stop-TI
 "p6a done: $global:fails failure(s)"

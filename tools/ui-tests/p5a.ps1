@@ -44,9 +44,9 @@ Check 'balloon heading is the list name' ($log -match 'balloon: Personal / .*In 
 Check 'early task is marked in the database' ((Db "select count(*) from Tasks where Title='Early one' and EarlyReminderShownAt is not null and ReminderShownAt is null") -eq '1')
 $dbgNew = @(Get-Content $dbg -ErrorAction SilentlyContinue | Select-Object -Skip $dbgLines) -join "`n"
 Check 'no Surprised face for an early reminder' (-not ($dbgNew -match 'reaction Surprised'))
-Start-Sleep -Seconds 6
+Start-Sleep -Seconds 11   # 1.2.0 (phase C): an alert with buttons stays 10 s
 $log = Log
-Check 'pill alert ended after 5 s' ($log -match 'reminder pill alert ended')
+Check 'pill alert ended after 10 s (it has buttons since 1.2.0)' ($log -match 'reminder pill alert ended')
 
 # ---- restart in the window: the early reminder must not repeat ----
 $before = Count (Log) 'early reminder \('

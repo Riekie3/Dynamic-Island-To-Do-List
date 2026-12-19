@@ -282,3 +282,24 @@ New in Phase 6:
 8. **Sharp faces at other scales (M9):** at 100 %, 150 % and 200 % display scaling the face and text stay sharp (not blurry).
 9. **Memory in Task Manager (P2):** Task Manager > Details > TaskIsland.exe > add the columns "Memory (private working set)" and "Commit size".
    Tell me both numbers after the island has been collapsed for a minute (the agent measured them; Task Manager's default column is a different, smaller number).
+
+## 1.2.0 release run (2026-12-19, Debug build, commit before the version bump)
+
+Unit tests: 717 Core + 243 Data, all green, 0 warnings. UI scripts run one at a time on the owner's PC (`tools/ui-tests/`):
+
+| Script | Result |
+|---|---|
+| repeat, snooze, today_search, steps, focus, week, update | ALL PASSED (focus 34, update 40) |
+| listswitcher, chipdrag, rowdrag, dragplace (37/37), backupui | passed, 0 failures |
+| t1, t2, t4, t5, t6 | passed, 0 failures |
+| t3 | 1 failure: Ctrl+Tab from All now goes to the Today chip (phase D). Script expectation updated; re-run 0 failures |
+| p4b (39), p4c, p5c, p6b | passed, 0 failures |
+| p5a | 1 failure: the alert with buttons stays 10 s (phase C), the script waited 5 s. Expectation updated; re-run 0 failures |
+| p5b | 1 failure (privacy text changed on purpose in phase G; "1.0.*" version pattern). Updated; re-run 0 failures |
+| p6a | 2 failures: the script expected 7 automatic backups, the app keeps 3 (`KeepAutoBackups`, since 1.0.x). Updated; re-run 0 failures |
+| p4a, p4f | **Not passing here:** they need the Ctrl+Alt+T shortcut, which the installed TaskIsland on this PC holds (error 1409). Environment, not the new code. Not run in a clean state |
+| p4d (covers the screen), p4e (restarts Explorer) | **Not run** (need the owner's OK) |
+| p5f | **Not run properly:** produced no result lines |
+| p5d, p5e, perf, memtry, exp1, exp2, readme_shots, installer-test | measurement and helper scripts, run in their own steps |
+
+A stale script expectation was changed only where the behaviour was changed on purpose by the 1.2.0 guide; no unit-test expectation was changed to make a test pass.
