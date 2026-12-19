@@ -12,6 +12,7 @@ namespace TaskIsland.App.ViewModels;
 public sealed partial class SettingsViewModel
 {
     private readonly UpdateService _updates;
+    private readonly FocusService _focus;
     private UpdateInfo? _shown;
 
     [ObservableProperty] private string _updateStatusText = "";

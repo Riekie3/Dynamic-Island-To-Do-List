@@ -143,5 +143,17 @@ HoverPill; Click 'Stop focus'; Start-Sleep -Milliseconds 900; MouseAway
 Check 'Stop after a little over a minute logs 1 minute' ((Db "select Minutes from FocusLog") -eq '1') (Db "select Minutes from FocusLog")
 Check 'and the session is gone' ((Db "select SettingValue from Settings where SettingKey='FocusState'") -eq '' -and (PillText) -eq '')
 
+# ---- 10. Reset drops a running session and its minutes do not land in the emptied history ----
+Fresh
+Start-App @('--focus-seconds','180','--settings','data')
+Open-Panel
+Start-FocusOn 'Buy milk'
+Start-Sleep -Seconds 63   # one whole minute is done, so a plain Stop would log it
+Invoke-TI ('Reset everything' + [char]0x2026); Start-Sleep -Milliseconds 900
+Invoke-TI 'Reset everything'; Start-Sleep -Seconds 3
+Check 'Reset: no session is saved' ((Db "select ifnull(SettingValue,'') from Settings where SettingKey='FocusState'") -eq '') (Db "select SettingValue from Settings where SettingKey='FocusState'")
+Check 'Reset: the history stays empty (no focus minutes land in it)' ((Db "select count(*) from FocusLog") -eq '0') (Db "select count(*) from FocusLog")
+Check 'Reset: the pill is gone' ((PillText) -eq '')
+
 Stop-TI
 if ($global:fails -eq 0) { 'ALL PASSED' } else { "$($global:fails) FAILED" }

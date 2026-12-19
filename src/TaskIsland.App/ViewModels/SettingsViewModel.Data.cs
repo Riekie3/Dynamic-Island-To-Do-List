@@ -152,6 +152,7 @@ public sealed partial class SettingsViewModel
             var safety = await _backup.BackupAsync(prefix: "pre-import-");
             FileLogger.Info($"backup before import ({(mode == 1 ? "replace" : "merge")}): {safety}");
             backedUp = true;
+            if (mode == 1) await _focus.DiscardAsync();   // Replace empties the history: the running timer's task is gone too
             var summary = await _import.ImportAsync(data, mode == 1 ? ImportMode.Replace : ImportMode.Merge);
             await Island.RefreshAsync(reloadSettings: true);
             RefreshAll();
@@ -311,6 +312,7 @@ public sealed partial class SettingsViewModel
         {
             Busy = true;
             _apply.CancelPending();   // a slider's 300 ms save must not land after the reset
+            await _focus.DiscardAsync();   // its minutes must not land in the emptied history
             int deleted = await _maintenance.ResetToFirstRunAsync();
             var fresh = await _store.LoadAsync();
             fresh.FirstRunCompleted = true;   // this run is the first run; do not make the next launch behave like one again

@@ -25,7 +25,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(AppSettings settings, SettingsApplier applier, IslandViewModel island, ITaskRepository tasks,
         ITodoListRepository lists, ISettingsStore store, BackupService backup, DataMaintenanceService maintenance,
-        ImportService import, AppPaths paths, IClock clock, UpdateService updates)
+        ImportService import, AppPaths paths, IClock clock, UpdateService updates, FocusService focus)
     {
         _s = settings;
         _apply = applier;
@@ -39,6 +39,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _paths = paths;
         _clock = clock;
         _updates = updates;
+        _focus = focus;
         BuildMonitors();
         BuildAutoCollapse();
         RefreshLists();

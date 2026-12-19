@@ -111,6 +111,20 @@ public sealed class FocusService : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Drops the running session without writing it to the history: Reset and Replace-import empty the history, so the
+    /// minutes so far must not land in the fresh one. No-op when nothing runs.
+    /// </summary>
+    public async Task DiscardAsync()
+    {
+        if (Session is null) return;
+        Session = null;
+        _timer.Stop();
+        FileLogger.Info("focus discarded (reset or replace-import)");
+        await SaveAsync();
+        Changed?.Invoke();
+    }
+
     // ---- times ----
 
     /// <summary>The timer's moment passed.</summary>
