@@ -40,7 +40,7 @@ public sealed class FocusService : IDisposable
     public long ListId { get; private set; }
     public bool IsActive => Session is not null;
 
-    /// <summary>Debug builds only: a session lasts this many seconds instead of its minutes (tests).</summary>
+    /// <summary>Debug builds only: a session lasts this many seconds instead of its minutes (tests); the planned minutes become the seconds rounded up.</summary>
     public int? DebugSeconds { get; set; }
 
     /// <summary>The session started, paused, resumed, got more time or stopped, or the displayed minute changed.</summary>
@@ -56,7 +56,7 @@ public sealed class FocusService : IDisposable
         if (Session is not null) await StopAsync();   // the caller asked first (Confirm card); the old time is saved
         var now = _clock.UtcNow;
         var s = FocusSession.Start(taskId, minutes, now);
-        if (DebugSeconds is { } secs) s = s with { EndsUtc = now.AddSeconds(secs) };
+        if (DebugSeconds is { } secs) s = s with { EndsUtc = now.AddSeconds(secs), PlannedMinutes = Math.Max(1, (int)Math.Ceiling(secs / 60.0)) };
         Session = s;
         TaskTitle = title;
         ListId = listId;
