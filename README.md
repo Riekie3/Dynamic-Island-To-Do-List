@@ -46,12 +46,12 @@ comes back after sleep. Your tasks stay on your PC. If you allow it, the app ask
 
 ## Download
 
-Latest release **1.1.0** on the [Releases page](https://github.com/Riekie3/Dynamic-Island-To-Do-List/releases):
+Latest release **1.2.0** on the [Releases page](https://github.com/Riekie3/Dynamic-Island-To-Do-List/releases):
 
 | File | What it is |
 |---|---|
-| `TaskIsland-Setup-1.1.0-x64.exe` | **Installer (recommended).** Installs for your Windows user only. No administrator rights, no UAC prompt. |
-| `TaskIsland-1.1.0-win-x64-portable.zip` | **Portable.** Unzip and run; nothing is installed. |
+| `TaskIsland-Setup-1.2.0-x64.exe` | **Installer (recommended).** Installs for your Windows user only. No administrator rights, no UAC prompt. |
+| `TaskIsland-1.2.0-win-x64-portable.zip` | **Portable.** Unzip and run; nothing is installed. |
 
 Requirements: Windows 11 (or Windows 10 version 1809 or newer), 64-bit. Nothing else: the .NET runtime is included.
 
@@ -60,14 +60,14 @@ Requirements: Windows 11 (or Windows 10 version 1809 or newer), 64-bit. Nothing 
 
 | File | SHA-256 |
 |---|---|
-| `TaskIsland-Setup-1.1.0-x64.exe` | `AF5AAEA87E544025369155589D5033493442CF6BC2E88C957173AD7D769D5E13` |
-| `TaskIsland-1.1.0-win-x64-portable.zip` | `4BB24D1BC1D22ECBFE76E3AB2D393F9CDC77CD316CBCAD6C412E22D28E0E5B86` |
+| `TaskIsland-Setup-1.2.0-x64.exe` | `AF5AAEA87E544025369155589D5033493442CF6BC2E88C957173AD7D769D5E13` |
+| `TaskIsland-1.2.0-win-x64-portable.zip` | `4BB24D1BC1D22ECBFE76E3AB2D393F9CDC77CD316CBCAD6C412E22D28E0E5B86` |
 
 The earlier rc.2 files were scanned on VirusTotal ([installer](https://www.virustotal.com/gui/file/e3ce55f9137a4a019e42bee2241e837dc53d5cf6bfb6808cd734e30929b771c1),
 [zip](https://www.virustotal.com/gui/file/8ace638d1d6be2010b817149a21c9d1c7e183893e9de883800d1c96a108fb5ea)). The 1.1.0 files have been scanned with Microsoft Defender
 (no threats); you can upload them to [VirusTotal](https://www.virustotal.com) yourself to compare.
 
-In PowerShell: `Get-FileHash .\TaskIsland-Setup-1.1.0-x64.exe` shows the hash of your download.
+In PowerShell: `Get-FileHash .\TaskIsland-Setup-1.2.0-x64.exe` shows the hash of your download.
 
 ### About the one VirusTotal detection (installer)
 
@@ -93,7 +93,7 @@ certificate), which is also why Windows SmartScreen shows its warning.
 
 ### Installer
 
-1. Download `TaskIsland-Setup-1.1.0-x64.exe` and run it.
+1. Download `TaskIsland-Setup-1.2.0-x64.exe` and run it.
 2. The files are **not code-signed** yet, so Windows SmartScreen may show "Windows protected your PC". Click
    **More info**, then **Run anyway**. (If Smart App Control is turned on, Windows may block unsigned apps entirely.)
 3. Click through the installer. It installs to `%LocalAppData%\Programs\TaskIsland`, adds TaskIsland to the Start
@@ -109,7 +109,7 @@ portable folder.
 
 ### Portable
 
-1. Unzip `TaskIsland-1.1.0-win-x64-portable.zip` to a folder you keep, for example `Documents\TaskIsland`.
+1. Unzip `TaskIsland-1.2.0-win-x64-portable.zip` to a folder you keep, for example `Documents\TaskIsland`.
 2. Double-click `TaskIsland.exe` (same SmartScreen note as above).
 3. "Start with Windows" is on by default and points at that folder, so do not move the folder afterwards.
 
@@ -139,6 +139,9 @@ portable folder.
 - **Tick:** click the circle. Ticked tasks stay for 2 seconds, then slide away into **Completed**.
 - **Edit:** hover a task and click the pencil (or select it and press **F2**) to change its title, priority, notes, due
   date and time, and list. **Save** or **Cancel**.
+- **Type the date:** "Call supplier tomorrow 3pm" or "Pay rent 25/12 every month" shows a preview line; **✕** ignores it.
+- **Repeat:** the edit form has a **Repeat** row (Daily, Weekdays, Weekly, Monthly, Yearly). Ticking creates the next one.
+- **Steps:** small steps inside a task (edit form). The row shows "2 of 5"; click it to unfold and tick them.
 - **Delete:** hover a task and click the bin (or press **Delete**). An **Undo** bar appears for a few seconds.
 - **Reorder:** drag a task up or down within its priority group, or select it and press **Alt+Up** / **Alt+Down**.
   The row lifts out and follows the pointer while the other rows slide aside to show where it will land.
@@ -164,11 +167,20 @@ portable folder.
   list in the menu has a **⋯** button (or right-click it) to rename, change colour, **Move up** / **Move down** or
   delete it, and **New list** sits at the bottom. Switch back to **Chips** any time; the order and the selected list stay.
 
+### Today, search and focus
+
+- **Today** (chip after All, **Ctrl+D**): everything overdue, then due today, from all lists.
+- **Search** (magnifier or **Ctrl+F**): titles, notes and steps; **Esc** leaves it.
+- **Focus timer:** right-click a task > **Start focus** (length in Settings > Behaviour). The island becomes a small pill with
+  the minutes left; hover it for **Pause**, **+5 min**, **Stop**.
+- **This week:** the **…** menu > **This week…** shows tasks done per day, your streak and focus time.
+
 ### Due dates and reminders
 
 - Give a task a due date (and optionally a time) in the edit form. Overdue tasks show in red.
 - When a task comes due, TaskIsland shows a Windows notification and the island grows across the screen with the task
   title and a blinking red border for 5 seconds. Hover keeps it open; **click it** to open that task's list.
+- The reminder pill has **Done**, **10 min**, **1 hour** and **Tomorrow** buttons (**Snooze**), and stays 10 seconds.
 - Optional early reminder ("Remind me before the due time": 5 minutes up to 1 day) in Settings > Behaviour.
 - Tasks that came due while the PC was off are shown together on the next start.
 
@@ -188,7 +200,7 @@ Open them from the tray icon (right-click > **Settings…**) or from the panel's
 | **Behaviour** | Which display, hide in full-screen apps, collapse by itself, come back after sleep, peek on hover, slide out ticked tasks, the open/close shortcut, and **Reminders**: on/off, early reminder, widen the island, **reminder width** (Compact, 30-75 % of the screen or full width) and **blink a red border**. |
 | **Lists** | Your lists, where new tasks go (default list), what the notch counts. |
 | **Data** | Daily backup, export and import (JSON), back up now, restore a backup, delete all backups, open the data folder, clear completed tasks, reset TaskIsland. |
-| **About** | Version and credits. |
+| **About** | Version, credits and **Updates**: check once a day (off until you say Yes), **Check for updates**, **Skip this version**. |
 
 <p align="center">
   <img src="docs/screenshots/readme-settings-reminders.png" width="420" alt="Settings: the Reminders section">
@@ -228,7 +240,7 @@ Open them from the tray icon (right-click > **Settings…**) or from the panel's
 
 ## Status and known limits
 
-**1.1.0 is the current release** (1.0.0 was the first full release). Details:
+**1.2.0 is the current release** (1.0.0 was the first full release). Details:
 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 
 - Memory: since 1.0.5 about 50-55 MB private and stays flat however often the panel opens (it used to climb to
