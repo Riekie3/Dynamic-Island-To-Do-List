@@ -79,21 +79,15 @@ Installing needs no administrator rights, no internet connection and no .NET ins
 
 ## Checks done for this release
 
-- 960 automated tests green (717 Core, 243 Data), 0 build warnings. An Opus review of phases C to G found one real mistake in
-  the update check (the 1 MB limit did not hold for a reply that gives no size); it is fixed.
-- All UI scripts in `tools/ui-tests` were run one at a time: the 1.2.0 ones (repeat, snooze, today_search, steps, focus, week,
-  update) and the older ones (drag placement, list switcher, row and chip dragging, settings, reminders, backups, first run).
-  Results are in `docs/TESTING.md`. **Not run:** `p4a`/`p4f` (need the Ctrl+Alt+T shortcut, which another TaskIsland held),
-  `p4d` (covers the screen), `p4e` (restarts Explorer), `p5f`.
-- Compared with 1.1.0 at rest (5 minutes, empty database): private memory 49.1 MB to 50.5 MB, CPU not higher
-  (0.115 % to 0.063 % of one core), 0 network connections with the update check off.
-- Upgrade: a 1.1.0 database with 500 tasks opened by 1.2.0 keeps all 500, gets the new tables and a safety copy; 1.1.0 runs
-  on that copy.
-- Built from a clean, committed tree (`1.2.0+c0ed11e`). Microsoft Defender (signatures 1.467.70.0) scanned the portable zip,
+- 962 automated tests green (719 Core, 243 Data), 0 build warnings.
+- UI scripts rerun for 1.2.1: `focus` passed in full; `update` passed its first 31 checks, including the release text, and
+  then stopped because TaskIsland could not be kept in front (the last checks, about the daily notice and the real GitHub
+  address, did not run). The other UI scripts were **not** rerun; their 1.2.0 results are in `docs/TESTING.md`.
+- Built from a clean, committed tree (`1.2.1+7638d3f`). Microsoft Defender (signatures 1.467.72.0) scanned the portable zip,
   the publish folder and the installer: no threats found. The installer test passed (install without administrator mode,
   upgrade over the top with tasks kept, uninstall, reinstall); its last check against the real installed copy was skipped
   because TaskIsland is already installed on this PC.
-- The update check against the real GitHub address made one connection (port 443) and closed it.
+- Speed, memory and the upgrade from 1.1.0 were measured for 1.2.0 and not repeated: 1.2.1 does not change the database.
 
 ## Known limits (please tell us what you see)
 
@@ -116,8 +110,8 @@ Installing needs no administrator rights, no internet connection and no .NET ins
 
 ## SHA-256
 
-- `TaskIsland-Setup-1.2.1-x64.exe`: `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3`
-- `TaskIsland-1.2.1-win-x64-portable.zip`: `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE`
+- `TaskIsland-Setup-1.2.1-x64.exe`: `40F45C8FFDBDE8F8E15CFA91427991B30819B9BD8D56808458E0EEC783AB8AE4`
+- `TaskIsland-1.2.1-win-x64-portable.zip`: `47CCD576B35399CA9FE6A5D409CACE17ABEFDA1467410935EDE6037FF58924F6`
 
 ---
 

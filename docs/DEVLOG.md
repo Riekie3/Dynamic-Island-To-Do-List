@@ -1166,3 +1166,7 @@ connection was closed afterwards; the answer was "You have the latest version (1
 
 **Known limit:** the version found is kept only while the app runs; after a restart the notice and the tray item come back at the next daily check
 (up to 24 h, or 2 minutes after start when the day has passed).
+
+## 1.2.1 (2026-12-20)
+
+Fixes from a review of 1.2.0: a failed save or log write in `StopAsync` no longer leaves the focus pill up; update notes drop invisible format characters (the zero-width joiners stay) and are not cut inside a surrogate pair; two comments and two release-note sentences corrected. No database change.

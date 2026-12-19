@@ -327,3 +327,7 @@ A 1.1.0 database with 500 tasks (schema 2) opened by 1.2.0: schema 5, all 500 ta
 ### 1.2.0 H6 (2026-12-19)
 
 The owner said publish, without a VirusTotal upload. v1.2.0 published (tag target c0ed11e); both assets downloaded again and their SHA-256 match the README. The owner's sleep and second-monitor checks were **not** done before publishing.
+
+### 1.2.1 (2026-12-20)
+
+962 tests green, 0 warnings. `focus.ps1` ALL PASSED after it was changed to wait for the pill after a restart (the startup face covers it for a few seconds). `update.ps1`: 31 checks passed, then it stopped twice at the same place ("TaskIsland is not in front"), so the daily notice and real-GitHub checks did not run. Other UI scripts not rerun. Built from 7638d3f: Defender (1.467.72.0) no threats; `installer-test.ps1` ALL PASSED (check 7 skipped). Not uploaded to VirusTotal. The new error handling in `FocusService.StopAsync` was not tested with a failing write.

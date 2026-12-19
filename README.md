@@ -60,8 +60,8 @@ Requirements: Windows 11 (or Windows 10 version 1809 or newer), 64-bit. Nothing 
 
 | File | SHA-256 |
 |---|---|
-| `TaskIsland-Setup-1.2.1-x64.exe` | `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3` |
-| `TaskIsland-1.2.1-win-x64-portable.zip` | `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE` |
+| `TaskIsland-Setup-1.2.1-x64.exe` | `40F45C8FFDBDE8F8E15CFA91427991B30819B9BD8D56808458E0EEC783AB8AE4` |
+| `TaskIsland-1.2.1-win-x64-portable.zip` | `47CCD576B35399CA9FE6A5D409CACE17ABEFDA1467410935EDE6037FF58924F6` |
 
 The earlier rc.2 files were scanned on VirusTotal ([installer](https://www.virustotal.com/gui/file/e3ce55f9137a4a019e42bee2241e837dc53d5cf6bfb6808cd734e30929b771c1),
 [zip](https://www.virustotal.com/gui/file/8ace638d1d6be2010b817149a21c9d1c7e183893e9de883800d1c96a108fb5ea)). The 1.2.1 files have been scanned with Microsoft Defender
