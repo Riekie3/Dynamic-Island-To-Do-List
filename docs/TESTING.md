@@ -303,3 +303,19 @@ Unit tests: 717 Core + 243 Data, all green, 0 warnings. UI scripts run one at a 
 | p5d, p5e, perf, memtry, exp1, exp2, readme_shots, installer-test | measurement and helper scripts, run in their own steps |
 
 A stale script expectation was changed only where the behaviour was changed on purpose by the 1.2.0 guide; no unit-test expectation was changed to make a test pass.
+
+### 1.2.0 H2: memory and idle CPU against 1.1.0 (2026-12-19, Release, `perf.ps1 -Mode idle -Companion Off -Seconds 300`, empty database)
+
+| | 1.1.0 | 1.2.0 |
+|---|---|---|
+| private memory after 60 s | 49.1 MB | 50.5 MB (+1.4 MB; limit +3 MB) |
+| working set after 60 s | 113.0 MB | 114.9 MB |
+| CPU over 300 s, no focus timer | 344 ms = 0.115 % of one core | 188 ms = 0.063 % (not higher) |
+| network connections with the update check off | 0 TCP, 0 UDP | 0 TCP, 0 UDP |
+| cold start to visible window | 1074 ms | 1068 ms |
+
+Also (companion Calm, empty database, three copies measured at the same time): 1.1.0 1.35 %, 1.2.0 1.42 % of one core; 1.2.0 with a 60-minute focus session 0.04 %.
+
+### 1.2.0 H3: upgrade and going back (2026-12-19, Release exes, temporary folder, not the installer)
+
+A 1.1.0 database with 500 tasks (schema 2) opened by 1.2.0: schema 5, all 500 tasks kept, `Steps`, `DoneLog`, `FocusLog` created, safety copy `pre-upgrade-v2-….db` written (schema 2, 500 tasks). 1.1.0 started on a copy of that safety copy and still showed all 500 tasks: that is the way back. The seed has no completed tasks, so the `DoneLog` backfill was only checked by the unit tests (`ActivityLogTests`). The through-the-installer upgrade is part of H5.
