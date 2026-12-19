@@ -56,6 +56,16 @@ internal static class Migrations
             ALTER TABLE Tasks ADD COLUMN RepeatAnchorDay INTEGER;
             ALTER TABLE Tasks ADD COLUMN NextTaskId INTEGER;
             """),
+        (4, """
+            CREATE TABLE Steps (
+              Id        INTEGER PRIMARY KEY AUTOINCREMENT,
+              TaskId    INTEGER NOT NULL REFERENCES Tasks(Id) ON DELETE CASCADE,
+              Title     TEXT    NOT NULL CHECK (length(Title) BETWEEN 1 AND 200),
+              IsDone    INTEGER NOT NULL DEFAULT 0 CHECK (IsDone IN (0,1)),
+              SortOrder INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IX_Steps_Task ON Steps (TaskId, SortOrder);
+            """),
     ];
 
     public static int Latest => All[^1].Version;

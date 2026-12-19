@@ -41,6 +41,9 @@ public sealed class TaskItem
     /// <summary>The task created when this one was ticked (so unticking can remove it again).</summary>
     public long? NextTaskId { get; set; }
 
+    /// <summary>The task's steps in order. Never changed in place (a new list is assigned), so <see cref="Clone"/> may share it.</summary>
+    public IReadOnlyList<TaskStep> Steps { get; set; } = [];
+
     /// <summary>Order within (ListId, Priority).</summary>
     public int SortOrder { get; set; }
 

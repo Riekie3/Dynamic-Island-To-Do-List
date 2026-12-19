@@ -26,7 +26,12 @@ public interface ITaskRepository
     /// Saves title, description, priority, due date and list. A changed priority or list moves the task to the end of
     /// its new group; a changed due date clears both "reminder shown" marks. Completion is not changed here.
     /// </summary>
-    Task UpdateAsync(TaskItem item);
+    /// <param name="steps">Null leaves the steps alone; a list replaces them in the same transaction (Id 0 = new, missing ids
+    /// are deleted, order = list order).</param>
+    Task UpdateAsync(TaskItem item, IReadOnlyList<TaskStep>? steps = null);
+
+    /// <summary>Ticks or unticks one step. Also stamps the task's UpdatedAt.</summary>
+    Task SetStepDoneAsync(long stepId, bool done);
 
     /// <summary>
     /// Snooze: the reminder of these open tasks comes back at <paramref name="untilLocal"/>. One transaction; tasks that are

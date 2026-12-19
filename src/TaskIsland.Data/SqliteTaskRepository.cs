@@ -15,7 +15,27 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         var list = new List<TaskItem>();
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync()) list.Add(Sql.ReadTask(r));
+        await r.CloseAsync();
+        await AttachStepsAsync(conn, null, list);
         return list;
+    }
+
+    /// <summary>One query for the steps of all the given tasks (never one per task).</summary>
+    private static async Task AttachStepsAsync(SqliteConnection conn, SqliteTransaction? tx, List<TaskItem> tasks)
+    {
+        if (tasks.Count == 0) return;
+        var byTask = new Dictionary<long, List<TaskStep>>();
+        await using (var cmd = conn.Cmd(tx, "SELECT TaskId, Id, Title, IsDone FROM Steps ORDER BY TaskId, SortOrder, Id"))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync())
+            {
+                long taskId = r.GetInt64(0);
+                if (!byTask.TryGetValue(taskId, out var steps)) byTask[taskId] = steps = [];
+                steps.Add(new TaskStep(r.GetInt64(1), r.GetString(2), r.GetInt32(3) != 0));
+            }
+        if (byTask.Count == 0) return;
+        foreach (var t in tasks)
+            if (byTask.TryGetValue(t.Id, out var steps)) t.Steps = steps;
     }
 
     public async Task<TaskItem> AddAsync(long listId, string title, Priority priority, DateTime? due = null,
@@ -41,6 +61,7 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         var title = ValidateTitle(item.Title);
         var description = ValidateDescription(item.Description);
         ValidateRepeat(item);
+        var steps = ValidateSteps(item.Steps);
         int? anchor = item.RepeatRule is null ? null : item.RepeatAnchorDay ?? item.DueDate!.Value.Day;
         var snoozedUntil = item.DueDate is null ? null : Sql.LocalText(item.SnoozedUntil);
         var created = item.CreatedAt == default ? clock.UtcNow : item.CreatedAt;
@@ -49,6 +70,7 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginAsync();
         long id = await InsertCoreAsync(conn, tx, item, title, description, created, updated, anchor, snoozedUntil);
+        await WriteStepsAsync(conn, tx, id, steps);
         await tx.CommitAsync();
         return await GetAsync(conn, null, id) ?? throw new InvalidOperationException("The new task could not be read back.");
     }
@@ -86,11 +108,12 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         await tx.CommitAsync();
     }
 
-    public async Task UpdateAsync(TaskItem item)
+    public async Task UpdateAsync(TaskItem item, IReadOnlyList<TaskStep>? steps = null)
     {
         var title = ValidateTitle(item.Title);
         var description = ValidateDescription(item.Description);
         ValidateRepeat(item);
+        var newSteps = steps is null ? null : ValidateSteps(steps);
 
         await using var conn = await db.OpenAsync();
         await using var tx = await conn.BeginAsync();
@@ -132,7 +155,62 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             ("@due", item.DueDate is { } d ? IsoDate.ToLocalString(d, hasTime) : null), ("@hasTime", hasTime ? 1 : 0),
             ("@order", order), ("@now", IsoDate.ToUtcString(clock.UtcNow)), ("@dueChanged", dueChanged ? 1 : 0),
             ("@rule", Sql.RuleText(item.RepeatRule)), ("@anchor", anchor), ("@id", item.Id));
+        if (newSteps is not null) await WriteStepsAsync(conn, tx, item.Id, newSteps);
         await tx.CommitAsync();
+    }
+
+    public async Task SetStepDoneAsync(long stepId, bool done)
+    {
+        await using var conn = await db.OpenAsync();
+        await using var tx = await conn.BeginAsync();
+        var taskId = await conn.ScalarAsync<long?>(tx, "SELECT TaskId FROM Steps WHERE Id = @id", ("@id", stepId));
+        if (taskId is null) return;   // the step is already gone (edited elsewhere): nothing to do
+        await conn.ExecAsync(tx, "UPDATE Steps SET IsDone = @d WHERE Id = @id", ("@d", done ? 1 : 0), ("@id", stepId));
+        await conn.ExecAsync(tx, "UPDATE Tasks SET UpdatedAt = @now WHERE Id = @id",
+            ("@now", IsoDate.ToUtcString(clock.UtcNow)), ("@id", taskId.Value));
+        await tx.CommitAsync();
+    }
+
+    /// <summary>Makes the stored steps of a task equal to the list: Id 0 (or an id that is not this task's) is new, ids missing
+    /// from the list are deleted, the order is the list order.</summary>
+    private static async Task WriteStepsAsync(SqliteConnection conn, SqliteTransaction tx, long taskId, IReadOnlyList<TaskStep> steps)
+    {
+        var existing = new HashSet<long>();
+        await using (var cmd = conn.Cmd(tx, "SELECT Id FROM Steps WHERE TaskId = @t", ("@t", taskId)))
+        await using (var r = await cmd.ExecuteReaderAsync())
+            while (await r.ReadAsync()) existing.Add(r.GetInt64(0));
+
+        var keep = steps.Where(s => s.Id > 0 && existing.Contains(s.Id)).Select(s => s.Id).ToHashSet();
+        foreach (var id in existing.Where(id => !keep.Contains(id)))
+            await conn.ExecAsync(tx, "DELETE FROM Steps WHERE Id = @id", ("@id", id));
+
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var s = steps[i];
+            if (keep.Contains(s.Id))
+                await conn.ExecAsync(tx, "UPDATE Steps SET Title = @t, IsDone = @d, SortOrder = @o WHERE Id = @id",
+                    ("@t", s.Title), ("@d", s.IsDone ? 1 : 0), ("@o", i), ("@id", s.Id));
+            else
+                await conn.ExecAsync(tx, "INSERT INTO Steps (TaskId, Title, IsDone, SortOrder) VALUES (@task, @t, @d, @o)",
+                    ("@task", taskId), ("@t", s.Title), ("@d", s.IsDone ? 1 : 0), ("@o", i));
+        }
+    }
+
+    /// <summary>At most <see cref="TaskStep.MaxSteps"/> steps of 1 to <see cref="TaskStep.MaxStepLength"/> characters (trimmed).</summary>
+    internal static List<TaskStep> ValidateSteps(IReadOnlyList<TaskStep>? steps)
+    {
+        if (steps is null || steps.Count == 0) return [];
+        if (steps.Count > TaskStep.MaxSteps)
+            throw new ArgumentException($"A task can have at most {TaskStep.MaxSteps} steps.", nameof(steps));
+        var list = new List<TaskStep>(steps.Count);
+        foreach (var s in steps)
+        {
+            var t = (s.Title ?? "").Trim();
+            if (t.Length is < 1 or > TaskStep.MaxStepLength)
+                throw new ArgumentException($"A step must be 1 to {TaskStep.MaxStepLength} characters.", nameof(steps));
+            list.Add(s with { Title = t });
+        }
+        return list;
     }
 
     public async Task<TickResult> SetCompletedAsync(long id, bool completed)
@@ -171,6 +249,7 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
         {
             ListId = task.ListId, Priority = task.Priority, DueDate = nextDue, DueHasTime = task.DueHasTime, RepeatRule = rule,
         }, task.Title, task.Description, now, now, anchor, snoozedUntil: null);
+        await WriteStepsAsync(conn, tx, nextId, task.Steps.Select(s => new TaskStep(0, s.Title, false)).ToList());
         await conn.ExecAsync(tx, "UPDATE Tasks SET NextTaskId = @next WHERE Id = @id", ("@next", nextId), ("@id", task.Id));
         return new TickResult(nextId, nextDue, task.DueHasTime);
     }
@@ -339,8 +418,16 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
     private static async Task<TaskItem?> GetAsync(SqliteConnection conn, SqliteTransaction? tx, long id)
     {
         await using var cmd = conn.Cmd(tx, $"SELECT {Sql.TaskColumns} FROM Tasks WHERE Id = @id", ("@id", id));
-        await using var r = await cmd.ExecuteReaderAsync();
-        return await r.ReadAsync() ? Sql.ReadTask(r) : null;
+        TaskItem? item;
+        await using (var r = await cmd.ExecuteReaderAsync())
+            item = await r.ReadAsync() ? Sql.ReadTask(r) : null;
+        if (item is null) return null;
+        await using var scmd = conn.Cmd(tx, "SELECT Id, Title, IsDone FROM Steps WHERE TaskId = @t ORDER BY SortOrder, Id", ("@t", id));
+        await using var sr = await scmd.ExecuteReaderAsync();
+        var steps = new List<TaskStep>();
+        while (await sr.ReadAsync()) steps.Add(new TaskStep(sr.GetInt64(0), sr.GetString(1), sr.GetInt32(2) != 0));
+        if (steps.Count > 0) item.Steps = steps;
+        return item;
     }
 
     private static async Task<long> NextOrderAsync(SqliteConnection conn, SqliteTransaction tx, long listId, Priority priority) =>
