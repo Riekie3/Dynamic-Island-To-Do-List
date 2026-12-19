@@ -57,7 +57,7 @@ public class AppSettingsTests
             RemindersEnabled = false, ToggleHotkey = "Ctrl+Shift+Y", CompletedFadeOut = false, DailyBackupEnabled = false,
             DefaultListId = 7, PillCountScope = PillCountScope.SelectedList, FirstRunCompleted = true,
             LastBackupAt = T0, CurrentFilter = TaskFilter.Completed, SelectedListId = 3,
-            WeeklyNote = false, LastWeeklyNote = new DateTime(2026, 12, 14),
+            WeeklyNote = false, LastWeeklyNote = new DateTime(2026, 12, 14), FocusMinutes = 45, FocusState = "focus1|7|a|b|-|25",
         };
         var copy = AppSettings.FromDictionary(original.ToDictionary());
         Assert.Equivalent(original, copy);
@@ -236,5 +236,25 @@ public class PillCountScopeSettingTests
     {
         var d = new AppSettings { LastWeeklyNote = new DateTime(2026, 12, 14) }.ToDictionary();
         Assert.Equal("2026-12-14", d["LastWeeklyNote"]);
+    }
+
+    [Theory]
+    [InlineData("15", 15)]
+    [InlineData("25", 25)]
+    [InlineData("45", 45)]
+    [InlineData("60", 60)]
+    [InlineData("30", 25)]
+    [InlineData("0", 25)]
+    [InlineData("-5", 25)]
+    [InlineData("soon", 25)]
+    public void Only_the_offered_focus_minutes_count(string value, int expected) =>
+        Assert.Equal(expected, AppSettings.FromDictionary(new Dictionary<string, string> { ["FocusMinutes"] = value }).FocusMinutes);
+
+    [Fact]
+    public void Focus_defaults_are_25_minutes_and_no_session()
+    {
+        var s = AppSettings.FromDictionary(new Dictionary<string, string>());
+        Assert.Equal(25, s.FocusMinutes);
+        Assert.Equal("", s.FocusState);
     }
 }

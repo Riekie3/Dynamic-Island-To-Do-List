@@ -63,6 +63,8 @@ public sealed class AppSettings
         public const string SelectedListId = nameof(SelectedListId);
         public const string WeeklyNote = nameof(WeeklyNote);
         public const string LastWeeklyNote = nameof(LastWeeklyNote);
+        public const string FocusMinutes = nameof(FocusMinutes);
+        public const string FocusState = nameof(FocusState);
     }
 
     // General
@@ -113,6 +115,12 @@ public sealed class AppSettings
     public bool ReminderBlink { get; set; } = true;
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+T";
     public bool CompletedFadeOut { get; set; } = true;
+    /// <summary>The minutes offered for a focus session.</summary>
+    public static readonly IReadOnlyList<int> FocusMinuteChoices = [15, 25, 45, 60];
+    /// <summary>How long a new focus session lasts (15, 25, 45 or 60). Anything else in the database falls back to 25.</summary>
+    public int FocusMinutes { get; set; } = 25;
+    /// <summary>The running focus session as one line of text (see FocusSession.Serialize); empty = none.</summary>
+    public string FocusState { get; set; } = "";
     /// <summary>On the first panel opening of a new week, one notice says how many tasks were done last week.</summary>
     public bool WeeklyNote { get; set; } = true;
 
@@ -184,6 +192,9 @@ public sealed class AppSettings
         s.CompletedFadeOut = B(Keys.CompletedFadeOut, s.CompletedFadeOut);
         s.DailyBackupEnabled = B(Keys.DailyBackupEnabled, s.DailyBackupEnabled);
         s.WeeklyNote = B(Keys.WeeklyNote, s.WeeklyNote);
+        s.FocusMinutes = int.TryParse(Get(Keys.FocusMinutes), NumberStyles.Integer, CultureInfo.InvariantCulture, out var fm)
+            && FocusMinuteChoices.Contains(fm) ? fm : 25;
+        s.FocusState = Get(Keys.FocusState) ?? "";
         s.LastWeeklyNote = IsoDate.TryParseLocal(Get(Keys.LastWeeklyNote), out var lw) ? lw.Date : null;
         s.DefaultListId = L(Keys.DefaultListId, s.DefaultListId);
         s.PillCountScope = E(Keys.PillCountScope, s.PillCountScope);
@@ -243,6 +254,8 @@ public sealed class AppSettings
             [Keys.ToggleHotkey] = ToggleHotkey,
             [Keys.CompletedFadeOut] = B(CompletedFadeOut),
             [Keys.WeeklyNote] = B(WeeklyNote),
+            [Keys.FocusMinutes] = (FocusMinuteChoices.Contains(FocusMinutes) ? FocusMinutes : 25).ToString(CultureInfo.InvariantCulture),
+            [Keys.FocusState] = FocusState ?? "",
             [Keys.DailyBackupEnabled] = B(DailyBackupEnabled),
             [Keys.DefaultListId] = DefaultListId.ToString(CultureInfo.InvariantCulture),
             [Keys.PillCountScope] = PillCountScope.ToString(),
