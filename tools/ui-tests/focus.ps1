@@ -73,11 +73,11 @@ Check 'mouse away: back to the small pill, no buttons' ((Find-TI 'Pause focus' '
 
 # ---- 3. restart with a running session, then with a paused one ----
 Stop-TI; Start-Sleep -Milliseconds 800
-Start-App @('--focus-seconds','120'); Start-Sleep -Seconds 1
+Start-App @('--focus-seconds','120'); $null = Wait-Until { (PillText) -ne '' }   # the startup face covers the pill for a few seconds
 Check 'a running session continues after a restart' ((PillText) -match '^\d+ min') (PillText)
 HoverPill; Click 'Pause focus'; Start-Sleep -Milliseconds 800; MouseAway
 Stop-TI; Start-Sleep -Milliseconds 800
-Start-App @('--focus-seconds','120'); Start-Sleep -Seconds 1
+Start-App @('--focus-seconds','120'); $null = Wait-Until { (PillText) -ne '' }   # the startup face covers the pill for a few seconds
 Check 'a paused session stays paused after a restart' ((PillText) -like '*(paused)*') (PillText)
 HoverPill
 Check 'and offers Resume' ((Find-TI 'Resume focus' 'Button') -ne $null)
