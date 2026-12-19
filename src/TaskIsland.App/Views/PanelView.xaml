@@ -638,21 +638,20 @@
                                 Command="{Binding EarlierCommand}" IsEnabled="{Binding CanGoEarlier}"/>
                         <StackPanel Grid.Column="1" HorizontalAlignment="Center">
                             <TextBlock Text="{Binding Title}" FontFamily="{StaticResource DisplayFont}" FontSize="18" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" AutomationProperties.Name="Week title"/>
+                                       HorizontalAlignment="Center"/>
                             <TextBlock Text="{Binding Range}" FontSize="12" Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center"/>
                         </StackPanel>
                         <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE76C;" ToolTip="Later week" AutomationProperties.Name="Later week"
                                 Command="{Binding LaterCommand}" IsEnabled="{Binding CanGoLater}"/>
                     </Grid>
-                    <TextBlock Text="{Binding Headline}" Margin="0,10,0,0" FontSize="14" HorizontalAlignment="Center" TextWrapping="Wrap"
-                               AutomationProperties.Name="Week summary"/>
+                    <TextBlock Text="{Binding Headline}" Margin="0,10,0,0" FontSize="14" HorizontalAlignment="Center" TextWrapping="Wrap"/>
                     <ItemsControl ItemsSource="{Binding Bars}" Margin="0,14,0,0" Focusable="False" Height="124">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid AutomationProperties.Name="{Binding Label}">
+                                <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="*"/>
                                         <RowDefinition Height="Auto"/>
@@ -673,7 +672,7 @@
                                             </Border.Style>
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Grid.Row="2" Text="{Binding Letter}" FontSize="12" HorizontalAlignment="Center" Margin="0,4,0,0"
+                                    <TextBlock Grid.Row="2" Text="{Binding Letter}" AutomationProperties.Name="{Binding Label}" FontSize="12" HorizontalAlignment="Center" Margin="0,4,0,0"
                                                Foreground="{DynamicResource TextTertiaryBrush}"/>
                                 </Grid>
                             </DataTemplate>

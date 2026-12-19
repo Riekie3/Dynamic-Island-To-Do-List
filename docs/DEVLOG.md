@@ -1105,3 +1105,37 @@ Notes for later phases:
 - **E4** Export per task `"steps": [{"title", "done"}]` only when there are any (format stays 2), import checks count and
   length, Merge and Replace both keep them. `TaskSearch` looks at step titles (like notes); an unfolded step title is
   highlighted too. `tools/ui-tests/steps.ps1` (+ `seed_steps.py`) drives the edit form, the row and the search.
+
+## 1.2.0 phase F: week and focus (2026-12-19)
+
+**What was built**
+- F1 History: migration v5 adds `DoneLog` (one line per tick, backfilled from tasks already done) and `FocusLog`. Ticking writes a
+  line, unticking removes the newest line of that task, both inside the tick transaction. Clearing completed tasks, purging and
+  deleting a list do not touch the history. Reset and Replace-all empty it. `ActivityLogSince` remembers when counting began, so the
+  card can say "Tasks cleared before 1.2.0 are not counted." only when it is true.
+- F2 `WeekStats` (Core, pure): Monday-first weeks in the local day, totals, last week's total, focus minutes, streak (this week only).
+- F3 "This week" card (More menu) with face, seven bars, arrows, streak, focus line; once-a-week note when the panel opens
+  ("Last week: 14 done" with "See summary"), switch in Settings. Nothing is shown when last week had nothing.
+- F4/F5 `FocusSession` (Core) and `FocusService` (App). One session at a time, saved as one setting (`focus1|task|start|end|pausedMs|planned`),
+  one-shot timer armed for the next minute change, nothing runs while paused or with no session. Start from the row menu or the edit
+  form (saves first). A second start asks first. The focus pill is the resting look of the island while a session runs: face, ring,
+  minutes; hover shows task name and Pause/Resume, +5 min, Stop. `AnimateToRest` is the one place that decides the resting look
+  (`GoResting` and `Collapse` both use it). Reminders take the pill and give it back (`EndAlert` → `GoResting`).
+  `Suppression.Focus` stops the pop and idle-life timers while a session runs. `WantsTuck` is false during a session.
+- F6 End: whole minutes logged, balloon, Excited face, pill with Done / "Another 25 min" / Close (panel bar with Done when the pill
+  cannot show). A session that ended while the PC slept or the app was closed says "Focus finished at 3:25 PM". Ticking or
+  deleting the task stops the session. A paused session stays paused after a restart.
+- Setting: focus length 15/25/45/60 minutes.
+
+**Tests** 659 Core + 243 Data unit tests. `focus.ps1` (start, hover buttons, pause/resume/+5, restart running and paused, second start
+asks, tick stops, end pill, end while closed, reminder takes and gives back the pill, Stop logs a minute) and `week.ps1` (card,
+numbers, arrows, a tick appears, once a week, setting off, empty week) all passed. Debug option `--focus-seconds N`.
+
+**Idle CPU, 5 minutes, Release, panel closed, empty database, mascot on (three copies measured at the same time on this PC):**
+1.1.0 = 1.35 % of one core; 1.2.0 without a session = 1.42 %; 1.2.0 with a focus session = 0.04 %. 48 MB private in all three.
+The two without a session are the same within noise. With a session the mascot's idle timers are off, so it uses less.
+
+**Lessons**
+- UI Automation does not expose a Grid or Border's `AutomationProperties.Name`; put the name on a TextBlock. Also a name on a TextBlock
+  replaces its text for UIA, so names on the week title and summary were removed (the text is read as it is).
+- A failed UI script leaves a Debug copy running, which then makes the next `dotnet build` fail on locked files: stop Debug copies first.
