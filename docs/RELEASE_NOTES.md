@@ -1,8 +1,15 @@
-# TaskIsland 1.2.0 (installer + portable)
+# TaskIsland 1.2.1 (installer + portable)
 
 A Dynamic Island-style to-do list for Windows 11 (x64), by **RieSources** (https://rie-sources.com).
 
-## What's new since 1.1.0
+## Fixed in 1.2.1
+
+- If saving failed while a focus timer was stopped, the timer pill could stay on screen. It now closes, and the app still
+  tries to record your minutes.
+- The release text shown under **Settings > About** now drops invisible text-direction characters and no longer cuts an
+  emoji in half.
+
+## New since 1.1.0 (from 1.2.0)
 
 - **Snooze and Done on reminders.** The reminder pill has buttons: **Done**, **10 min**, **1 hour**, **Tomorrow** (9:00). It
   stays 10 seconds and while the mouse is on it. With the panel open the same buttons appear in a bar. A snoozed task shows
@@ -20,7 +27,7 @@ A Dynamic Island-style to-do list for Windows 11 (x64), by **RieSources** (https
   one note a week when you open the panel (can be turned off).
 - **Check for updates.** Off until you say Yes. Then TaskIsland asks GitHub once a day whether a new version exists and tells
   you; nothing about you is sent and nothing is downloaded or installed by itself. Settings > About has **Check for updates**,
-  **Open download page** and **Skip this version**. The first update it can tell you about is the one after 1.2.0.
+  **Open download page** and **Skip this version**.
 
 ## Your promise changed in one place
 
@@ -31,19 +38,20 @@ answer Yes to the question the panel asks once (or switch it on in Settings > Ab
 ## Upgrading
 
 Exit TaskIsland from the tray menu, then run the new installer over the old one. Tasks and settings stay (same data
-folder, `%LocalAppData%\TaskIsland`). The installer refuses to run while TaskIsland is open. The first start of 1.2.0
-upgrades the database and first writes a safety copy next to your backups (`Backups\pre-upgrade-v2-….db`).
+folder, `%LocalAppData%\TaskIsland`). The installer refuses to run while TaskIsland is open. From 1.2.0 the database does
+not change. From 1.1.0 or older, the first start upgrades the database and first writes a safety copy next to your backups
+(`Backups\pre-upgrade-v2-….db`).
 
 ## Going back to 1.1.0
 
 1.1.0 cannot read the upgraded database. To go back: exit TaskIsland, install 1.1.0, then in `%LocalAppData%\TaskIsland`
 replace `Data\taskisland.db` with the `pre-upgrade-….db` copy from `Backups` (rename it to `taskisland.db`). Tasks you added
-or changed in 1.2.0 are not in that copy. (Checked: 1.1.0 refuses the upgraded database with a clear message and runs fine on the safety copy.)
+or changed since upgrading are not in that copy. (Checked: 1.1.0 refuses the upgraded database with a clear message and runs fine on the safety copy.)
 
 ## Install (recommended)
 
 1. **If you run an older portable copy:** Exit it from the tray menu first (the installer asks you to close it anyway).
-2. Run `TaskIsland-Setup-1.2.0-x64.exe`. It is **not code-signed**, so SmartScreen may say "Windows protected your
+2. Run `TaskIsland-Setup-1.2.1-x64.exe`. It is **not code-signed**, so SmartScreen may say "Windows protected your
    PC": click **More info**, then **Run anyway**. (Smart App Control, if turned on, can block unsigned apps.)
 3. It installs to `%LocalAppData%\Programs\TaskIsland`, adds a Start menu entry (desktop icon optional) and starts
    TaskIsland at the end. Your tasks from an older version are found again: the data folder is the same
@@ -55,7 +63,7 @@ Upgrading later: run a newer installer over the top; tasks and settings stay.
 
 ## Or portable
 
-Unzip `TaskIsland-1.2.0-win-x64-portable.zip` somewhere permanent and run `TaskIsland.exe` (same SmartScreen note).
+Unzip `TaskIsland-1.2.1-win-x64-portable.zip` somewhere permanent and run `TaskIsland.exe` (same SmartScreen note).
 "Start with Windows" is on by default and points at that folder, so do not move it afterwards.
 
 Installing needs no administrator rights, no internet connection and no .NET install (the runtime is included), either way.
@@ -108,8 +116,8 @@ Installing needs no administrator rights, no internet connection and no .NET ins
 
 ## SHA-256
 
-- `TaskIsland-Setup-1.2.0-x64.exe`: `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3`
-- `TaskIsland-1.2.0-win-x64-portable.zip`: `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE`
+- `TaskIsland-Setup-1.2.1-x64.exe`: `B445C7BF5FF93D3E0451B9B7DC76C20214276DCAE34CD1248DE3E53D014A52F3`
+- `TaskIsland-1.2.1-win-x64-portable.zip`: `F9131AF490181635A19EA5579FDA2F5BD1AC7ADF59FC0B38D4FCC4719B6652CE`
 
 ---
 
