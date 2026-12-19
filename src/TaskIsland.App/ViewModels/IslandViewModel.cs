@@ -34,6 +34,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private readonly IClock _clock;
     private readonly BackupService _backup;
     private readonly IActivityLog _activity;
+    private readonly FocusService _focus;
     private readonly ReactionDirector _director;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly TickStreak _streak = new();
@@ -48,7 +49,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
     private bool _internalSelect;
 
     public IslandViewModel(ITaskRepository tasks, ITodoListRepository lists, ISettingsStore settingsStore,
-        AppSettings settings, IClock clock, BackupService backup, ReactionDirector director, IActivityLog activity)
+        AppSettings settings, IClock clock, BackupService backup, ReactionDirector director, IActivityLog activity, FocusService focus)
     {
         _tasksRepo = tasks;
         _listsRepo = lists;
@@ -58,6 +59,7 @@ public sealed partial class IslandViewModel : ObservableObject, ITaskRowHost
         _backup = backup;
         _director = director;
         _activity = activity;
+        _focus = focus;
         _filter = settings.CurrentFilter;
         _selectedListId = settings.SelectedListId;
         _quickAddListId = settings.DefaultListId;

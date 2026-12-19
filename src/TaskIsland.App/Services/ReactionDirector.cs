@@ -18,6 +18,7 @@ public enum Suppression
     FullScreen = 16,
     DisplayOff = 32,
     Paused = 64,
+    Focus = 128,
 }
 
 /// <summary>

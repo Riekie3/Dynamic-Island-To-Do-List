@@ -135,6 +135,31 @@ public partial class App : Application
             vm.DataChanged += reminders.OnDataChanged;
             reminders.Start(vm.AllTasks);
 
+            // Focus sessions (F5, F6): the end is a balloon plus the pill with Done / Another / Close; with the panel open (or the
+            // pill alert off) the panel says it with a Done button. A saved session continues after a restart.
+            var focus = _services.GetRequiredService<FocusService>();
+#if DEBUG
+            if (options.FocusSeconds is { } focusSeconds) focus.DebugSeconds = focusSeconds;
+#endif
+            focus.Finished += end =>
+            {
+                var text = FocusWords.Finished(end.Title, end.EndedUtc.ToLocalTime(), end.WhileAway);
+                var notice = new ReminderNotice("Focus finished", text, end.ListId, AlertText: "✓ " + text, TaskIds: [end.TaskId]);
+                tray.ShowBalloon(notice, () =>
+                {
+                    vm.ShowList(end.ListId);
+                    window.OpenFromOutside();
+                });
+                if (!window.ShowReminderAlert(notice, FocusEndActions(vm, settings, end)))
+                {
+                    vm.ShowFocusFinished(end);
+                    window.PulseReminder();
+                    director.Request(Reaction.Excited);
+                }
+            };
+            vm.DataChanged += focus.OnDataChanged;
+            await focus.RestoreAsync(vm.AllTasks);
+
             _instance.StartServer(
                 () => Dispatcher.BeginInvoke(() =>
                 {
@@ -202,6 +227,14 @@ public partial class App : Application
         };
         return notice.TaskIds.Count == 1 ? [done, .. snoozes] : snoozes;
     }
+
+    /// <summary>The buttons on the finished-focus pill.</summary>
+    private static IReadOnlyList<IslandWindow.PillAction> FocusEndActions(IslandViewModel vm, AppSettings settings, FocusEnd end) =>
+    [
+        new("Done", "Done", () => vm.DoneFromFocusAsync(end.TaskId), Primary: true),
+        new($"Another {settings.FocusMinutes} min", $"Another {settings.FocusMinutes} minutes", () => vm.AnotherFocusAsync(end.TaskId)),
+        new("Close", "Close", () => Task.CompletedTask),
+    ];
 
     private static async Task<AppSettings?> OpenDatabaseAsync(Database db, AppPaths paths, IClock clock)
     {
@@ -447,6 +480,7 @@ public partial class App : Application
         services.AddSingleton<ITodoListRepository, SqliteTodoListRepository>();
         services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
         services.AddSingleton<IActivityLog, SqliteActivityLog>();
+        services.AddSingleton<FocusService>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<DataMaintenanceService>();
         services.AddSingleton<ImportService>();
@@ -479,6 +513,8 @@ public sealed class LaunchOptions
     public string? Theme { get; private set; }
     public bool NoMascot { get; private set; }
     public int? PopSeconds { get; private set; }
+    /// <summary>Debug: a focus session lasts this many seconds instead of its minutes.</summary>
+    public int? FocusSeconds { get; private set; }
     public string? Filter { get; private set; }
     public string? Snap { get; private set; }
     /// <summary>Debug: milliseconds before --snap saves the PNG (default 2200).</summary>
@@ -511,6 +547,7 @@ public sealed class LaunchOptions
             else if (a == "--settings") o.SettingsPage = Next();
             else if (a == "--snap-settings") o.SnapSettings = Next();
             else if (a == "--pop-seconds" && int.TryParse(Next(), out var s)) o.PopSeconds = s;
+            else if (a == "--focus-seconds" && int.TryParse(Next(), out var fs) && fs > 0) o.FocusSeconds = fs;
 #endif
         }
         return o;

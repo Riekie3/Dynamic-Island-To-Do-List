@@ -62,6 +62,13 @@
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
+    <UserControl.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="Edit" InputGestureText="F2" Command="{Binding EditCommand}" AutomationProperties.Name="Edit task"/>
+            <MenuItem Header="Start focus" Command="{Binding StartFocusCommand}" IsEnabled="{Binding IsOpenTask}" AutomationProperties.Name="Start focus"/>
+            <MenuItem Header="Delete" InputGestureText="Del" Command="{Binding DeleteCommand}" AutomationProperties.Name="Delete task"/>
+        </ContextMenu>
+    </UserControl.ContextMenu>
     <UserControl.RenderTransform>
         <TransformGroup>
             <ScaleTransform x:Name="RowScale"/>
@@ -358,6 +365,8 @@
                     </TextBlock>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,2">
+                        <Button Style="{StaticResource TextButton}" Content="Start focus" Margin="0,0,8,0" Command="{Binding SaveAndStartFocusCommand}"
+                                IsEnabled="{Binding IsOpenTask}" ToolTip="Saves the task and starts a focus timer" AutomationProperties.Name="Start focus on this task"/>
                         <Button Style="{StaticResource TextButton}" Content="Cancel" Margin="0,0,8,0" Command="{Binding CancelEditCommand}"
                                 AutomationProperties.Name="Cancel edit"/>
                         <Button Style="{StaticResource PrimaryTextButton}" Content="Save" Command="{Binding SaveEditCommand}"

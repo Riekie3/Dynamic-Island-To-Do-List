@@ -34,6 +34,11 @@ public partial class IslandWindow : Window
     private readonly EfficiencyMode _efficiency;
     private readonly IslandPositioner _positioner;
     private readonly ISettingsStore _store;
+    private readonly FocusService _focus;
+    private FaceRig? _focusFace;
+    private bool _focusShown;                      // the notch is drawn as the focus pill
+    private bool _focusHover;                      // ... in its bigger hover size, with the buttons
+    private bool _focusPausedShown;                // the buttons were built for this pause state
     private readonly FaceRig _face = new();
     private readonly DispatcherTimer _peekTimer, _alertTimer, _tuckTimer, _autoCollapseTimer;
     private readonly TranslateTransform _tuckSlide = new();
@@ -62,9 +67,10 @@ public partial class IslandWindow : Window
     public event Action<ReminderNotice, IReadOnlyList<PillAction>>? AlertHandedToPanel;
 
     public IslandWindow(IslandViewModel vm, AppSettings settings, MotionPolicy motion, ReactionDirector director,
-        EfficiencyMode efficiency, IslandPositioner positioner, ISettingsStore store)
+        EfficiencyMode efficiency, IslandPositioner positioner, ISettingsStore store, FocusService focus)
     {
         _vm = vm;
+        _focus = focus;
         _settings = settings;
         _store = store;
         _motion = motion;
@@ -114,6 +120,8 @@ public partial class IslandWindow : Window
         director.SleepyChanged += OnSleepyChanged;
         director.LifeTick += OnLifeTick;
         vm.PropertyChanged += OnVmChanged;
+        focus.Changed += OnFocusChanged;
+        vm.FocusStarted += () => { if (_expanded) Collapse(); };
 
         SourceInitialized += OnSourceInitialized;
         Deactivated += (_, _) =>
@@ -266,7 +274,7 @@ public partial class IslandWindow : Window
 
     /// <summary>The notch may hide: setting off, panel closed, nothing hovering, no alert or face on screen.</summary>
     private bool WantsTuck() =>
-        !_settings.AlwaysShowNotch && !_expanded && !_hovering && _alert is null && _director.Current is null
+        !_settings.AlwaysShowNotch && !_expanded && !_hovering && _alert is null && _director.Current is null && !FocusOn
         && Host.State is IslandState.Mini or IslandState.Info && !Host.IsAnimating;
 
     private void SlideTo(bool tucked)
@@ -382,6 +390,7 @@ public partial class IslandWindow : Window
         if (_tucked) SlideTo(tucked: false);
         _director.End();
         _alert = notice;
+        SyncInfoContent();
         _alertHeld = false;
         double w = AlertDesignWidth();
         SetWindowWidth(w * IslandHost.CompactScale);
@@ -488,6 +497,7 @@ public partial class IslandWindow : Window
     {
         if (_alert is null) return;
         _alert = null;
+        SyncInfoContent();
         _alertHeld = false;
         _alertTimer.Stop();
         InfoAlert.Visibility = Visibility.Collapsed;
@@ -584,22 +594,40 @@ public partial class IslandWindow : Window
 
     private bool Mascot => _settings.MascotEnabled;
 
-    /// <summary>Collapsed resting state: Mini notch, or the classic info pill when the mascot is off.</summary>
+    /// <summary>Collapsed resting state: the focus pill while a session runs, else the Mini notch (or the classic info pill when the mascot is off).</summary>
     private void GoResting(bool animate)
     {
         DebugLog($"GoResting from {Host.State} hovering={_hovering}");
-        AutomationProperties.SetName(Host, "TaskIsland: " + _vm.PillText);
+        AutomationProperties.SetName(Host, RestingName());
+        AnimateToRest(animate, animate ? _motion.MorphCollapse : TimeSpan.Zero, faceAnimate: animate);
+    }
+
+    /// <summary>
+    /// The one place that chooses what the collapsed island looks like (GoResting and Collapse both use it): the focus pill while a
+    /// session runs, otherwise the Mini notch, or the classic pill when the mascot is off.
+    /// </summary>
+    private void AnimateToRest(bool animate, TimeSpan d, bool faceAnimate, Action? done = null)
+    {
+        done ??= Rested;
+        SyncInfoContent();
+        if (FocusOn)
+        {
+            EndPeekVisual();
+            var (fw, fh) = ApplyFocusLayout(hover: _hovering && !_expanded);
+            Host.AnimateTo(IslandState.Info, fw, fh, d, FluentEase.Accelerate, done);
+            return;
+        }
         if (!Mascot)
         {
             EndPeekVisual();
-            Host.AnimateTo(IslandState.Info, _settings.NotchWidth, 36, animate ? _motion.MorphCollapse : TimeSpan.Zero,
-                FluentEase.Accelerate, Rested);
+            Host.AnimateTo(IslandState.Info, _settings.NotchWidth, 36, d, FluentEase.Accelerate, done);
             return;
         }
-        var d = animate ? _motion.MorphCollapse : TimeSpan.Zero;
-        _face.ShowMini(_director.IsSleepy, animate, d);
-        Host.AnimateTo(IslandState.Mini, 120, 32, d, FluentEase.Accelerate, Rested);
+        _face.ShowMini(_director.IsSleepy, faceAnimate, d);
+        Host.AnimateTo(IslandState.Mini, 120, 32, d, FluentEase.Accelerate, done);
     }
+
+    private string RestingName() => FocusOn ? FocusName() : "TaskIsland: " + _vm.PillText;
 
     private void Rested()
     {
@@ -631,6 +659,15 @@ public partial class IslandWindow : Window
     {
         DebugLog("GoInfo");
         EndPeekVisual();
+        if (FocusOn)
+        {
+            // Hovering the focus pill shows its buttons; never the count or the peek.
+            SyncInfoContent();
+            var (fw, fh) = ApplyFocusLayout(hover: true);
+            Host.AnimateTo(IslandState.Info, fw, fh, _motion.MorphExpand, FluentEase.Decelerate);
+            AutomationProperties.SetName(Host, FocusName());
+            return;
+        }
         Host.AnimateTo(IslandState.Info, _settings.NotchWidth, 36, _motion.MorphExpand, FluentEase.Decelerate);
         AutomationProperties.SetName(Host, "TaskIsland: " + _vm.PillText);
         if (_settings.PeekOnHover) RestartPeekTimer(InfoPeekDelay);
@@ -701,6 +738,11 @@ public partial class IslandWindow : Window
         _tuckTimer.Stop();
         if (_tucked) SlideTo(tucked: false);
         if (_alert is not null) return; // hover keeps the reminder pill open
+        if (FocusOn)
+        {
+            if (Host.State != IslandState.Reaction) GoInfo();   // a face on screen finishes first (OnReactionEnded then comes back here)
+            return;
+        }
         if (!Mascot)
         {
             Host.SetHover(true);
@@ -721,6 +763,11 @@ public partial class IslandWindow : Window
         if (_alert is not null)
         {
             if (_alertHeld) EndAlert();
+            return;
+        }
+        if (FocusOn)
+        {
+            if (Host.State != IslandState.Reaction) GoResting(animate: true);
             return;
         }
         if (!Mascot)
@@ -912,7 +959,7 @@ public partial class IslandWindow : Window
     {
         DebugLog($"StartPeek state={Host.State} hovering={_hovering}");
         // Never over a reminder pill: both draw their text in the same place.
-        if (_expanded || _alert is not null || !_hovering || !_vm.HasTopTask || Host.State != IslandState.Info) return;
+        if (_expanded || _alert is not null || FocusOn || !_hovering || !_vm.HasTopTask || Host.State != IslandState.Info) return;
         _peeking = true;
         double w = Math.Min(_settings.NotchWidth + 140, 360);
         Host.AnimateTo(IslandState.Info, w, 36, _motion.Normal, FluentEase.Decelerate);
@@ -932,6 +979,126 @@ public partial class IslandWindow : Window
 
     private void Nudge(double y) => Anim.To(ChevronNudge, TranslateTransform.YProperty, y, _motion.Fast, FluentEase.Decelerate);
 
+    // ---- focus pill (docs/V1.2-BUILD.md, F5) ----
+
+    /// <summary>A focus session is running: it is the resting look of the island.</summary>
+    private bool FocusOn => _focus.IsActive;
+
+    /// <summary>Shows the focus pill's content or the count, never both (the reminder alert hides the focus pill while it shows).</summary>
+    private void SyncInfoContent()
+    {
+        bool focus = FocusOn && _alert is null;
+        _focusShown = focus;
+        InfoFocus.Visibility = focus ? Visibility.Visible : Visibility.Collapsed;
+        InfoCount.Visibility = focus ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private string FocusName()
+    {
+        if (_focus.Session is not { } s) return "TaskIsland: " + _vm.PillText;
+        int left = s.MinutesLeft(DateTime.UtcNow);
+        return $"TaskIsland focus: {left} minute{(left == 1 ? "" : "s")} left{(s.IsPaused ? ", paused" : "")}, {_focus.TaskTitle}";
+    }
+
+    /// <summary>Fills the focus pill for rest or hover and returns the island size in design units.</summary>
+    private (double Width, double Height) ApplyFocusLayout(bool hover)
+    {
+        _focusHover = hover;
+        var s = _focus.Session;
+        if (s is not null)
+        {
+            var now = DateTime.UtcNow;
+            FocusRing.Fraction = s.Fraction(now);
+            int left = s.MinutesLeft(now);
+            string time = FocusWords.Left(left, s.IsPaused);
+            FocusText.Text = hover ? $"{time} · {_focus.TaskTitle}" : time;
+            FocusText.MaxWidth = hover ? 150 : 170;
+        }
+        bool showFace = Mascot && !hover;
+        if (showFace) EnsureFocusFace();
+        FocusFaceHost.Visibility = showFace ? Visibility.Visible : Visibility.Collapsed;
+        FocusButtons.Visibility = hover ? Visibility.Visible : Visibility.Collapsed;
+        if (!hover)
+        {
+            InfoGrid.Width = 420;
+            InfoGrid.Height = 36;
+            return (Mascot ? 220 : 160, 36);
+        }
+        BuildFocusButtons();
+        InfoGrid.Height = 56;
+        InfoFocus.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double w = Math.Clamp(Math.Ceiling(InfoFocus.DesiredSize.Width) + 44, 300, 520);
+        InfoGrid.Width = Math.Max(420, w);
+        return (w, 56);
+    }
+
+    private void EnsureFocusFace()
+    {
+        if (_focusFace is not null) return;
+        const double scale = 0.3;
+        _focusFace = new FaceRig { RenderTransform = new ScaleTransform(scale, scale) };
+        FocusFaceHost.Children.Add(_focusFace);
+        _focusFace.Show(Reaction.Focused, animate: false);
+    }
+
+    private void BuildFocusButtons()
+    {
+        FocusButtons.Children.Clear();
+        bool paused = _focus.Session?.IsPaused == true;
+        _focusPausedShown = paused;
+        var actions = new List<PillAction>
+        {
+            paused
+                ? new("Resume", "Resume focus", () => _focus.ResumeAsync(), Primary: true)
+                : new("Pause", "Pause focus", () => _focus.PauseAsync(), Primary: true),
+            new("+5 min", "Add 5 minutes", () => _focus.AddMinutesAsync(5)),
+            new("Stop", "Stop focus", () => _focus.StopAsync()),
+        };
+        foreach (var a in actions)
+        {
+            var action = a;
+            var button = new System.Windows.Controls.Button
+            {
+                Content = action.Text,
+                Style = (Style)FindResource(action.Primary ? "PillButtonPrimary" : "PillButton"),
+                Focusable = false,
+            };
+            AutomationProperties.SetName(button, action.Name);
+            button.Click += (_, e) => { e.Handled = true; _ = RunFocusActionAsync(action); };
+            FocusButtons.Children.Add(button);
+        }
+    }
+
+    private async Task RunFocusActionAsync(PillAction action)
+    {
+        FileLogger.Info($"focus pill button: {action.Name}");
+        try { await action.Run(); }
+        catch (Exception ex) { FileLogger.Error($"focus pill button \"{action.Name}\" failed", ex); }
+    }
+
+    /// <summary>The session started, stopped, paused, resumed, got more time, or the displayed minute changed.</summary>
+    private void OnFocusChanged()
+    {
+        _director.SetSuppressed(Suppression.Focus, FocusOn);
+        _tuckTimer.Stop();
+        if (_tucked && FocusOn) SlideTo(tucked: false);
+        if (_expanded || _alert is not null) return;   // the panel is open or a reminder has the notch: Collapse / EndAlert redraw
+        if (FocusOn != _focusShown)
+        {
+            // Started or ended: change the resting look (a face on screen finishes first; OnReactionEnded redraws).
+            if (Host.State == IslandState.Reaction && _director.Current is not null) return;
+            if (_hovering) GoInfo(); else GoResting(animate: true);
+            return;
+        }
+        if (!FocusOn) return;
+        // Same session: new minute, pause or resume, more time. Redraw in place at the size it already has.
+        var s = _focus.Session;
+        bool pauseChanged = s is not null && s.IsPaused != _focusPausedShown;
+        var (w, h) = ApplyFocusLayout(_focusHover);
+        if (pauseChanged || _focusHover) Host.AnimateTo(IslandState.Info, w, h, TimeSpan.Zero, FluentEase.Decelerate);
+        AutomationProperties.SetName(Host, FocusName());
+    }
+
     // ---- expand / collapse ----
 
     public void Expand()
@@ -940,6 +1107,7 @@ public partial class IslandWindow : Window
         EndAlert(settle: false);
         _vm.PanelOpened();
         _expanded = true;
+        _focusHover = false;
         _peekTimer.Stop();
         _tuckTimer.Stop();
         if (_tucked) SlideTo(tucked: false);
@@ -990,16 +1158,8 @@ public partial class IslandWindow : Window
             ApplyVisibility(); // hidden again if Hide, Pause or a full-screen app is still in effect
             Rested();
         }
-        if (Mascot)
-        {
-            _face.ShowMini(_director.IsSleepy, animate: false);
-            Host.AnimateTo(IslandState.Mini, 120, 32, d, FluentEase.Accelerate, Done);
-        }
-        else
-        {
-            Host.AnimateTo(IslandState.Info, _settings.NotchWidth, 36, d, FluentEase.Accelerate, Done);
-        }
-        AutomationProperties.SetName(Host, "TaskIsland: " + _vm.PillText);
+        AnimateToRest(animate: true, d, faceAnimate: false, Done);
+        AutomationProperties.SetName(Host, RestingName());
     }
 
     private void EnsurePanel()

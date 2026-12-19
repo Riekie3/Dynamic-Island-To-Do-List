@@ -104,3 +104,16 @@ public sealed record FocusSession(long TaskId, DateTime StartedUtc, DateTime End
         return new FocusSession(taskId, started, ends, paused, planned);
     }
 }
+
+/// <summary>The words on the focus pill and in the notices (plain English, short).</summary>
+public static class FocusWords
+{
+    /// <summary>"Focus finished: Write report", or "Focus finished at 3:25 PM" when it ended while the PC slept or the app was closed.</summary>
+    public static string Finished(string title, DateTime endedLocal, bool whileAway) =>
+        whileAway
+            ? "Focus finished at " + endedLocal.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)
+            : "Focus finished: " + title;
+
+    /// <summary>"24 min" or "24 min (paused)".</summary>
+    public static string Left(int minutes, bool paused) => paused ? $"{minutes} min (paused)" : $"{minutes} min";
+}

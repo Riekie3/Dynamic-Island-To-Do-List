@@ -33,6 +33,7 @@ public sealed class RecoveryCoordinator : IDisposable
     private readonly ISettingsStore _store;
     private readonly TrayIconService _tray;
     private readonly IslandPositioner _positioner;
+    private readonly FocusService _focus;
     private readonly PowerEventsService _power = new();
     private readonly HotkeyService _hotkey = new();
     private readonly FullScreenDetector _fullScreen = new();
@@ -43,7 +44,8 @@ public sealed class RecoveryCoordinator : IDisposable
     private bool _disposed;
 
     public RecoveryCoordinator(IslandWindow window, AppSettings settings, ReactionDirector director, ReminderService reminders,
-        IslandViewModel vm, BackupService backup, ISettingsStore store, TrayIconService tray, IslandPositioner positioner)
+        IslandViewModel vm, BackupService backup, ISettingsStore store, TrayIconService tray, IslandPositioner positioner,
+        FocusService focus)
     {
         _window = window;
         _settings = settings;
@@ -54,6 +56,7 @@ public sealed class RecoveryCoordinator : IDisposable
         _store = store;
         _tray = tray;
         _positioner = positioner;
+        _focus = focus;
         _recover = OneShot(RecoverDebounce, () => _ = RecoverAsync());
         _followUp2 = OneShot(TimeSpan.FromSeconds(2), () => FollowUp("+2 s"));
         _followUp6 = OneShot(TimeSpan.FromSeconds(6), () => FollowUp("+6 s"));
@@ -221,6 +224,7 @@ public sealed class RecoveryCoordinator : IDisposable
         {
             FileLogger.Info("clock changed: reminders and due labels recomputed");
             Guard("reminders after clock change", _reminders.Recompute);
+            Guard("focus after clock change", _focus.Recheck);
             Guard("due labels after clock change", _vm.RefreshTimeSensitiveState);
         });
 
@@ -245,6 +249,7 @@ public sealed class RecoveryCoordinator : IDisposable
         Guard("3 tray icon", () => _tray.EnsureVisible(force: false));
         if (!_hotkey.IsRegistered) Guard("4 hotkey", () => RegisterHotkey());
         Guard("4 reminders", _reminders.Recompute);
+        Guard("4 focus", _focus.Recheck);
         Guard("4 due labels", _vm.RefreshTimeSensitiveState);
         try
         {

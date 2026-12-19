@@ -21,6 +21,8 @@ public interface ITaskRowHost
     void CancelEdit(TaskItemViewModel row);
     Task DeleteAsync(TaskItemViewModel row);
     Task StepAsync(TaskItemViewModel row, int direction);
+    /// <summary>Starts a focus session on this task. <paramref name="saveFirst"/>: the edit form is open, save it first.</summary>
+    Task StartFocusAsync(TaskItemViewModel row, bool saveFirst);
     void NoteTyping();
     /// <summary>Steps are folded away until the owner unfolds them; the choice is remembered per task until the app closes.</summary>
     bool AreStepsUnfolded(long taskId);
@@ -133,8 +135,12 @@ public sealed partial class TaskItemViewModel : ObservableObject
     [ObservableProperty] private bool _hasRepeat;
     [ObservableProperty] private string _repeatText = "";
 
+    /// <summary>The task is not ticked (a ticked task cannot start a focus session).</summary>
+    public bool IsOpenTask => !IsCompleted;
+
     partial void OnIsCompletedChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsOpenTask));
         if (_silent) return;
         _host.RowCompletedChanged(this);
     }
@@ -306,6 +312,14 @@ public sealed partial class TaskItemViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelEdit() => _host.CancelEdit(this);
+
+    /// <summary>Row menu "Start focus".</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task StartFocus() => _host.StartFocusAsync(this, saveFirst: false);
+
+    /// <summary>The button in the edit form: saves the task, then starts the focus session.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task SaveAndStartFocus() => _host.StartFocusAsync(this, saveFirst: true);
 
     [RelayCommand]
     private void SetEditPriority(Priority priority) => EditPriority = priority;

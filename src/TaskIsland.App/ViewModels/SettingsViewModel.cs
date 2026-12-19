@@ -58,6 +58,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<string> ListSwitcherOptions { get; } = ["Chips", "Drop-down"];
     public IReadOnlyList<string> IdleOptions { get; } = ["Off", "Rare", "Normal", "Lively"];
     public IReadOnlyList<string> CompanionOptions { get; } = ["Off", "Calm", "Lively"];
+    public IReadOnlyList<string> FocusMinuteOptions { get; } = ["15 min", "25 min", "45 min", "60 min"];
+    public int FocusMinutesIndex
+    {
+        get => Math.Max(0, AppSettings.FocusMinuteChoices.ToList().IndexOf(_s.FocusMinutes));
+        set
+        {
+            if (value < 0 || value >= AppSettings.FocusMinuteChoices.Count) return;
+            Set(_s.FocusMinutes, AppSettings.FocusMinuteChoices[value], v => _s.FocusMinutes = v, AppSettings.Keys.FocusMinutes);
+        }
+    }
+
     public IReadOnlyList<string> PillScopeOptions { get; } = ["All lists", "Selected list", "Today"];
     public IReadOnlyList<string> LeadOptions { get; } = ["Off", "5 minutes", "15 minutes", "30 minutes", "1 hour", "2 hours", "1 day"];
     public IReadOnlyList<string> AlertWidthOptions { get; } =

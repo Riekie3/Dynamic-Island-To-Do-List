@@ -188,6 +188,10 @@
                                 <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CompletedFadeOut}"/>
                             </c:SettingRow>
                             <Rectangle Style="{StaticResource CardDivider}"/>
+                            <c:SettingRow Title="Focus session length" Description="How long a focus timer runs when you start it on a task.">
+                                <c:SegmentedControl Options="{Binding FocusMinuteOptions}" SelectedIndex="{Binding FocusMinutesIndex, Mode=TwoWay}"/>
+                            </c:SettingRow>
+                            <Rectangle Style="{StaticResource CardDivider}"/>
                             <c:SettingRow Title="Weekly summary note" Description="Once a week, when you open the panel, says how many tasks you finished last week.">
                                 <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding WeeklyNote}"/>
                             </c:SettingRow>

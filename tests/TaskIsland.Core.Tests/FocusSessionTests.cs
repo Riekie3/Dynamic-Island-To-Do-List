@@ -205,3 +205,24 @@ public class FocusSessionTests
     [InlineData("focus1|7|2026-12-20T10:00:00.0000000Z|2026-12-20T10:25:00.0000000Z|abc|25")]
     public void Damaged_text_is_no_session(string? text) => Assert.Null(FocusSession.TryParse(text));
 }
+
+public class FocusWordsTests
+{
+    [Fact]
+    public void A_session_that_ended_normally_names_the_task() =>
+        Assert.Equal("Focus finished: Write report", FocusWords.Finished("Write report", new DateTime(2026, 12, 20, 15, 25, 0), whileAway: false));
+
+    [Theory]
+    [InlineData(15, 25, "Focus finished at 3:25 PM")]
+    [InlineData(9, 5, "Focus finished at 9:05 AM")]
+    [InlineData(0, 0, "Focus finished at 12:00 AM")]
+    public void A_session_that_ended_while_away_says_when(int hour, int minute, string expected) =>
+        Assert.Equal(expected, FocusWords.Finished("x", new DateTime(2026, 12, 20, hour, minute, 0), whileAway: true));
+
+    [Fact]
+    public void The_minutes_on_the_pill()
+    {
+        Assert.Equal("24 min", FocusWords.Left(24, paused: false));
+        Assert.Equal("24 min (paused)", FocusWords.Left(24, paused: true));
+    }
+}
