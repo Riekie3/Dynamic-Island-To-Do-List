@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -68,14 +70,20 @@ public static partial class UpdateCheck
     private static bool Flag(JsonElement root, string name) =>
         root.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.True;
 
-    /// <summary>Plain text, cut to 4,000 characters: control characters other than line breaks go, so a reply cannot hide anything.</summary>
+    /// <summary>
+    /// Plain text, cut to 4,000 characters without splitting a character. Control characters (except line breaks and tabs)
+    /// and invisible format characters such as the text-direction marks are removed; the two zero-width joiners stay,
+    /// because emoji and some languages need them.
+    /// </summary>
     private static string Plain(string s)
     {
-        var sb = new System.Text.StringBuilder(Math.Min(s.Length, MaxNotes));
-        foreach (char c in s.Replace("\r\n", "\n"))
+        var sb = new StringBuilder(Math.Min(s.Length, MaxNotes));
+        foreach (var r in s.Replace("\r\n", "\n").EnumerateRunes())
         {
-            if (sb.Length >= MaxNotes) break;
-            if (c == '\n' || c == '\t' || !char.IsControl(c)) sb.Append(c);
+            if (r.Value is not ('\n' or '\t' or 0x200C or 0x200D)
+                && Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format) continue;
+            if (sb.Length + r.Utf16SequenceLength > MaxNotes) break;
+            sb.Append(r.ToString());
         }
         return sb.ToString().Trim();
     }

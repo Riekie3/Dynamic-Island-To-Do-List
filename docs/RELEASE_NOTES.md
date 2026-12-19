@@ -58,7 +58,7 @@ Upgrading later: run a newer installer over the top; tasks and settings stay.
 Unzip `TaskIsland-1.2.0-win-x64-portable.zip` somewhere permanent and run `TaskIsland.exe` (same SmartScreen note).
 "Start with Windows" is on by default and points at that folder, so do not move it afterwards.
 
-No administrator rights, no internet connection, no .NET install needed (the runtime is included) either way.
+Installing needs no administrator rights, no internet connection and no .NET install (the runtime is included), either way.
 
 ## What it does
 
@@ -67,7 +67,7 @@ No administrator rights, no internet connection, no .NET install needed (the run
 - Tray icon, global hotkey Ctrl+Alt+T, start with Windows (optional), one instance only.
 - Settings: themes, accent colour, panel opacity, companion face on/off, reminder width and blink, JSON export/import,
   daily backups, backup deletion and a full reset.
-- Data stays on your PC in `%LocalAppData%\TaskIsland`. The app makes no network connections. (From 1.2.0 on: only the optional once-a-day question to GitHub whether a new version exists, off until you say Yes; nothing about you is sent.)
+- Data stays on your PC in `%LocalAppData%\TaskIsland`. The only network connection the app can make is the optional once-a-day question to GitHub whether a new version exists (new in 1.2.0, off until you say Yes; nothing about you is sent).
 
 ## Checks done for this release
 

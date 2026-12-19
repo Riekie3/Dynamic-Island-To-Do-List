@@ -22,8 +22,8 @@ public static class RepeatRules
     {
         anchorDay = Math.Clamp(anchorDay, 1, 31);
         var d = Start(rule, due, nowLocal);
-        // Every step moves forward by at least a day, so this ends: at most a few thousand steps (monthly from year 1)
-        // and a handful once the start has been moved close to now.
+        // Every step moves forward by at least a day, so this ends. Daily, weekdays and weekly start close to now and take a
+        // handful of steps; monthly and yearly walk from the due date (about 24,000 monthly steps from year 1).
         while (true)
         {
             var next = Step(rule, anchorDay, d);

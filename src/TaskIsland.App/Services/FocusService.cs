@@ -106,8 +106,11 @@ public sealed class FocusService : IDisposable
         _timer.Stop();
         int minutes = s.MinutesDone(now);
         FileLogger.Info($"focus stopped after {minutes} min");
-        await SaveAsync();
-        if (minutes >= 1) await LogAsync(s, minutes);
+        // A failed write must not leave the pill on screen (Changed still runs), and a failed save must not lose the minutes.
+        try { await SaveAsync(); }
+        catch (Exception ex) { FileLogger.Error("focus: saving the stopped session failed", ex); }
+        try { if (minutes >= 1) await LogAsync(s, minutes); }
+        catch (Exception ex) { FileLogger.Error("focus: logging the stopped session failed", ex); }
         Changed?.Invoke();
     }
 

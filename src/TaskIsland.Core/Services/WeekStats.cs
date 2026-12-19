@@ -55,6 +55,7 @@ public static class WeekStats
     /// <summary>
     /// Days with at least one tick, walking back from today. Today without a tick does not break it. A Saturday or Sunday
     /// without a tick is skipped (not counted); with a tick it counts. The first weekday before today without a tick ends it.
+    /// Counting also stops <see cref="StreakGuardDays"/> days (about ten years) back.
     /// </summary>
     public static int Streak(IEnumerable<DateTime> daysWithTicks, DateTime nowLocal)
     {

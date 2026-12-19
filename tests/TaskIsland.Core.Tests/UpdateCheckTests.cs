@@ -128,4 +128,21 @@ public class UpdateCheckTests
     [Fact]
     public void Deeply_nested_json_does_not_throw() =>
         Assert.Null(UpdateCheck.ParseReply(new string('[', 100_000)));
+
+    [Fact]
+    public void Notes_DropInvisibleFormatCharacters_ButKeepTheJoiners()
+    {
+        // U+202E right-to-left override, U+2066 isolate, U+200B zero-width space; U+200D joins two emoji.
+        var info = UpdateCheck.ParseReply(
+            "{\"tag_name\":\"v9.0.0\",\"body\":\"a\\u202Eb\\u2066c\\u200Bd \\uD83D\\uDC69\\u200D\\uD83D\\uDCBB\"}");
+        Assert.Equal("abcd \U0001F469\u200D\U0001F4BB", info!.Notes);
+    }
+
+    [Fact]
+    public void Notes_AreNotCutInTheMiddleOfACharacter()
+    {
+        var body = new string('x', UpdateCheck.MaxNotes - 1) + "\\uD83D\\uDE00 tail";
+        var info = UpdateCheck.ParseReply("{\"tag_name\":\"v9.0.0\",\"body\":\"" + body + "\"}");
+        Assert.Equal(new string('x', UpdateCheck.MaxNotes - 1), info!.Notes);
+    }
 }
