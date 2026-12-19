@@ -57,6 +57,7 @@ public sealed class ImportService(ITaskRepository tasks, ITodoListRepository lis
                 SnoozedUntil = t.SnoozedUntil,
                 RepeatRule = t.Repeat,
                 RepeatAnchorDay = t.RepeatAnchorDay,
+                Steps = (t.Steps ?? []).Select(st => new TaskStep(0, st.Title, st.Done)).ToList(),
             });
             imported++;
         }

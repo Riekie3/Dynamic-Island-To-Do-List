@@ -134,5 +134,15 @@ Toggle-TI 'Step a'; Start-Sleep -Milliseconds 400
 Check 'unticking a step works too' ((Db "select IsDone from Steps where Title='Step a'") -eq '0' -and (Find-TI 'Steps, 1 of 3 done' 'Button') -ne $null)
 'steps ticked in the database: ' + (Db "select count(*) from Steps where IsDone=1")
 
+# ---- E4: search looks at step titles ----
+Click 'Search'
+Set-TIText 'Search all lists' 'step c'; Start-Sleep -Milliseconds 700
+Check 'search finds the task by the title of one of its steps' ((Rows) -like '*Pay rent*') (Rows)
+Check 'and only that task' (@(Get-TIRows | Where-Object { $_ -in 'Pay rent','Buy milk','Late report' }).Count -eq 1) (Rows)
+Set-TIText 'Search all lists' 'step c get eggs'; Start-Sleep -Milliseconds 700
+Check 'words from steps of two tasks do not match a single task' (-not ((Rows) -like '*Pay rent*')) (Rows)
+Keys '{ESC}'
+Check 'Esc closes the search, panel stays' ((Find-TI 'Add a new task' 'Edit') -ne $null -and (Find-TI 'Search all lists' 'Edit') -eq $null)
+
 Stop-TI
 if ($global:fails -eq 0) { 'ALL PASSED' } else { "$($global:fails) FAILED" }

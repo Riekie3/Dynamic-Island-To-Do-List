@@ -115,3 +115,48 @@ public class TaskSearchTests
         Assert.True(sw.ElapsedMilliseconds < 250, $"took {sw.ElapsedMilliseconds} ms");   // the 20 ms target is checked in Release
     }
 }
+
+/// <summary>Step titles are searched like notes (docs/V1.2-BUILD.md, E4).</summary>
+public class TaskSearchStepsTests
+{
+    private static TaskItem T(long id, string title, params string[] steps) =>
+        new() { Id = id, Title = title, ListId = 1, Steps = steps.Select((s, i) => new TaskStep(id * 10 + i, s, false)).ToList() };
+
+    [Fact]
+    public void A_word_in_a_step_finds_the_task()
+    {
+        var tasks = new[] { T(1, "Trip", "book flights", "pack boots"), T(2, "Garden", "water plants") };
+        Assert.Equal([1L], TaskSearch.Find(tasks, "boots").Select(t => t.Id).ToArray());
+    }
+
+    [Fact]
+    public void Words_may_come_from_the_title_the_notes_and_different_steps()
+    {
+        var t = T(1, "Trip", "book flights", "pack boots");
+        t.Description = "Lisbon in March";
+        Assert.Single(TaskSearch.Find([t], "lisbon boots trip flights"));
+        Assert.Empty(TaskSearch.Find([t], "boots hotel"));
+    }
+
+    [Fact]
+    public void Case_and_accents_are_ignored_in_steps()
+    {
+        var tasks = new[] { T(1, "Dinner", "Réserver le café") };
+        Assert.Single(TaskSearch.Find(tasks, "CAFE reserver"));
+    }
+
+    [Fact]
+    public void A_deleted_task_is_not_found_by_its_steps()
+    {
+        var t = T(1, "Trip", "boots");
+        t.DeletedAt = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Empty(TaskSearch.Find([t], "boots"));
+    }
+
+    [Fact]
+    public void A_task_without_steps_still_works()
+    {
+        Assert.Single(TaskSearch.Find([T(1, "Trip")], "trip"));
+        Assert.Empty(TaskSearch.Find([T(1, "Trip")], "boots"));
+    }
+}

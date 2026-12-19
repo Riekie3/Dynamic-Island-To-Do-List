@@ -6,7 +6,7 @@ namespace TaskIsland.Core.Services;
 /// <summary>
 /// Searching tasks by words. Pure logic, nothing is stored or logged.
 /// A task matches when every word of the query is found in its title or its notes, in any order. Case and accents are
-/// ignored ("cafe" finds "Café"). At most <see cref="MaxWords"/> words are used. (Step titles join in phase E.)
+/// ignored ("cafe" finds "Café"). At most <see cref="MaxWords"/> words are used. Step titles count like notes.
 /// </summary>
 public static class TaskSearch
 {
@@ -91,9 +91,17 @@ public static class TaskSearch
         {
             if (Contains(t.Title, word)) continue;
             if (t.Description is { Length: > 0 } notes && Contains(notes, word)) continue;
+            if (AnyStepContains(t.Steps, word)) continue;
             return false;
         }
         return true;
+    }
+
+    private static bool AnyStepContains(IReadOnlyList<TaskStep> steps, string word)
+    {
+        foreach (var step in steps)
+            if (Contains(step.Title, word)) return true;
+        return false;
     }
 
     private static bool Contains(string text, string word) => Compare.IndexOf(text, word, Options) >= 0;

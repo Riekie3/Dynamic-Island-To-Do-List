@@ -1085,3 +1085,23 @@ Today headings and the search box; search with a real, large owner database; Opu
 Notes for later phases:
 - A row that matches only in its notes is listed without showing why (only titles are highlighted).
 - `ReminderText.IsLate` stays as it was; only the service combines it with `DueLabel.IsOverdue`.
+
+## 1.2.0 phase E (steps)
+
+- **E1** Database version 4: table `Steps` (cascade on task delete, so a purge, a list delete and the reset clear them; a
+  soft delete keeps them for Undo). `TaskItem.Steps` (`IReadOnlyList<TaskStep>`), loaded by one second query in `GetAllAsync`.
+  `UpdateAsync(item, steps?)`: null leaves steps alone, a list replaces them in the same transaction (Id 0 or a foreign id =
+  new, missing ids deleted, order = list order). `SetStepDoneAsync` also stamps the task's `UpdatedAt`. The next task of a
+  repeating task gets the steps, all not done. Limits 50 steps / 200 characters (trimmed, empty refused) checked in code and by
+  the table.
+- **E2** Edit form: "Steps" under Notes, `StepDraftViewModel` list on `TaskItemViewModel` (`EditSteps`); Enter in a step adds
+  the next (an empty step ignores Enter so blank rows do not pile up), Backspace in an empty step removes it and goes to the
+  one before (the first one goes to the title box), Alt+Up / Alt+Down move it; empty rows are dropped on Save, Cancel drops the
+  whole draft. The step boxes use `PreviewKeyDown`, so Enter there never reaches `TitleBox_KeyDown` (save).
+- **E3** Row: button "2/5" (name "Steps, 2 of 5 done") on the list-name line (the line also shows when only the button is
+  needed), click or Right/Left arrow unfold/fold, ticking saves one step (`SetStepDoneAsync`, no reload; a failed save puts the
+  tick back and reloads). The unfolded state is a set of task ids in `IslandViewModel` (kept until the app closes), not on the
+  row control. Rows without steps are unchanged. Steps are not in any count, pill or total.
+- **E4** Export per task `"steps": [{"title", "done"}]` only when there are any (format stays 2), import checks count and
+  length, Merge and Replace both keep them. `TaskSearch` looks at step titles (like notes); an unfolded step title is
+  highlighted too. `tools/ui-tests/steps.ps1` (+ `seed_steps.py`) drives the edit form, the row and the search.

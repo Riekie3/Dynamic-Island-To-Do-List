@@ -18,7 +18,11 @@ public sealed record TransferTask(
     int SortOrder,
     DateTime? SnoozedUntil = null,
     RepeatRule? Repeat = null,
-    int? RepeatAnchorDay = null);
+    int? RepeatAnchorDay = null,
+    IReadOnlyList<TransferStep>? Steps = null);
+
+/// <summary>A step as it appears in an export file (format 2, optional).</summary>
+public sealed record TransferStep(string Title, bool Done);
 
 /// <summary>Validated contents of a TaskIsland JSON export.</summary>
 public sealed record TransferData(IReadOnlyList<TransferList> Lists, IReadOnlyList<TransferTask> Tasks);

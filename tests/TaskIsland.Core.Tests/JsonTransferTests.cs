@@ -376,3 +376,82 @@ public class JsonTransferFormat2Tests
     public void A_broken_snooze_is_refused() =>
         Fails(Doc("""{"title":"x","dueDate":"2026-12-20","snoozedUntil":"tomorrow"}"""), "snoozedUntil");
 }
+
+/// <summary>Steps in the export (format stays 2, the "steps" array is optional; docs/V1.2-BUILD.md, E4).</summary>
+public class JsonTransferStepsTests
+{
+    private static TransferData Parse(string json) => JsonTransfer.Parse(json, T0);
+
+    private static string Doc(string task) =>
+        $$"""{"app":"TaskIsland","formatVersion":2,"lists":[{"name":"Personal","color":"#1E90FF"}],"tasks":[{{task}}]}""";
+
+    private static void Fails(string json, string contains) =>
+        Assert.Contains(contains, Assert.Throws<ImportValidationException>(() => Parse(json)).Message);
+
+    [Fact]
+    public void Steps_survive_export_and_parse_in_order()
+    {
+        var t = Task(1, "Pack", listId: 1);
+        t.Steps = [new TaskStep(5, "boots", true), new TaskStep(6, "map", false)];
+        var json = JsonTransfer.Export([Personal], [t], T0);
+        Assert.Contains("\"formatVersion\": 2", json);
+        var back = Parse(json).Tasks.Single();
+        Assert.Equal(["boots", "map"], back.Steps!.Select(s => s.Title).ToArray());
+        Assert.Equal(new[] { true, false }, back.Steps!.Select(s => s.Done).ToArray());
+    }
+
+    [Fact]
+    public void A_task_without_steps_writes_no_steps_key_and_reads_as_null()
+    {
+        var json = JsonTransfer.Export([Personal], [Task(1, "plain", listId: 1)], T0);
+        Assert.DoesNotContain("steps", json);
+        Assert.Null(Parse(json).Tasks.Single().Steps);
+    }
+
+    [Fact]
+    public void A_file_without_steps_still_imports() =>
+        Assert.Null(Parse(Doc("""{"title":"x"}""")).Tasks.Single().Steps);
+
+    [Fact]
+    public void An_empty_steps_array_is_the_same_as_none() =>
+        Assert.Null(Parse(Doc("""{"title":"x","steps":[]}""")).Tasks.Single().Steps);
+
+    [Fact]
+    public void Steps_are_trimmed_and_done_defaults_to_false()
+    {
+        var s = Parse(Doc("""{"title":"x","steps":[{"title":"  a  "}]}""")).Tasks.Single().Steps!;
+        Assert.Equal("a", s[0].Title);
+        Assert.False(s[0].Done);
+    }
+
+    [Fact]
+    public void Fifty_steps_are_read_and_fifty_one_are_refused()
+    {
+        string Steps(int n) => "[" + string.Join(",", Enumerable.Range(1, n).Select(i => $"{{\"title\":\"s{i}\"}}")) + "]";
+        Assert.Equal(50, Parse(Doc($$"""{"title":"x","steps":{{Steps(50)}}}""")).Tasks.Single().Steps!.Count);
+        Fails(Doc($$"""{"title":"x","steps":{{Steps(51)}}}"""), "at most 50 steps");
+    }
+
+    [Fact]
+    public void A_step_of_200_characters_is_read_and_201_is_refused()
+    {
+        Assert.Single(Parse(Doc($$"""{"title":"x","steps":[{"title":"{{new string('a', 200)}}"}]}""")).Tasks.Single().Steps!);
+        Fails(Doc($$"""{"title":"x","steps":[{"title":"{{new string('a', 201)}}"}]}"""), "step 1 must be 1 to 200");
+    }
+
+    [Theory]
+    [InlineData("""[{"title":""}]""")]
+    [InlineData("""[{"title":"   "}]""")]
+    [InlineData("""[{"done":true}]""")]
+    [InlineData("""[{"title":5}]""")]
+    public void A_step_without_a_proper_title_is_refused(string steps) =>
+        Fails(Doc($$"""{"title":"x","steps":{{steps}}}"""), "step 1 must be");
+
+    [Theory]
+    [InlineData("\"nope\"", "must be an array")]
+    [InlineData("{}", "must be an array")]
+    [InlineData("[3]", "is not an object")]
+    [InlineData("""[{"title":"a","done":"yes"}]""", "must be true or false")]
+    public void Wrong_shapes_are_refused(string steps, string message) =>
+        Fails(Doc($$"""{"title":"x","steps":{{steps}}}"""), message);
+}

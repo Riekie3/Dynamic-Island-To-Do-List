@@ -72,6 +72,18 @@ public static partial class JsonTransfer
                     w.WriteString("repeat", rule.ToString());
                     w.WriteNumber("repeatAnchorDay", t.RepeatAnchorDay ?? t.DueDate.Value.Day);
                 }
+                if (t.Steps.Count > 0)
+                {
+                    w.WriteStartArray("steps");
+                    foreach (var step in t.Steps)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("title", step.Title);
+                        w.WriteBoolean("done", step.IsDone);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -214,12 +226,35 @@ public static partial class JsonTransfer
                     if (due is not null) snoozedUntil = sv;
                 }
 
+                var steps = ReadSteps(el, where);
+
                 tasks.Add(new TransferTask(listName, title, description, priority, completed, created, updated,
-                    completedAt, due, hasTime, ReadInt(el, "sortOrder", n2, where), snoozedUntil, repeat, anchor));
+                    completedAt, due, hasTime, ReadInt(el, "sortOrder", n2, where), snoozedUntil, repeat, anchor, steps));
             }
 
             return new TransferData(lists, tasks);
         }
+    }
+
+    /// <summary>The optional "steps" array: at most 50 steps of 1 to 200 characters. Null when there are none.</summary>
+    private static List<TransferStep>? ReadSteps(JsonElement task, string where)
+    {
+        if (!task.TryGetProperty("steps", out var el) || el.ValueKind == JsonValueKind.Null) return null;
+        if (el.ValueKind != JsonValueKind.Array) throw new ImportValidationException($"{where}: \"steps\" must be an array.");
+        if (el.GetArrayLength() > TaskStep.MaxSteps)
+            throw new ImportValidationException($"{where}: a task can have at most {TaskStep.MaxSteps} steps.");
+        var steps = new List<TransferStep>();
+        int i = 0;
+        foreach (var s in el.EnumerateArray())
+        {
+            i++;
+            if (s.ValueKind != JsonValueKind.Object) throw new ImportValidationException($"{where}: step {i} is not an object.");
+            var title = (TryString(s, "title", out var t) ? t : "").Trim();
+            if (title.Length is < 1 or > TaskStep.MaxStepLength)
+                throw new ImportValidationException($"{where}: step {i} must be 1 to {TaskStep.MaxStepLength} characters.");
+            steps.Add(new TransferStep(title, ReadBool(s, "done", false, $"{where}, step {i}")));
+        }
+        return steps.Count == 0 ? null : steps;
     }
 
     private static string Shorten(string s) => s.Length <= 30 ? s : s[..30] + "...";

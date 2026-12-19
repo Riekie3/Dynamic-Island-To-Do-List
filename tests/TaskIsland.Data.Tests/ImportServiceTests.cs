@@ -296,3 +296,63 @@ public class ImportRepeatTests
         Assert.Equal(16, task.RepeatAnchorDay);
     }
 }
+
+/// <summary>Steps go through export, import and both import modes (docs/V1.2-BUILD.md, E4).</summary>
+public class ImportStepsTests
+{
+    private static readonly DateTime Created = new(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+
+    private static TransferTask WithSteps(string title) =>
+        new(null, title, null, Priority.Medium, false, Created, Created, null, null, false, 0,
+            Steps: [new TransferStep("first", true), new TransferStep("second", false)]);
+
+    [Theory]
+    [InlineData(ImportMode.Merge)]
+    [InlineData(ImportMode.Replace)]
+    public async Task Steps_are_kept_in_order_with_their_done_state(ImportMode mode)
+    {
+        using var t = await TestDb.CreateAsync();
+        await t.Import.ImportAsync(new TransferData([new("Personal", "#1E90FF", 0)], [WithSteps("trip")]), mode);
+        var steps = (await t.Tasks.GetAllAsync()).Single(x => x.Title == "trip").Steps;
+        Assert.Equal(["first", "second"], steps.Select(s => s.Title).ToArray());
+        Assert.Equal(new[] { true, false }, steps.Select(s => s.IsDone).ToArray());
+    }
+
+    [Fact]
+    public async Task Export_import_round_trip_through_the_database()
+    {
+        using var t = await TestDb.CreateAsync();
+        var task = await t.Tasks.InsertAsync(new TaskItem
+        {
+            ListId = TestDb.PersonalId, Title = "trip",
+            Steps = [new TaskStep(0, "boots", true), new TaskStep(0, "map", false)],
+        });
+        var json = JsonTransfer.Export(await t.Lists.GetAllAsync(), await t.Tasks.GetAllAsync(), t.Clock.UtcNow);
+        await t.Tasks.PurgeDeletedAsync();
+        await t.Import.ImportAsync(JsonTransfer.Parse(json, t.Clock.UtcNow), ImportMode.Replace);
+        var back = (await t.Tasks.GetAllAsync()).Single();
+        Assert.Equal(["boots", "map"], back.Steps.Select(s => s.Title).ToArray());
+        Assert.True(back.Steps[0].IsDone);
+        Assert.True(task.Steps[0].Id > 0);
+    }
+
+    [Fact]
+    public async Task Merge_does_not_double_the_steps_of_a_task_that_is_skipped()
+    {
+        using var t = await TestDb.CreateAsync();
+        var data = new TransferData([new("Personal", "#1E90FF", 0)], [WithSteps("trip")]);
+        await t.Import.ImportAsync(data, ImportMode.Merge);
+        var again = await t.Import.ImportAsync(data, ImportMode.Merge);
+        Assert.Equal(1, again.DuplicatesSkipped);
+        Assert.Equal(2, await t.ScalarAsync<long>("SELECT COUNT(*) FROM Steps"));
+    }
+
+    [Fact]
+    public async Task A_replace_import_removes_the_old_steps()
+    {
+        using var t = await TestDb.CreateAsync();
+        await t.Tasks.InsertAsync(new TaskItem { ListId = TestDb.PersonalId, Title = "old", Steps = [new TaskStep(0, "gone", false)] });
+        await t.Import.ImportAsync(new TransferData([new("Personal", "#1E90FF", 0)], [WithSteps("trip")]), ImportMode.Replace);
+        Assert.Equal(2, await t.ScalarAsync<long>("SELECT COUNT(*) FROM Steps"));
+    }
+}

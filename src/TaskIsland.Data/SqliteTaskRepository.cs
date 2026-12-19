@@ -397,11 +397,12 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             long listId = t.List is null ? firstListId : ids[t.List];
             int next = counters.GetValueOrDefault((listId, (int)t.Priority));
             counters[(listId, (int)t.Priority)] = next + 1;
-            await conn.ExecAsync(tx, """
+            long taskId = await conn.ScalarAsync<long>(tx, """
                 INSERT INTO Tasks (ListId, Title, Description, Priority, IsCompleted, CreatedAt, UpdatedAt, CompletedAt,
                                    DueDate, DueHasTime, SortOrder, SnoozedUntil, RepeatRule, RepeatAnchorDay)
                 VALUES (@list, @title, @desc, @prio, @done, @created, @updated, @completedAt, @due, @hasTime, @order,
-                        @snooze, @rule, @anchor)
+                        @snooze, @rule, @anchor);
+                SELECT last_insert_rowid();
                 """,
                 ("@list", listId), ("@title", t.Title), ("@desc", t.Description), ("@prio", (int)t.Priority),
                 ("@done", t.IsCompleted ? 1 : 0), ("@created", IsoDate.ToUtcString(t.CreatedAt)),
@@ -411,6 +412,9 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
                 ("@snooze", t.DueDate is null ? null : Sql.LocalText(t.SnoozedUntil)),
                 ("@rule", t.DueDate is null ? null : Sql.RuleText(t.Repeat)),
                 ("@anchor", t.DueDate is null || t.Repeat is null ? null : t.RepeatAnchorDay ?? t.DueDate.Value.Day));
+            if (t.Steps is { Count: > 0 })
+                await WriteStepsAsync(conn, tx, taskId,
+                    ValidateSteps(t.Steps.Select(st => new TaskStep(0, st.Title, st.Done)).ToList()));
         }
         await tx.CommitAsync();
     }
