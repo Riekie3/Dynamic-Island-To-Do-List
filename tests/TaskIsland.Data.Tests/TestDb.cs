@@ -30,6 +30,7 @@ public sealed class TestDb : IDisposable
         Lists = new SqliteTodoListRepository(Db, Clock);
         Settings = new SqliteSettingsStore(Db);
         Backup = new BackupService(Db, Clock);
+        Activity = new SqliteActivityLog(Db);
         Import = new ImportService(Tasks, Lists, Settings);
     }
 
@@ -41,6 +42,7 @@ public sealed class TestDb : IDisposable
     public SqliteTodoListRepository Lists { get; }
     public SqliteSettingsStore Settings { get; }
     public BackupService Backup { get; }
+    public SqliteActivityLog Activity { get; }
     public ImportService Import { get; }
 
     public static async Task<TestDb> CreateAsync()

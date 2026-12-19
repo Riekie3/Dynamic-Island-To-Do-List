@@ -66,6 +66,19 @@ internal static class Migrations
             );
             CREATE INDEX IX_Steps_Task ON Steps (TaskId, SortOrder);
             """),
+        // History for the weekly summary and the focus timer. No foreign keys on purpose: the history must survive
+        // "Clear completed" and a purge. ActivityLogSince is only written when there already were tasks (an upgrade), so the
+        // summary can say that older cleared tasks are not counted.
+        (5, """
+            CREATE TABLE DoneLog (Id INTEGER PRIMARY KEY AUTOINCREMENT, TaskId INTEGER NOT NULL, DoneAt TEXT NOT NULL);
+            CREATE INDEX IX_DoneLog_At ON DoneLog (DoneAt);
+            INSERT INTO DoneLog (TaskId, DoneAt)
+              SELECT Id, CompletedAt FROM Tasks WHERE IsCompleted = 1 AND CompletedAt IS NOT NULL AND DeletedAt IS NULL;
+            CREATE TABLE FocusLog (Id INTEGER PRIMARY KEY AUTOINCREMENT, TaskId INTEGER NOT NULL, StartedAt TEXT NOT NULL,
+              Minutes INTEGER NOT NULL);
+            INSERT INTO Settings (SettingKey, SettingValue)
+              SELECT 'ActivityLogSince', strftime('%Y-%m-%dT%H:%M:%f0000Z','now') WHERE EXISTS (SELECT 1 FROM Tasks);
+            """),
     ];
 
     public static int Latest => All[^1].Version;

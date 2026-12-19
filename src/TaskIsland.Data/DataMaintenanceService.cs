@@ -30,6 +30,8 @@ public sealed class DataMaintenanceService(Database db, BackupService backup)
             await conn.ExecAsync(tx, """
                 DELETE FROM Tasks;
                 DELETE FROM Lists;
+                DELETE FROM DoneLog;
+                DELETE FROM FocusLog;
                 DELETE FROM Settings;
                 DELETE FROM sqlite_sequence WHERE name = 'Lists';
                 """ + StarterData);

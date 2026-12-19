@@ -84,6 +84,28 @@ public interface ITodoListRepository
     Task DeleteAsync(long id, long? moveTasksToListId);
 }
 
+/// <summary>
+/// History for the weekly summary and the focus timer. Ticks are written by the task repository (inside the tick's own
+/// transaction); this reads them and stores focus sessions. The history is not tied to tasks, so it survives "Clear completed".
+/// </summary>
+public interface IActivityLog
+{
+    /// <summary>Moments (UTC) at which tasks were ticked, from (inclusive) to (exclusive), oldest first.</summary>
+    Task<IReadOnlyList<DateTime>> GetDoneAsync(DateTime fromUtc, DateTime toUtc);
+
+    /// <summary>Focus sessions that started from (inclusive) to (exclusive), oldest first.</summary>
+    Task<IReadOnlyList<FocusEntry>> GetFocusAsync(DateTime fromUtc, DateTime toUtc);
+
+    /// <summary>Adds one focus session. Minutes below 1 are ignored.</summary>
+    Task AddFocusAsync(long taskId, DateTime startedUtc, int minutes);
+
+    /// <summary>The earliest tick or focus session, or null when there is no history yet.</summary>
+    Task<DateTime?> GetOldestAsync();
+
+    /// <summary>When the history started, if the app was upgraded with tasks already in it (older cleared tasks are not counted); else null.</summary>
+    Task<DateTime?> GetStartedAsync();
+}
+
 public interface ISettingsStore
 {
     Task<string?> GetAsync(string key);

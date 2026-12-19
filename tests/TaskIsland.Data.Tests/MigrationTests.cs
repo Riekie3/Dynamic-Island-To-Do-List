@@ -10,8 +10,8 @@ public class MigrationTests
     public async Task Fresh_database_is_at_the_latest_schema_version()
     {
         using var t = await TestDb.CreateAsync();
-        Assert.Equal(4, await t.ScalarAsync<int>("PRAGMA user_version"));
-        Assert.Equal(4, Migrations.Latest);
+        Assert.Equal(5, await t.ScalarAsync<int>("PRAGMA user_version"));
+        Assert.Equal(5, Migrations.Latest);
     }
 
     [Fact]

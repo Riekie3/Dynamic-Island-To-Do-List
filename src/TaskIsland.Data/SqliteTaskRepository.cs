@@ -228,6 +228,13 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
             """,
             ("@done", completed ? 1 : 0), ("@at", completed ? now : null), ("@now", now), ("@id", id));
 
+        // The history line for the weekly summary: ticking adds one, unticking takes the newest one of this task away again.
+        if (completed)
+            await conn.ExecAsync(tx, "INSERT INTO DoneLog (TaskId, DoneAt) VALUES (@id, @now)", ("@id", id), ("@now", now));
+        else
+            await conn.ExecAsync(tx,
+                "DELETE FROM DoneLog WHERE Id = (SELECT MAX(Id) FROM DoneLog WHERE TaskId = @id)", ("@id", id));
+
         var result = completed ? await CreateNextAsync(conn, tx, task) : await RemoveNextAsync(conn, tx, task);
         await tx.CommitAsync();
         return result;
@@ -377,6 +384,9 @@ public sealed class SqliteTaskRepository(Database db, IClock clock) : ITaskRepos
 
         await conn.ExecAsync(tx, "DELETE FROM Tasks");
         await conn.ExecAsync(tx, "DELETE FROM Lists");
+        await conn.ExecAsync(tx, "DELETE FROM DoneLog");
+        await conn.ExecAsync(tx, "DELETE FROM FocusLog");
+        await conn.ExecAsync(tx, "DELETE FROM Settings WHERE SettingKey = 'ActivityLogSince'");
 
         var ids = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var lists = data.Lists.OrderBy(l => l.SortOrder).ToList();
