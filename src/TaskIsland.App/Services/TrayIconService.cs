@@ -18,16 +18,20 @@ public sealed class TrayIconService : IDisposable
     private readonly IslandWindow _window;
     private readonly System.Windows.Forms.NotifyIcon _icon;
     private readonly System.Windows.Forms.ContextMenuStrip _menu;
-    private readonly System.Windows.Forms.ToolStripMenuItem _open, _expand, _show, _pause, _exit, _settingsItem;
+    private readonly System.Windows.Forms.ToolStripMenuItem _open, _expand, _show, _pause, _exit, _settingsItem, _updateItem;
     private System.Drawing.Icon? _current;
     private bool _lightTaskbar, _iconPaused, _disposed;
     private Action? _balloonClick;
+    private readonly UpdateService _updates;
 
-    public TrayIconService(IslandViewModel vm, IslandWindow window, SettingsLauncher settings)
+    public TrayIconService(IslandViewModel vm, IslandWindow window, SettingsLauncher settings, UpdateService updates)
     {
         _vm = vm;
+        _updates = updates;
         _window = window;
         _settingsItem = Item("Settings…", settings.Show);
+        _updateItem = Item("Update available…", settings.ShowAbout);
+        _updateItem.Visible = false;
         _menu = new System.Windows.Forms.ContextMenuStrip { ShowImageMargin = false };
         _open = Item("Open TaskIsland", () => _window.OpenFromOutside());
         _open.Font = new System.Drawing.Font(_open.Font, System.Drawing.FontStyle.Bold);
@@ -35,7 +39,7 @@ public sealed class TrayIconService : IDisposable
         _show = Item("Hide", () => _window.SetUserHidden(!_window.IsUserHidden));
         _pause = Item("Pause visibility", () => _window.SetPaused(!_window.IsPaused));
         _exit = Item("Exit", () => ((App)System.Windows.Application.Current).ExitApp());
-        _menu.Items.AddRange([_open, _expand, _show, _pause, new System.Windows.Forms.ToolStripSeparator(), _settingsItem, _exit]);
+        _menu.Items.AddRange([_open, _expand, _show, _pause, new System.Windows.Forms.ToolStripSeparator(), _updateItem, _settingsItem, _exit]);
         _menu.Opening += (_, _) => UpdateMenu();
 
         _icon = new System.Windows.Forms.NotifyIcon { ContextMenuStrip = _menu };
@@ -96,6 +100,8 @@ public sealed class TrayIconService : IDisposable
     private void UpdateMenu()
     {
         _expand.Text = _window.IsExpanded ? "Collapse" : "Expand";
+        _updateItem.Visible = _updates.Offered is not null;
+        if (_updates.Offered is { } o) _updateItem.Text = $"Update available ({o.Version.ToString(3)})…";
         _show.Text = _window.IsUserHidden ? "Show" : "Hide";
         _show.Enabled = !_window.IsPaused;
         _pause.Text = _window.IsPaused ? "Resume visibility" : "Pause visibility";

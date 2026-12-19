@@ -87,7 +87,7 @@ public sealed partial class IslandViewModel
     public void PanelOpened()
     {
         if (HasReminderBar && _clock.UtcNow - _barShownUtc > ReminderBarLife) HideReminderBar();
-        _ = CheckWeeklyNoteAsync();
+        _ = PanelNotesAsync();
     }
 
     private void HideReminderBar()

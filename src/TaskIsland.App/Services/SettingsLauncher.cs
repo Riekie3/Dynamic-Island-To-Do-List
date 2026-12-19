@@ -18,6 +18,12 @@ public sealed class SettingsLauncher(IServiceProvider services)
     public bool IsOpen => _window is not null;
     internal SettingsWindow? Window => _window;
 
+    public void ShowAbout()
+    {
+        Show();
+        _window?.GoToAbout();
+    }
+
     public void Show()
     {
         try

@@ -88,8 +88,13 @@ public sealed partial class DeleteListViewModel : ObservableObject
 }
 
 /// <summary>A yes/no card (Clear completed).</summary>
-public sealed class ConfirmViewModel(string title, string message, string confirmText, bool isDestructive, Func<Task> action)
+public sealed class ConfirmViewModel(string title, string message, string confirmText, bool isDestructive, Func<Task> action,
+    string cancelText = "Cancel", Func<Task>? cancelAction = null)
 {
+    /// <summary>The left button ("Cancel", or "No" on a question). <see cref="CancelAction"/> runs when it is clicked.</summary>
+    public string CancelText { get; } = cancelText;
+    public Func<Task>? CancelAction { get; } = cancelAction;
+    public bool IsNotDestructive => !IsDestructive;
     public string Title { get; } = title;
     public string Message { get; } = message;
     public string ConfirmText { get; } = confirmText;
@@ -292,6 +297,15 @@ public sealed partial class IslandViewModel
             if (long.TryParse(def, out var id)) _settings.DefaultListId = id;
             await ReloadAsync();
         });
+    }
+
+    /// <summary>The left button of the Confirm card.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task ConfirmNoAsync()
+    {
+        var card = Confirm;
+        CancelTransientUi();
+        if (card?.CancelAction is { } a) await a();
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]

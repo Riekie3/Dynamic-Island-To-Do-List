@@ -383,7 +383,6 @@ public sealed partial class SettingsViewModel
     private void OpenLink(string? url)
     {
         if (url is not (SiteUrl or GitHubUrl)) return;
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch (Exception ex) { FileLogger.Warn($"could not open {url}: {ex.Message}"); }
+        Launch(url);
     }
 }

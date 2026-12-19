@@ -378,7 +378,34 @@
                                 <TextBlock Grid.Row="3" Text="Data folder" Style="{StaticResource MutedText}" Margin="0,3"/>
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataFolder}" TextWrapping="Wrap" Margin="0,3"/>
                             </Grid>
-                            <TextBlock Text="No data leaves this PC. TaskIsland never connects to the internet." Margin="0,12,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Text="Your tasks never leave this PC. If you allow it, TaskIsland asks GitHub once a day whether a new version exists; nothing about you is sent."
+                                       Margin="0,12,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="Updates"/>
+                    <Border Style="{StaticResource SettingsCard}" Padding="16,12">
+                        <StackPanel>
+                            <c:SettingRow Title="Check once a day" Description="Asks GitHub whether a new version exists. Nothing is downloaded or installed by itself.">
+                                <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding UpdateCheckEnabled}" AutomationProperties.Name="Check once a day"/>
+                            </c:SettingRow>
+                            <Rectangle Style="{StaticResource CardDivider}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Check for updates" Style="{StaticResource TextButton}" Command="{Binding CheckForUpdatesCommand}"
+                                        AutomationProperties.Name="Check for updates"/>
+                                <TextBlock Text="{Binding UpdateStatusText}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0"
+                                          Visibility="{Binding HasUpdateNotes, Converter={StaticResource Vis}}">
+                                <TextBlock Text="{Binding UpdateNotes}" TextWrapping="Wrap" Style="{StaticResource MutedText}"/>
+                            </ScrollViewer>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding CanOpenUpdatePage, Converter={StaticResource Vis}}">
+                                <Button Content="Open download page" Style="{StaticResource TextButton}" Command="{Binding OpenUpdatePageCommand}"
+                                        Margin="0,0,8,0" AutomationProperties.Name="Open download page"/>
+                                <Button Content="Skip this version" Style="{StaticResource TextButton}" Command="{Binding SkipUpdateCommand}"
+                                        IsEnabled="{Binding CanSkipUpdate}" AutomationProperties.Name="Skip this version"/>
+                            </StackPanel>
+                            <TextBlock Text="To update, run the new installer over the old one (portable: unzip the new version). Nothing opens until you click."
+                                       Style="{StaticResource MutedText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
                     <TextBlock Style="{StaticResource SectionLabel}" Text="Credits"/>

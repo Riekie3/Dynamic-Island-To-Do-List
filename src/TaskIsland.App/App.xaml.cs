@@ -160,6 +160,11 @@ public partial class App : Application
             vm.DataChanged += focus.OnDataChanged;
             await focus.RestoreAsync(vm.AllTasks);
 
+            // Update check (G): runs only after the owner's Yes (or a click on "Check now" in Settings > About).
+            var updates = _services.GetRequiredService<UpdateService>();
+            vm.UpdateDetailsRequested += () => _services.GetRequiredService<SettingsLauncher>().ShowAbout();
+            updates.Reschedule();
+
             _instance.StartServer(
                 () => Dispatcher.BeginInvoke(() =>
                 {
@@ -172,6 +177,9 @@ public partial class App : Application
             {
                 settings.FirstRunCompleted = true;
                 await store.SetAsync(AppSettings.Keys.FirstRunCompleted, "true");
+                // A new install is asked about the update check from the second day, not on the first run.
+                settings.UpdateAskAfter = DateTime.Today.AddDays(1);
+                await store.SetAsync(AppSettings.Keys.UpdateAskAfter, IsoDate.ToLocalString(settings.UpdateAskAfter.Value, hasTime: false));
                 FileLogger.Info("first run completed");
             }
             var backup = _services.GetRequiredService<BackupService>();
@@ -481,6 +489,7 @@ public partial class App : Application
         services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
         services.AddSingleton<IActivityLog, SqliteActivityLog>();
         services.AddSingleton<FocusService>();
+        services.AddSingleton<UpdateService>();
         services.AddSingleton<BackupService>();
         services.AddSingleton<DataMaintenanceService>();
         services.AddSingleton<ImportService>();

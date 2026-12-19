@@ -25,7 +25,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(AppSettings settings, SettingsApplier applier, IslandViewModel island, ITaskRepository tasks,
         ITodoListRepository lists, ISettingsStore store, BackupService backup, DataMaintenanceService maintenance,
-        ImportService import, AppPaths paths, IClock clock)
+        ImportService import, AppPaths paths, IClock clock, UpdateService updates)
     {
         _s = settings;
         _apply = applier;
@@ -38,10 +38,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         _import = import;
         _paths = paths;
         _clock = clock;
+        _updates = updates;
         BuildMonitors();
         BuildAutoCollapse();
         RefreshLists();
         UpdateBackupText();
+        ShowUpdateState(updates.LastResult);
     }
 
     /// <summary>The island view model: its Undo bar is shown on the Data page after "Clear completed".</summary>

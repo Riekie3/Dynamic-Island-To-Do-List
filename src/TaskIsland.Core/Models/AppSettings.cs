@@ -65,6 +65,12 @@ public sealed class AppSettings
         public const string LastWeeklyNote = nameof(LastWeeklyNote);
         public const string FocusMinutes = nameof(FocusMinutes);
         public const string FocusState = nameof(FocusState);
+        public const string UpdateCheckEnabled = nameof(UpdateCheckEnabled);
+        public const string UpdateAsked = nameof(UpdateAsked);
+        public const string UpdateAskAfter = nameof(UpdateAskAfter);
+        public const string LastUpdateCheckAt = nameof(LastUpdateCheckAt);
+        public const string SkippedVersion = nameof(SkippedVersion);
+        public const string UpdateNotifiedVersion = nameof(UpdateNotifiedVersion);
     }
 
     // General
@@ -124,6 +130,19 @@ public sealed class AppSettings
     /// <summary>On the first panel opening of a new week, one notice says how many tasks were done last week.</summary>
     public bool WeeklyNote { get; set; } = true;
 
+    /// <summary>Once a day TaskIsland asks GitHub whether a new version exists (phase G). Off until the owner says Yes.</summary>
+    public bool UpdateCheckEnabled { get; set; } = false;
+    /// <summary>The "Check GitHub for new versions once a day?" question has been answered (Yes or No).</summary>
+    public bool UpdateAsked { get; set; } = false;
+    /// <summary>Local date before which the question is not asked (a new install sees it on the second day). Null = ask now.</summary>
+    public DateTime? UpdateAskAfter { get; set; }
+    /// <summary>When the last check was tried (UTC), also when it failed. The next automatic one is 24 hours later.</summary>
+    public DateTime? LastUpdateCheckAt { get; set; }
+    /// <summary>A version the owner chose to skip, like "1.3.0" (empty = none).</summary>
+    public string SkippedVersion { get; set; } = "";
+    /// <summary>The version the panel already mentioned once, like "1.3.0" (empty = none).</summary>
+    public string UpdateNotifiedVersion { get; set; } = "";
+
     // Data
     public bool DailyBackupEnabled { get; set; } = true;
 
@@ -146,6 +165,7 @@ public sealed class AppSettings
         var s = new AppSettings();
         string? Get(string key) => values.TryGetValue(key, out var v) ? v : null;
         bool B(string key, bool def) => bool.TryParse(Get(key), out var v) ? v : def;
+        string Clean(string? v) => v is not null && TaskIsland.Core.Services.UpdateCheck.TryParseVersion("v" + v.Trim(), out _) ? v.Trim() : "";
         int I(string key, int def, int min, int max) =>
             int.TryParse(Get(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? Math.Clamp(v, min, max) : def;
         long L(string key, long def) =>
@@ -195,6 +215,12 @@ public sealed class AppSettings
         s.FocusMinutes = int.TryParse(Get(Keys.FocusMinutes), NumberStyles.Integer, CultureInfo.InvariantCulture, out var fm)
             && FocusMinuteChoices.Contains(fm) ? fm : 25;
         s.FocusState = Get(Keys.FocusState) ?? "";
+        s.UpdateCheckEnabled = B(Keys.UpdateCheckEnabled, s.UpdateCheckEnabled);
+        s.UpdateAsked = B(Keys.UpdateAsked, s.UpdateAsked);
+        s.UpdateAskAfter = IsoDate.TryParseLocal(Get(Keys.UpdateAskAfter), out var ua) ? ua.Date : null;
+        s.LastUpdateCheckAt = IsoDate.TryParseUtc(Get(Keys.LastUpdateCheckAt), out var lu) ? lu : null;
+        s.SkippedVersion = Clean(Get(Keys.SkippedVersion));
+        s.UpdateNotifiedVersion = Clean(Get(Keys.UpdateNotifiedVersion));
         s.LastWeeklyNote = IsoDate.TryParseLocal(Get(Keys.LastWeeklyNote), out var lw) ? lw.Date : null;
         s.DefaultListId = L(Keys.DefaultListId, s.DefaultListId);
         s.PillCountScope = E(Keys.PillCountScope, s.PillCountScope);
@@ -256,6 +282,10 @@ public sealed class AppSettings
             [Keys.WeeklyNote] = B(WeeklyNote),
             [Keys.FocusMinutes] = (FocusMinuteChoices.Contains(FocusMinutes) ? FocusMinutes : 25).ToString(CultureInfo.InvariantCulture),
             [Keys.FocusState] = FocusState ?? "",
+            [Keys.UpdateCheckEnabled] = B(UpdateCheckEnabled),
+            [Keys.UpdateAsked] = B(UpdateAsked),
+            [Keys.SkippedVersion] = SkippedVersion ?? "",
+            [Keys.UpdateNotifiedVersion] = UpdateNotifiedVersion ?? "",
             [Keys.DailyBackupEnabled] = B(DailyBackupEnabled),
             [Keys.DefaultListId] = DefaultListId.ToString(CultureInfo.InvariantCulture),
             [Keys.PillCountScope] = PillCountScope.ToString(),
@@ -265,6 +295,8 @@ public sealed class AppSettings
         };
         if (LastBackupAt is { } lb) d[Keys.LastBackupAt] = IsoDate.ToUtcString(lb);
         if (LastWeeklyNote is { } lw) d[Keys.LastWeeklyNote] = IsoDate.ToLocalString(lw, hasTime: false);
+        if (UpdateAskAfter is { } ua) d[Keys.UpdateAskAfter] = IsoDate.ToLocalString(ua, hasTime: false);
+        if (LastUpdateCheckAt is { } lu) d[Keys.LastUpdateCheckAt] = IsoDate.ToUtcString(lu);
         return d;
     }
 }

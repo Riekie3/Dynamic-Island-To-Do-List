@@ -58,6 +58,8 @@ public class AppSettingsTests
             DefaultListId = 7, PillCountScope = PillCountScope.SelectedList, FirstRunCompleted = true,
             LastBackupAt = T0, CurrentFilter = TaskFilter.Completed, SelectedListId = 3,
             WeeklyNote = false, LastWeeklyNote = new DateTime(2026, 12, 14), FocusMinutes = 45, FocusState = "focus1|7|a|b|-|25",
+            UpdateCheckEnabled = true, UpdateAsked = true, UpdateAskAfter = new DateTime(2026, 12, 20), LastUpdateCheckAt = T0,
+            SkippedVersion = "1.3.0", UpdateNotifiedVersion = "1.3.1",
         };
         var copy = AppSettings.FromDictionary(original.ToDictionary());
         Assert.Equivalent(original, copy);
@@ -256,5 +258,31 @@ public class PillCountScopeSettingTests
         var s = AppSettings.FromDictionary(new Dictionary<string, string>());
         Assert.Equal(25, s.FocusMinutes);
         Assert.Equal("", s.FocusState);
+    }
+
+    [Fact]
+    public void Update_settings_are_off_and_unasked_by_default()
+    {
+        var s = AppSettings.FromDictionary(new Dictionary<string, string>());
+        Assert.False(s.UpdateCheckEnabled);
+        Assert.False(s.UpdateAsked);
+        Assert.Null(s.UpdateAskAfter);
+        Assert.Null(s.LastUpdateCheckAt);
+        Assert.Equal("", s.SkippedVersion);
+        Assert.Equal("", s.UpdateNotifiedVersion);
+    }
+
+    [Theory]
+    [InlineData("1.3.0", "1.3.0")]
+    [InlineData(" 1.3.0 ", "1.3.0")]
+    [InlineData("v1.3.0", "")]
+    [InlineData("1.3", "")]
+    [InlineData("https://evil.example", "")]
+    [InlineData("", "")]
+    public void A_skipped_version_must_be_a_plain_version(string stored, string expected)
+    {
+        var s = AppSettings.FromDictionary(new Dictionary<string, string> { ["SkippedVersion"] = stored, ["UpdateNotifiedVersion"] = stored });
+        Assert.Equal(expected, s.SkippedVersion);
+        Assert.Equal(expected, s.UpdateNotifiedVersion);
     }
 }

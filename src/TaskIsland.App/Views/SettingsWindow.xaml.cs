@@ -47,6 +47,9 @@ public partial class SettingsWindow : Window
         FileLogger.Info($"settings window opened (backdrop: {(_mica ? "Mica" : "solid")})");
     }
 
+    /// <summary>Opens the About page (the update notice and the tray item lead here).</summary>
+    public void GoToAbout() => NavAbout.IsChecked = true;
+
     private void OnThemeChanged(bool light) => Dwm.SetDarkTitleBar(Handle, !light);
 
     private void OnClosed(object? sender, EventArgs e)
