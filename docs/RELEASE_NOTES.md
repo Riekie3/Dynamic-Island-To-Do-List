@@ -49,7 +49,7 @@ No administrator rights, no internet connection, no .NET install needed (the run
 - Tray icon, global hotkey Ctrl+Alt+T, start with Windows (optional), one instance only.
 - Settings: themes, accent colour, panel opacity, companion face on/off, reminder width and blink, JSON export/import,
   daily backups, backup deletion and a full reset.
-- Data stays on your PC in `%LocalAppData%\TaskIsland`. The app makes no network connections.
+- Data stays on your PC in `%LocalAppData%\TaskIsland`. The app makes no network connections. (From 1.2.0 on: only the optional once-a-day question to GitHub whether a new version exists, off until you say Yes; nothing about you is sent.)
 
 ## Checks done for this release
 

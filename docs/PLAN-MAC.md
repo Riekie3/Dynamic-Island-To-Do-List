@@ -91,7 +91,7 @@ Platform interfaces (in Presentation): `IIslandWindowHost`, `IScreens`, `IHotkey
   F2, so Return on a focused row also starts editing.
 - **No Dock icon.** It lives in the menu bar, like the Windows tray.
 - **Moving data from Windows.** Settings > Export on Windows, Import on Mac: the JSON format already exists. Add a test.
-- **Privacy promise stays:** no network at run time, no Accessibility permission, data on the device only.
+- **Privacy promise:** no network at run time except, if the Windows 1.2.0 update check is ported, the same owner-approved once-a-day GitHub question; no Accessibility permission, data on the device only.
 
 ## 6. Packaging and Gatekeeper
 

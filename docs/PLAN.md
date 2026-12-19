@@ -91,7 +91,7 @@ Core spec (user brief) **plus** these v1 extras/decisions:
 | Delete | Soft delete + **Undo** bar for 5 s, then permanent. |
 | Data location | `%LocalAppData%\TaskIsland\` with `Data\`, `Backups\`, `Logs\`. Settings live in the DB `Settings` table (no separate Settings folder needed). |
 | **Mascot face** (added 2026-11-02) | The notch has a face. Idle = a tiny notch with two dots. Events (and, now and then, at random) pop it open into a wider pill showing one of **12 expressions** that animate (blink, smile, sleep, react). Full spec §6.8, drawings `docs/design/`. |
-| Network | None. The app makes zero network calls. Update info in About is static text (version + GitHub URL). |
+| Network | **Changed in 1.2.0 (phase G):** none by default. After the owner's Yes (or a click on "Check for updates") the app makes one HTTPS GET to GitHub's latest-release address, at most once in 24 h; nothing about the user is sent. See docs/V1.2-PLAN.md section 9. Before 1.2.0: zero network calls. |
 
 ---
 
@@ -570,7 +570,7 @@ Lists page: reorderable list of lists (↑/↓ buttons) with name, colour swatch
 "New list", Default list dropdown, Pill counts radio (All lists / Selected list).
 Data page buttons: Export JSON… · Import JSON… · Back up now… · Restore from backup… · Open data folder ·
 Clear completed tasks… (confirm). About: name, version (from assembly), build date, .NET runtime,
-"Developed by RieSources" (rie-sources.com, shown as text, link opens only on click), GitHub link (opens browser only when clicked), data folder path, "No data leaves this PC".
+"Developed by RieSources" (rie-sources.com, shown as text, link opens only on click), GitHub link (opens browser only when clicked), data folder path, "Your tasks never leave this PC. If you allow it, TaskIsland asks GitHub once a day whether a new version exists; nothing about you is sent." (1.2.0; before: "No data leaves this PC").
 Modern look: same tokens as the island, nav items as rounded pills with an accent indicator bar, cards (`SurfaceRaised`,
 radius 12) grouping related settings, toggle switches instead of checkboxes. On Windows 11 the Settings window (a normal,
 non-layered window) may use Mica via `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)` with a
@@ -909,7 +909,7 @@ behave like a plain, well-labelled desktop app and avoid every pattern malware u
 3. **No spawning shells or scripts:** never start `cmd`, `powershell`, `wscript`, `mshta`, `rundll32`, `reg.exe`,
    `schtasks`. The only `Process.Start` calls are: opening the data folder in Explorer (`explorer.exe "<folder>"`) and
    opening the two About links in the default browser (`UseShellExecute=true`), both **only on a user click**.
-4. **No network at all** (§2): no sockets, HTTP, update checks or telemetry, so no firewall prompt ever appears.
+4. **No network, except the owner-approved update check** (§2, changed in 1.2.0): no sockets or HTTP anywhere but `UpdateService` (one GET to GitHub, only after a Yes or a click on "Check for updates"), no telemetry, nothing sent about the user. With the check off, no firewall prompt appears.
    Single instance uses a local **named pipe** created with `PipeOptions.CurrentUserOnly` (only the same user can connect).
 5. **Persistence only in the normal, visible way:** one `HKCU\…\Run` value named `TaskIsland` pointing at the
    installed exe (§7.6), which is visible in Task Manager → Startup apps and removable there. No scheduled tasks,
@@ -1179,7 +1179,7 @@ Commit: `Add settings window, themes, JSON import/export and backup/restore`.
    expand/collapse cycles → memory returns to within 5 MB of the start; idle with 500 tasks in the DB (generate them in
    a temp `TASKISLAND_ROOT`) still meets the targets. Walk §6.7 rules 1–8 as a code-review checklist (search for
    `RepeatBehavior`, `DispatcherTimer`, `Effect`, `Width`/`Height` animations, unfrozen brushes) and fix violations.
-3. Confirm no network activity: `Get-NetTCPConnection -OwningProcess (Get-Process TaskIsland).Id` → empty.
+3. Confirm no network activity (with the update check off; 1.2.0: one connection to GitHub only when the check is on or used): `Get-NetTCPConnection -OwningProcess (Get-Process TaskIsland).Id` → empty.
 4. Code review pass: dispose patterns, event unsubscription, no `async void` leaks, nullable warnings.
    **Security-software pass (§7.11):** grep the whole `src/` for `SetWindowsHookEx`, `OpenProcess`, `ReadProcessMemory`,
    `WriteProcessMemory`, `CreateRemoteThread`, `Assembly.Load(`, `powershell`, `cmd.exe`, `schtasks`, `reg.exe`,
@@ -1276,4 +1276,4 @@ Commit: `Prepare Windows production installer and v1.0.0 release`.
 ## 10. Out of scope for v1 (possible later)
 
 Cloud sync, recurring tasks, sub-tasks, tags across lists, per-list pills (several islands), multi-language UI,
-auto-update, Microsoft Store packaging.
+auto-update (1.2.0 adds only a once-a-day update *check* the owner must allow; nothing is downloaded or installed by itself), Microsoft Store packaging.

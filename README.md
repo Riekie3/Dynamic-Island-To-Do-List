@@ -9,7 +9,7 @@ A Dynamic Island-style to-do list for Windows 11, by **RieSources** (https://rie
 A small notch with a friendly face sits on your screen (top centre by default; drag it anywhere). Click it and it
 stretches into a full to-do list: add, edit, tick and prioritise tasks, sort them into lists, set due dates and get
 reminders. Click away and it folds back into the notch. It runs quietly from the system tray, starts with Windows and
-comes back after sleep. All data stays on your PC; the app makes no network connections.
+comes back after sleep. Your tasks stay on your PC. If you allow it, the app asks GitHub once a day whether a new version exists; nothing about you is sent.
 
 <p align="center">
   <img src="docs/screenshots/readme-panel-dark.png" width="400" alt="The TaskIsland panel, dark theme">
@@ -80,7 +80,7 @@ locally with up-to-date signatures, no threats found). We believe this is a **fa
   developer that is **not code-signed** and ships as a setup program is exactly what such models often get wrong.
 - Setup programs made with Inno Setup (like this one) bundle everything into one self-extracting file, which also looks
   unusual to a classifier, even though it is the standard way to package Windows apps.
-- TaskIsland does none of the things real malware needs: it makes **no network connections**, installs **no hooks**, starts
+- TaskIsland does none of the things real malware needs: it makes **one kind of network connection and only if you allow it** (a once-a-day question to GitHub whether a new version exists, with nothing about you in it; off until you say Yes), installs **no hooks**, starts
   **no other programs**, needs **no administrator rights** and writes only to your own user folders. The complete source
   code is in this repository, and you can build the same installer yourself (see [Build from source](#build-from-source)).
 
@@ -203,7 +203,9 @@ Open them from the tray icon (right-click > **Settings…**) or from the panel's
   (this deletes all lists, tasks, settings and backups).
 - Settings > **Data** exports everything to a JSON file and imports it again (merge or replace), for example to move to
   another PC.
-- TaskIsland never connects to the internet.
+- Your tasks never leave this PC. If you allow it (Settings > About, or the question the panel asks once), TaskIsland asks GitHub once a day
+  whether a new version exists and tells you; nothing about you is sent, and nothing is downloaded or installed by itself.
+  GitHub sees the PC's internet address, as with any website. Off by default.
 
 ## Uninstall
 
