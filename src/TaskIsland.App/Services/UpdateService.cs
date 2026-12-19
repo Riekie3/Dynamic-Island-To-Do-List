@@ -25,6 +25,7 @@ public sealed class UpdateService : IDisposable
     private static readonly TimeSpan Every = TimeSpan.FromHours(24);
     private static readonly TimeSpan NotBeforeStart = StartDelay();
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+    private const int MaxBody = 1024 * 1024;
 
     private readonly ISettingsStore _store;
     private readonly AppSettings _settings;
@@ -177,15 +178,25 @@ public sealed class UpdateService : IDisposable
             url = custom;
 #endif
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = Limit };
-        using var http = new HttpClient(handler) { Timeout = Limit, MaxResponseContentBufferSize = 1024 * 1024 };
+        using var http = new HttpClient(handler) { Timeout = Limit, MaxResponseContentBufferSize = MaxBody };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TaskIsland");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         using var cts = new CancellationTokenSource(Limit);
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         if (response.StatusCode != HttpStatusCode.OK) return null;
-        if (response.Content.Headers.ContentLength is > 1024 * 1024) return null;
-        // ReadAsStringAsync buffers at most MaxResponseContentBufferSize and throws past it; the token covers the whole body.
-        return await response.Content.ReadAsStringAsync(cts.Token);
+        if (response.Content.Headers.ContentLength is > MaxBody) return null;
+        // MaxResponseContentBufferSize is not applied with ResponseHeadersRead, and a reply without Content-Length (chunked)
+        // would be read to the end. So the body is read here by hand and given up past 1 MB. The token covers the whole body.
+        await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);
+        using var buffer = new System.IO.MemoryStream();
+        var chunk = new byte[16 * 1024];
+        int n;
+        while ((n = await stream.ReadAsync(chunk, cts.Token)) > 0)
+        {
+            if (buffer.Length + n > MaxBody) return null;
+            buffer.Write(chunk, 0, n);
+        }
+        return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     // ---- the owner's choices ----
