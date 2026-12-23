@@ -137,6 +137,8 @@ pub struct WindowOptions<'a> {
     pub owner: Option<HWND>,
     /// Optional stateless window-procedure rule (see [`MessageFilter`]).
     pub message_filter: Option<MessageFilter>,
+    /// The window class name; a numbered one when not given. It must not be in use by another window.
+    pub class: Option<&'static str>,
 }
 
 impl<'a> WindowOptions<'a> {
@@ -152,6 +154,7 @@ impl<'a> WindowOptions<'a> {
             ex_style: WINDOW_EX_STYLE::default(),
             owner: None,
             message_filter: None,
+            class: None,
         }
     }
 }
@@ -809,7 +812,7 @@ impl LayeredWindow {
         // SAFETY: asking for this executable's module needs no pointers.
         let module = unsafe { GetModuleHandleW(None) }?;
         let instance = HINSTANCE(module.0);
-        let class_name = next_class_name();
+        let class_name = options.class.map_or_else(next_class_name, wide_null);
         // SAFETY: the cursor resource name is the predefined IDC_ARROW integer atom.
         let cursor = unsafe { LoadCursorW(None, IDC_ARROW) }?;
         let class = WNDCLASSEXW {
@@ -957,6 +960,19 @@ impl LayeredWindow {
                 .surface
                 .as_ref()
                 .and_then(|surface| surface.pixel_bgra(x, y))
+        })
+        .flatten()
+    }
+
+    /// The whole picture as it was last painted: width, height and premultiplied BGRA pixels, top row first.
+    pub fn pixels(&self) -> Option<(u32, u32, Vec<u8>)> {
+        with_state(self.hwnd, |state| {
+            state.surface.as_ref().map(|surface| {
+                let length = surface.width as usize * surface.height as usize * 4;
+                // SAFETY: the DIB section holds `width * height * 4` bytes while the surface lives.
+                let bytes = unsafe { std::slice::from_raw_parts(surface.bits, length) };
+                (surface.width, surface.height, bytes.to_vec())
+            })
         })
         .flatten()
     }

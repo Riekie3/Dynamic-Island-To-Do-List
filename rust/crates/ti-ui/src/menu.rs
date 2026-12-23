@@ -747,6 +747,7 @@ pub fn show_glass_menu(
         ex_style: WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
         owner,
         message_filter: None,
+        class: None,
     };
     let Ok(root_win) = LayeredWindow::new(root_opts, root_panel) else {
         return None;
@@ -838,6 +839,7 @@ pub fn show_glass_menu(
                     },
                 owner: panels.last().map(LayeredWindow::hwnd),
                 message_filter: None,
+                class: None,
             };
             if let Ok(child_win) = LayeredWindow::new(child_opts, child_panel) {
                 session.borrow_mut().panel_hwnds.push(child_win.hwnd());

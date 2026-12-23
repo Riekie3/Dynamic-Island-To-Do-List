@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 5, step R2.7**
+**Next: session 5, step R2.8**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -35,7 +35,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 5 | R2.4 | ★ Island shape | done | `ti_app::island::host::IslandHost` (+ shadow): tests compare the end of every state and edge and three points of a move with numbers worked out from `IslandHost.cs`; pictures with R2.7 |
 | 5 | R2.5 | Face | done | `island::face::FaceRig` + `expressions` (path strings copied); tests draw all 12 faces, both Mini versions and the middle of a change; comparison with R2.7. Geometry is now made once per path (one Direct2D factory per thread) |
 | 5 | R2.6 | Position and styles | done | `island::place` (styles, the brain's answer); `tools\compare-place.ps1`: top middle, left edge, bottom edge and free give the same log line as the C# app. The brain's `place` answer gained `bottom_anchored` and `compact_centre` |
-| 5 | R2.7 | Start, log, pictures | todo | |
+| 5 | R2.7 | Start, log, pictures | done | 18 pictures (mini, info, sleepy, no-mascot, 12 faces) within 3/255 away from edges (tools/flat-diff.py, worst 3); normal run, second start, missing-DLL box checked. Found and fixed: a crash at process exit (shared D2D factory released too late) |
 | 5 | R2.8 | Screen-reader base | todo | |
 | 5 | **Gate A** | Report, then stop | todo | |
 | 6 | R3.1 | Buttons and chips | todo | |

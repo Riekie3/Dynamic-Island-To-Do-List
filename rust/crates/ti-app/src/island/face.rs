@@ -560,30 +560,37 @@ impl FaceRig {
             ))
             .then(place);
             let part_opacity = opacity * value(key(index, Value::Opacity));
-            for slot in 0..2 {
-                let (opacity_key, scale_key) = slot_keys(index, slot);
-                let alpha = part_opacity * value(opacity_key);
-                let (shape, colour) = &part.slots[slot];
-                if alpha <= 0.0 {
-                    continue;
-                }
-                let size = value(scale_key);
-                canvas.with_transform(scale_about(size, size, c).then(chain), |canvas| {
-                    draw_shape(canvas, shape, *colour, part.accessory, alpha);
-                });
+            if part_opacity <= 0.0 {
+                continue;
             }
+            // As WPF: the part fades as one finished picture, and each slot inside it the same way.
+            canvas.with_opacity_layer(part_opacity, everywhere(), |canvas| {
+                for slot in 0..2 {
+                    let (opacity_key, scale_key) = slot_keys(index, slot);
+                    let alpha = value(opacity_key);
+                    let (shape, colour) = &part.slots[slot];
+                    if alpha <= 0.0 {
+                        continue;
+                    }
+                    let size = value(scale_key);
+                    canvas.with_transform(scale_about(size, size, c).then(chain), |canvas| {
+                        canvas.with_opacity_layer(alpha, everywhere(), |canvas| {
+                            draw_shape(canvas, shape, *colour, part.accessory);
+                        });
+                    });
+                }
+            });
         }
     }
 }
 
+/// A layer's bounds: more than the face's grid, whatever a part's movement.
+fn everywhere() -> Rect {
+    Rect::new(-512.0, -512.0, 1024.0, 1024.0)
+}
+
 /// The glow is two wide, faint lines behind the part, not a blur.
-fn draw_shape(
-    canvas: &mut Canvas<'_>,
-    shape: &PartShape,
-    colour: Color,
-    accessory: bool,
-    alpha: f32,
-) {
+fn draw_shape(canvas: &mut Canvas<'_>, shape: &PartShape, colour: Color, accessory: bool) {
     let (under_line, under_fill, face) = if accessory {
         (8.0, 4.0, 3.5)
     } else {
@@ -597,30 +604,27 @@ fn draw_shape(
         colour
     };
     let faint = if accessory { 1.0 } else { 0.28 };
-    let everywhere = Rect::new(-64.0, -64.0, FRAME.0 + 64.0, FRAME.1 + 64.0);
     let solid = Brush::Solid(colour);
     if let Some(path) = &shape.stroke {
-        canvas.with_opacity_layer(alpha * faint, everywhere, |c| {
+        canvas.with_opacity_layer(faint, everywhere(), |c| {
             c.stroke_path(path, &Brush::Solid(under), under_line, true);
         });
     }
     if let Some(path) = &shape.fill {
-        canvas.with_opacity_layer(alpha * faint, everywhere, |c| {
+        canvas.with_opacity_layer(faint, everywhere(), |c| {
             c.fill_path(path, &Brush::Solid(under));
             c.stroke_path(path, &Brush::Solid(under), under_fill, true);
         });
     }
-    canvas.with_opacity_layer(alpha, everywhere, |c| {
-        if let Some(path) = &shape.stroke {
-            c.stroke_path(path, &solid, face, true);
-        }
-        if let Some(path) = &shape.fill {
-            c.fill_path(path, &solid);
-        }
-        if let Some(path) = &shape.dark {
-            c.fill_path(path, &Brush::Solid(NOTCH));
-        }
-    });
+    if let Some(path) = &shape.stroke {
+        canvas.stroke_path(path, &solid, face, true);
+    }
+    if let Some(path) = &shape.fill {
+        canvas.fill_path(path, &solid);
+    }
+    if let Some(path) = &shape.dark {
+        canvas.fill_path(path, &Brush::Solid(NOTCH));
+    }
 }
 
 fn scale_about(sx: f32, sy: f32, c: (f32, f32)) -> Transform2D {

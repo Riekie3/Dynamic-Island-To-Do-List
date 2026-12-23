@@ -3,5 +3,6 @@
 pub mod expressions;
 pub mod face;
 pub mod host;
+pub mod info;
 pub mod place;
 mod shadow;

@@ -307,15 +307,16 @@ pub(crate) fn create_dc_render_target()
     // only used on the UI thread that created it.
     // One per thread, so that a geometry made for one window can be drawn in every other.
     thread_local! {
-        static FACTORY: OnceCell<ID2D1Factory> = const { OnceCell::new() };
+        // Never released: letting go of it while the process exits, after a window has used it, crashes in ntdll.
+        static FACTORY: OnceCell<ManuallyDrop<ID2D1Factory>> = const { OnceCell::new() };
     }
     let factory = FACTORY.with(|kept| -> Result<ID2D1Factory> {
         if let Some(factory) = kept.get() {
-            return Ok(factory.clone());
+            return Ok((**factory).clone());
         }
         let factory: ID2D1Factory =
             unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }?;
-        Ok(kept.get_or_init(|| factory).clone())
+        Ok((**kept.get_or_init(|| ManuallyDrop::new(factory))).clone())
     })?;
     let dwrite = text::create_dwrite_factory()?;
     let properties = D2D1_RENDER_TARGET_PROPERTIES {

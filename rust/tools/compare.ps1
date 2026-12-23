@@ -60,7 +60,7 @@ function Add-Shot([string]$Name, [string[]]$AppArgs, [switch]$Alone, [switch]$Se
     [void]$list.Add([pscustomobject]@{ Name = $Name; AppArgs = $AppArgs; Alone = [bool]$Alone; Settings = [bool]$Settings; Delay = $Delay })
 }
 foreach ($t in 'dark', 'light') {
-    Add-Shot "mini-$t" @('--theme', $t)
+    Add-Shot "mini-$t" @('--theme', $t, '--demo', 'mini')
     Add-Shot "info-$t" @('--theme', $t, '--demo', 'info')
 }
 Add-Shot 'peek-dark' @('--theme', 'dark', '--demo', 'peek')

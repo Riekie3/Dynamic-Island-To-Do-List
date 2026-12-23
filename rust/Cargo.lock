@@ -274,6 +274,7 @@ version = "2.0.0"
 dependencies = [
  "embed-resource",
  "serde_json",
+ "ti-bridge",
  "ti-ui",
  "ti-win",
  "windows",

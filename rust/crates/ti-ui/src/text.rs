@@ -64,6 +64,8 @@ pub struct TextStyle {
     pub line_height: Option<f32>,
     /// Subtle drop shadow matching `ShadowText` (`Opacity` 0.6, `ShadowDepth` 1) when > 0.
     pub shadow_opacity: f32,
+    /// A font of its own (the icon font); the body or display font otherwise.
+    pub family: Option<&'static str>,
 }
 
 impl TextStyle {
@@ -80,6 +82,7 @@ impl TextStyle {
             underline: false,
             line_height: None,
             shadow_opacity: 0.0,
+            family: None,
         }
     }
 
@@ -89,6 +92,11 @@ impl TextStyle {
             semi_bold: true,
             ..Self::body(font_size, color)
         }
+    }
+
+    pub fn with_family(mut self, family: &'static str) -> Self {
+        self.family = Some(family);
+        self
     }
 
     pub fn with_semi_bold(mut self, semi_bold: bool) -> Self {
@@ -476,7 +484,13 @@ fn build_dwrite_layout(
     max_height: f32,
     style: &TextStyle,
 ) -> Result<IDWriteTextLayout> {
-    let family = if style.display_font {
+    let own: Vec<u16> = style
+        .family
+        .map(|name| name.encode_utf16().chain([0]).collect())
+        .unwrap_or_default();
+    let family = if style.family.is_some() {
+        PCWSTR(own.as_ptr())
+    } else if style.display_font {
         resolve_font_family(dwrite, w!("Segoe UI Variable Display"))
     } else {
         body_font_family(dwrite)

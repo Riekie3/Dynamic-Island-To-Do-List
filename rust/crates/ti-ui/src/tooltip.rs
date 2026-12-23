@@ -175,6 +175,7 @@ fn open(ctx: &WindowContext, text: String, theme: &ThemeColors) -> Option<Layere
         ex_style: WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
         owner: None,
         message_filter: None,
+        class: None,
     };
     let panel = TipPanel {
         text,

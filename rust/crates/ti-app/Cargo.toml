@@ -17,8 +17,13 @@ dev-tools = []
 [dependencies]
 ti-ui = { path = "../ti-ui" }
 ti-win = { path = "../ti-win" }
+ti-bridge = { path = "../ti-bridge" }
 serde_json.workspace = true
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = ["Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [build-dependencies]
 embed-resource.workspace = true
