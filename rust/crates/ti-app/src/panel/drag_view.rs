@@ -7,12 +7,14 @@ use ti_ui::anim::Ease;
 use ti_ui::graphics::{Canvas, Color, Rect, Transform2D};
 use ti_ui::text::{TextStyle, measure_text};
 use ti_ui::theme::Theme;
-use ti_ui::widget::{Event, PaintCtx, Widget};
+use ti_ui::widget::{Event, PaintCtx, ScrollRow, Widget};
 use ti_ui::window::{MouseButton, WindowContext};
 
 use super::PanelView;
 use super::acts::Act;
-use super::drag::{CHIP_THRESHOLD, Drag, EDGE, What, chip_slot, row_slot, shifts};
+use super::drag::{
+    CHIP_SPEED, CHIP_THRESHOLD, Drag, ROW_SPEED, What, chip_slot, edge_scroll, row_slot, shifts,
+};
 use super::rows::RowMotion;
 use super::switcher::colour;
 
@@ -304,34 +306,48 @@ impl PanelView {
             return;
         }
         self.slides.tick(now);
-        let Some(drag) = self.drag.as_ref() else {
+        let Some(drag) = self.drag.as_mut() else {
             return;
         };
-        if let (What::Row(_), (_, y)) = (drag.what, drag.at) {
-            let list = self.root().list.bounds();
-            let step = if y < list.top + EDGE {
-                -6.0
-            } else if y > list.bottom - EDGE {
-                6.0
-            } else {
-                0.0
-            };
-            if step != 0.0 {
+        let elapsed = drag.elapsed(now);
+        let (what, at, over) = (drag.what, drag.at, drag.slot.is_some());
+        let moved = match what {
+            What::Row(_) => {
+                let list = self.root().list.bounds();
+                let step = edge_scroll(at.1, list.top, list.bottom, ROW_SPEED * elapsed);
                 let view = &mut self.root().list.list;
                 let to = view.offset() + step;
-                if view.scroll_to(to) {
-                    let at = self.host.root().bounds();
-                    self.host.layout(at);
-                    if let Some(drag) = self.drag.as_mut() {
-                        // The rows moved under the pointer: look again.
-                        drag.slot = None;
-                    }
-                    self.slide_ids.clear();
-                    self.follow();
-                }
+                step != 0.0 && view.scroll_to(to)
             }
+            // The drop-down has no strip to scroll.
+            What::Chip(_) => over && self.scroll_chips(at.0, CHIP_SPEED * elapsed),
+        };
+        if moved {
+            let whole = self.host.root().bounds();
+            self.host.layout(whole);
+            if let Some(drag) = self.drag.as_mut() {
+                // Others are under the pointer now: look again.
+                drag.slot = None;
+            }
+            self.slide_ids.clear();
+            self.follow();
         }
         self.place_slides();
+    }
+
+    /// Scrolls the chip row while the pointer is near one of its ends; whether it moved.
+    fn scroll_chips(&mut self, x: f32, by: f32) -> bool {
+        let strip = self
+            .root()
+            .switcher
+            .as_any_mut()
+            .downcast_mut::<ScrollRow>();
+        let Some(strip) = strip else {
+            return false;
+        };
+        let (bounds, before) = (strip.bounds(), strip.scroll_x());
+        strip.set_scroll_x(before + edge_scroll(x, bounds.left, bounds.right, by));
+        strip.scroll_x() != before
     }
 
     /// The copy that follows the pointer.
@@ -394,6 +410,7 @@ impl PanelView {
                             hovered: None,
                             window_focused: true,
                             keyboard: false,
+                            disabled: false,
                         });
                     });
                 }
@@ -519,6 +536,52 @@ mod tests {
         view.update(panel(&[1, 2, 3]), &theme);
         assert!(!view.dragging());
         assert!(view.motions.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_chip_row_scrolls_at_its_end_and_as_fast_with_few_frames() {
+        let chip = |id: i64| ti_bridge::Chip {
+            id,
+            name: format!("A list with number {id}"),
+            color: "#4DA3FF".into(),
+            ..Default::default()
+        };
+        // How far it scrolled in half a second.
+        let run = |frames: u32| {
+            let theme = Theme::dark();
+            let mut view = PanelView::new();
+            view.set_motion(true, Duration::ZERO, Duration::ZERO);
+            let mut data = panel(&[1]);
+            data.chips = (1..=12).map(chip).collect();
+            view.update(data, &theme);
+            view.layout(550.0);
+            let first = view.chip_ids[&1];
+            let at = view.node(first).expect("a chip");
+            let (x, y) = (at.left + 10.0, at.top + 10.0);
+            let down = Event::MouseDown {
+                button: MouseButton::Left,
+                x,
+                y,
+                modifiers: Default::default(),
+            };
+            view.event(down, None, &theme);
+            let end = view.root().switcher.bounds().right - 5.0;
+            view.event(Event::MouseMove { x: end, y }, None, &theme);
+            assert!(view.dragging());
+            let start = Instant::now();
+            for i in 0..=frames {
+                view.tick_drag(start + Duration::from_millis(500) * i / frames);
+            }
+            assert!(view.drag.as_ref().is_some_and(|d| d.slot > Some(1)));
+            let strip = view.root().switcher.as_any_mut();
+            strip
+                .downcast_mut::<ScrollRow>()
+                .expect("the strip")
+                .scroll_x()
+        };
+        let (many, few) = (run(50), run(12));
+        assert!((many - 200.0).abs() < 1.0, "{many}");
+        assert!((many - few).abs() < 1.0, "{many} {few}");
     }
 
     #[test]

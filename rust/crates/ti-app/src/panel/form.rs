@@ -180,6 +180,7 @@ impl Form {
             notes: field("Notes", "Add notes (optional)", 2000, on_notes).area(),
             steps: Vec::new(),
             add_step: text_button(ButtonStyle::Text, on_add, "Add a step", "Add a step")
+                .padding(12.0)
                 .size(None, Some(30.0)),
             said_date: super::widgets::Said::new(),
             said_steps: {
@@ -277,6 +278,7 @@ impl Form {
                 },
                 Piece::text(form.date_text.as_str()),
             ])
+            .padding(12.0)
             .size(None, Some(34.0))
             .regular()
             .name("Due date");

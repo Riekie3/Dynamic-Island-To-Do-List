@@ -367,6 +367,8 @@ pub struct PaintCtx<'a, 'c> {
     pub window_focused: bool,
     /// The keyboard was used last: the focus ring shows.
     pub keyboard: bool,
+    /// This part of the window cannot be used now (`IsEnabled="False"` on a container): its buttons look it.
+    pub disabled: bool,
 }
 
 impl PaintCtx<'_, '_> {
@@ -397,6 +399,7 @@ impl PaintCtx<'_, '_> {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = self;
         canvas.with_opacity_layer(opacity, bounds, |canvas| {
             f(&mut PaintCtx {
@@ -406,6 +409,7 @@ impl PaintCtx<'_, '_> {
                 hovered: *hovered,
                 window_focused: *window_focused,
                 keyboard: *keyboard,
+                disabled: *disabled,
             });
         });
     }

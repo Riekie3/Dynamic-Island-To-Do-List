@@ -163,6 +163,8 @@ pub(crate) struct Access {
     adapter: accesskit_windows::Adapter,
     queue: Queue,
     sent: Option<Tree>,
+    /// A screen reader has asked for the window; until then its tree is not even built.
+    pub(crate) listening: bool,
 }
 
 /// Events to raise once nothing of the window is borrowed: raising can send the window messages.
@@ -183,6 +185,7 @@ impl Access {
             ),
             queue,
             sent: None,
+            listening: false,
         }
     }
 
@@ -216,11 +219,13 @@ impl Access {
         tree: Option<Tree>,
     ) -> Option<impl Into<accesskit_windows::LRESULT> + use<>> {
         let mut ready = Ready(tree.map(|t| t.update()));
-        self.adapter.handle_wm_getobject(
+        let answer = self.adapter.handle_wm_getobject(
             accesskit_windows::WPARAM(wparam.0),
             accesskit_windows::LPARAM(lparam.0),
             &mut ready,
-        )
+        );
+        self.listening |= answer.is_some();
+        answer
     }
 }
 

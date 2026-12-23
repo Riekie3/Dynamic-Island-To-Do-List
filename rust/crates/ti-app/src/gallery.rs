@@ -15,10 +15,8 @@ use ti_ui::widget::{
 use ti_ui::window::{
     LayeredWindow, Modifiers, MouseButton, WindowContext, WindowHandler, WindowOptions,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, MSG, PostQuitMessage, TranslateMessage, WS_EX_TOOLWINDOW,
-    WS_POPUP,
-};
+use ti_win::message_window;
+use windows::Win32::UI::WindowsAndMessaging::{WS_EX_TOOLWINDOW, WS_POPUP};
 use windows::core::Result;
 
 use crate::options::Options;
@@ -126,8 +124,9 @@ impl Gallery {
         let (ix, iy) = surface.inset();
         let inner = self.add((at.0 + ix, at.1 + iy), (None, None), state, widget);
         let card = Rect::new(at.0, at.1, inner.right + ix, inner.bottom + iy);
-        let cell = self.cells.last_mut().expect("just added");
-        cell.card = Some((card, surface.radius, self.theme.surface));
+        if let Some(cell) = self.cells.last_mut() {
+            cell.card = Some((card, surface.radius, self.theme.surface));
+        }
     }
 
     fn label(&mut self, x: f32, y: f32, text: &'static str) {
@@ -213,7 +212,9 @@ impl Gallery {
                 bounds.right + 4.0,
                 bounds.bottom + 4.0,
             );
-            self.cells.last_mut().expect("just added").card = Some((card, 19.0, black));
+            if let Some(cell) = self.cells.last_mut() {
+                cell.card = Some((card, 19.0, black));
+            }
         }
         self.label(12.0, 350.0, "Choice chips");
         let chips = [
@@ -561,8 +562,7 @@ impl WindowHandler for Gallery {
 
     fn key_down(&mut self, ctx: &WindowContext, vk: u32) {
         if vk == 0x1B {
-            // SAFETY: ends this thread's message loop.
-            unsafe { PostQuitMessage(0) };
+            message_window::quit(0);
             return;
         }
         let modifiers = Modifiers::current();
@@ -600,13 +600,5 @@ pub fn run(options: &Options) -> Result<i32> {
     (at.style, at.ex_style) = (WS_POPUP, WS_EX_TOOLWINDOW);
     let window = LayeredWindow::new(at, gallery)?;
     window.show();
-    let mut msg = MSG::default();
-    // SAFETY: the usual message loop of this thread.
-    unsafe {
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
-    }
-    Ok(0)
+    Ok(message_window::run_message_loop())
 }

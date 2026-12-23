@@ -257,6 +257,7 @@ impl Bottom {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         let inside = |canvas: &mut Canvas<'_>| {
             canvas.fill_rounded_rect(rect, 12.0, theme.surface_raised);
@@ -267,6 +268,7 @@ impl Bottom {
                 hovered: *hovered,
                 window_focused: *window_focused,
                 keyboard: *keyboard,
+                disabled: *disabled,
             });
         };
         let place = Transform2D::translate(0.0, (1.0 - v) * 8.0);

@@ -655,6 +655,7 @@ impl Widget for TaskRow {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         let draw = |canvas: &mut Canvas<'_>| {
             let b = self.bounds;
@@ -674,6 +675,7 @@ impl Widget for TaskRow {
                     hovered: *hovered,
                     window_focused: *window_focused,
                     keyboard: *keyboard,
+                    disabled: *disabled,
                 });
                 return;
             }
@@ -685,6 +687,7 @@ impl Widget for TaskRow {
                 hovered: *hovered,
                 window_focused: *window_focused,
                 keyboard: *keyboard,
+                disabled: *disabled,
             };
             self.check.paint(&mut inner);
             self.chip.paint(&mut inner);

@@ -52,8 +52,9 @@ impl PanelView {
         if self.data.search.on {
             return vec![Act::send(&Command::EndSearch)];
         }
+        let focused = self.host.focused().is_some();
         let typed = &mut self.root().quick.text;
-        if !typed.text().is_empty() {
+        if focused && !typed.text().is_empty() {
             typed.set_text(String::new());
             return vec![Act::send(&Command::NewTitle { text: "" })];
         }

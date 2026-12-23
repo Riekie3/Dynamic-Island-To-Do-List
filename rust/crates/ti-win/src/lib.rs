@@ -4,6 +4,7 @@
 
 pub mod clipboard;
 pub mod com;
+pub mod desktop;
 pub mod ime;
 pub mod locale;
 pub mod message_window;

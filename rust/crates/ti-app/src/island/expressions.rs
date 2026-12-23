@@ -110,7 +110,7 @@ impl Expressions {
 }
 
 fn path(data: &str) -> PathData {
-    // The strings below are fixed; a test draws every one.
+    // The strings below are fixed; a test draws every one. The empty path always parses.
     PathData::parse(data).unwrap_or_else(|_| PathData::parse("").expect("the empty path"))
 }
 

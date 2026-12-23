@@ -140,6 +140,7 @@ impl Widget for Slid {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         canvas.with_opacity_layer(alpha, around, |c| {
             c.with_transform(Transform2D::translate(dx, 0.0), |canvas| {
@@ -150,6 +151,7 @@ impl Widget for Slid {
                     hovered: *hovered,
                     window_focused: *window_focused,
                     keyboard: *keyboard,
+                    disabled: *disabled,
                 });
             });
         });

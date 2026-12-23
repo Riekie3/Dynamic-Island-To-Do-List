@@ -3,11 +3,10 @@
 
 use serde_json::Value;
 use ti_win::PixelRect;
+use ti_win::desktop::change_ex_style;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 
 use super::host::IslandEdge;
@@ -54,17 +53,6 @@ impl Placement {
     }
 }
 
-fn change_ex_style(hwnd: HWND, add: u32, remove: u32) {
-    // SAFETY: reading and writing the extended style of a window of this thread.
-    unsafe {
-        let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let new = (old | add as isize) & !(remove as isize);
-        if new != old {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new);
-        }
-    }
-}
-
 /// Not in Alt+Tab or the taskbar, and never takes the focus.
 pub fn apply_island_styles(hwnd: HWND) {
     change_ex_style(
@@ -81,26 +69,6 @@ pub fn set_no_activate(hwnd: HWND, no_activate: bool) {
     } else {
         change_ex_style(hwnd, 0, WS_EX_NOACTIVATE.0);
     }
-}
-
-pub fn reassert_topmost(hwnd: HWND) {
-    // SAFETY: only the place in the window order changes.
-    let _ = unsafe {
-        SetWindowPos(
-            hwnd,
-            Some(HWND_TOPMOST),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    };
-}
-
-pub fn bring_to_foreground(hwnd: HWND) {
-    // SAFETY: asks Windows to activate a window of this program.
-    let _ = unsafe { SetForegroundWindow(hwnd) };
 }
 
 #[cfg(test)]

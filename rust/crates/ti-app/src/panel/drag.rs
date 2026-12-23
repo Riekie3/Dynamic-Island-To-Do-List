@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Instant;
 
 use ti_ui::graphics::Rect;
 
@@ -11,8 +12,22 @@ use ti_ui::graphics::Rect;
 pub const ROW_THRESHOLD: f32 = 6.0;
 /// The system's 4 and 2 more, sideways only.
 pub const CHIP_THRESHOLD: f32 = 6.0;
-/// This close to the end of the list or the chip row, it scrolls.
-pub const EDGE: f32 = 36.0;
+/// This close to the end of the list or the chip row, it scrolls (`EdgeScroll`).
+pub const EDGE: f32 = 28.0;
+/// How fast, in DIPs a second. C# moves 12 and 8 each time Windows reports the pointer.
+pub const ROW_SPEED: f32 = 600.0;
+pub const CHIP_SPEED: f32 = 400.0;
+
+/// How far to scroll in this frame: back near `start`, on near `end`.
+pub fn edge_scroll(at: f32, start: f32, end: f32, by: f32) -> f32 {
+    if at < start + EDGE {
+        -by
+    } else if at > end - EDGE {
+        by
+    } else {
+        0.0
+    }
+}
 
 /// Where each chip is drawn: sideways shift and opacity.
 pub type Shifts = Rc<RefCell<HashMap<i64, (f32, f32)>>>;
@@ -38,6 +53,8 @@ pub struct Drag {
     pub source: Rect,
     /// Where it would land: 0 is first, `ids.len()` last. `None` is nowhere.
     pub slot: Option<usize>,
+    /// The last frame, for scrolling at the same speed however many frames there are.
+    pub last: Option<Instant>,
 }
 
 impl Drag {
@@ -50,7 +67,14 @@ impl Drag {
             ids: Vec::new(),
             source,
             slot: None,
+            last: None,
         }
+    }
+
+    /// The seconds since the last frame; a long pause counts as a short one, so that nothing jumps.
+    pub fn elapsed(&mut self, now: Instant) -> f32 {
+        let last = self.last.replace(now).unwrap_or(now);
+        now.saturating_duration_since(last).as_secs_f32().min(0.05)
     }
 
     pub fn id(&self) -> i64 {

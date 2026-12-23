@@ -1074,8 +1074,13 @@ impl LayeredWindow {
         with_access_cell(self.hwnd, |cell| *cell = Some(access));
     }
 
-    /// Tells screen readers what changed; nothing when nothing did.
+    /// Tells screen readers what changed; nothing when nothing did, and no work at all while none listens.
     pub fn update_access(&self) {
+        let listening =
+            with_access_cell(self.hwnd, |cell| cell.as_ref().is_some_and(|a| a.listening));
+        if listening != Some(true) {
+            return;
+        }
         let Some(tree) = access_tree(self.hwnd) else {
             return;
         };

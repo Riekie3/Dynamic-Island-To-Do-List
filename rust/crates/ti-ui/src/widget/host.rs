@@ -249,6 +249,7 @@ impl WidgetHost {
             hovered: self.hovered,
             window_focused: self.window_focused,
             keyboard: self.keyboard,
+            disabled: false,
         };
         self.root.paint(&mut ctx);
     }
@@ -375,16 +376,13 @@ impl WidgetHost {
                 let release_focus = resp.release_focus;
                 needs_repaint |= self.apply_response(resp, window, theme);
 
-                // If the widget didn't explicitly request/release focus, clicking
-                // non-focusable space clears focus from any previously focused control.
-                if explicit_focus.is_none() && !release_focus {
-                    if let Some(hit_id) = hit
-                        && self.focus_order().iter().any(|s| s.id == hit_id)
-                    {
-                        needs_repaint |= self.set_focus(Some(hit_id), window, theme);
-                    } else if self.focused.is_some() {
-                        needs_repaint |= self.set_focus(None, window, theme);
-                    }
+                // As in WPF, a click on something that takes no focus leaves it where it was.
+                if explicit_focus.is_none()
+                    && !release_focus
+                    && let Some(hit_id) = hit
+                    && self.focus_order().iter().any(|s| s.id == hit_id)
+                {
+                    needs_repaint |= self.set_focus(Some(hit_id), window, theme);
                 }
             }
             Event::MouseUp { .. } => {

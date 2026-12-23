@@ -250,7 +250,10 @@ public sealed partial class Brain
                     };
                 }
 #if DEBUG
-            case "test_memory": return new JsonObject { ["bytes"] = GC.GetTotalMemory(forceFullCollection: true) };
+            case "test_memory": return new JsonObject
+                {
+                    ["bytes"] = GC.GetTotalMemory(forceFullCollection: true), ["watched"] = _watched.Count + _watchedLists.Count,
+                };
             case "test_parity":
                 {
                     // Waits here on purpose: a test asks, nothing is on screen.

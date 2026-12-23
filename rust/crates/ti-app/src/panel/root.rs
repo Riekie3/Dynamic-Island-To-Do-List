@@ -264,9 +264,12 @@ impl Widget for Root {
 
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
         self.paint_header(ctx);
+        // The panel behind a card is disabled (`HasOverlay` in the XAML).
+        ctx.disabled = self.cards.open();
         for part in self.under() {
             part.paint(ctx);
         }
+        ctx.disabled = false;
         self.cards.paint(ctx);
     }
 

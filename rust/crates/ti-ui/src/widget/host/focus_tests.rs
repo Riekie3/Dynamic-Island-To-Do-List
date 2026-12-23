@@ -22,6 +22,24 @@ fn host(widgets: Vec<Box<dyn Widget>>) -> (WidgetHost, Vec<WidgetId>) {
     (host, ids)
 }
 
+#[test]
+fn a_click_on_nothing_leaves_the_focus_where_it_is() {
+    let (mut host, ids) = three();
+    let click = |host: &mut WidgetHost, x, y| {
+        let event = Event::MouseDown {
+            button: MouseButton::Left,
+            x,
+            y,
+            modifiers: Modifiers::default(),
+        };
+        host.handle_event(event, None, &Theme::dark());
+    };
+    click(&mut host, 5.0, 40.0);
+    assert_eq!(host.focused(), Some(ids[1]));
+    click(&mut host, 190.0, 290.0);
+    assert_eq!(host.focused(), Some(ids[1]));
+}
+
 fn key(host: &mut WidgetHost, vk: u16, shift: bool) {
     let modifiers = Modifiers {
         shift,

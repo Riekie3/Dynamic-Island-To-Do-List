@@ -3,6 +3,8 @@
 #![windows_subsystem = "windows"]
 // The program file is called TaskIslandRust.exe during the rebuild.
 #![allow(non_snake_case)]
+// Calls into Windows live in ti-win, ti-ui and ti-bridge.
+#![forbid(unsafe_code)]
 
 #[cfg(all(feature = "final-identity", feature = "dev-tools"))]
 compile_error!("the features final-identity and dev-tools must not be used together");
@@ -22,10 +24,6 @@ mod snap;
 use std::io::Write;
 use std::path::PathBuf;
 
-use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
-use windows::core::{HSTRING, w};
-
 /// The data folder: `TASKISLAND_ROOT` for tests, else the folder of the rebuild (never the installed app's).
 fn root() -> PathBuf {
     if let Some(set) = std::env::var_os("TASKISLAND_ROOT").filter(|v| !v.is_empty()) {
@@ -41,15 +39,7 @@ fn root() -> PathBuf {
 }
 
 pub fn error_box(text: &str) {
-    // SAFETY: both strings live for the call.
-    unsafe {
-        MessageBoxW(
-            None::<HWND>,
-            &HSTRING::from(text),
-            w!("TaskIsland"),
-            MB_OK | MB_ICONERROR,
-        );
-    }
+    ti_win::desktop::error_box("TaskIsland", text);
 }
 
 fn log_crash(root: &std::path::Path, text: &str) {

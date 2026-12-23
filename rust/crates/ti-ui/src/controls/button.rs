@@ -305,6 +305,7 @@ pub struct Button {
     tooltip: Option<String>,
     size: (Option<f32>, Option<f32>),
     font: Option<f32>,
+    pad: Option<f32>,
     /// `FontWeight="Normal"` on a style that is semibold.
     regular: bool,
     soft: Color,
@@ -331,6 +332,7 @@ impl Button {
             tooltip: None,
             size: (None, None),
             font: None,
+            pad: None,
             regular: false,
             soft: CLEAR,
             strong: CLEAR,
@@ -395,6 +397,17 @@ impl Button {
     pub fn size(mut self, width: Option<f32>, height: Option<f32>) -> Self {
         self.size = (width, height);
         self
+    }
+
+    /// `Padding` left and right, when it is not the style's.
+    pub fn padding(mut self, side: f32) -> Self {
+        self.pad = Some(side);
+        self
+    }
+
+    fn pads(&self) -> (f32, f32) {
+        self.pad
+            .map_or(metrics(self.style).pad, |side| (side, side))
     }
 
     /// Before [`Button::icon`].
@@ -527,8 +540,8 @@ impl Button {
     }
 
     fn paint_parts(&self, ctx: &mut PaintCtx<'_, '_>, text: Color, secondary: Color) {
-        let m = metrics(self.style);
-        let room = self.bounds.width() - m.pad.0 - m.pad.1;
+        let pad = self.pads();
+        let room = self.bounds.width() - pad.0 - pad.1;
         let widths = self.part_widths(room);
         let total: f32 = widths.iter().map(|(w, g)| w + g).sum();
         let stretched = matches!(
@@ -536,9 +549,9 @@ impl Button {
             ButtonStyle::ListDropdown | ButtonStyle::ListMenuItem
         );
         let mut x = if stretched {
-            self.bounds.left + m.pad.0
+            self.bounds.left + pad.0
         } else {
-            self.bounds.left + m.pad.0 + ((room - total) / 2.0).max(0.0)
+            self.bounds.left + pad.0 + ((room - total) / 2.0).max(0.0)
         };
         let (top, height) = (self.bounds.top, self.bounds.height());
         for (part, (width, gap)) in self.parts.iter().zip(widths) {
@@ -604,12 +617,9 @@ impl Widget for Button {
         if let Some(child) = &mut self.child {
             return child.measure(constraints);
         }
+        let pad = self.pads();
         let content: f32 = self.part_widths(0.0).iter().map(|(w, g)| w + g).sum();
-        let width = self
-            .size
-            .0
-            .or(m.width)
-            .unwrap_or(content + m.pad.0 + m.pad.1);
+        let width = self.size.0.or(m.width).unwrap_or(content + pad.0 + pad.1);
         constraints.constrain(Size::new(width, self.size.1.unwrap_or(m.height)))
     }
 
@@ -652,7 +662,8 @@ impl Widget for Button {
 
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
         let hover = ctx.is_hovered(self.id);
-        let state = self.state(hover, ctx.is_focused(self.id));
+        let mut state = self.state(hover, ctx.is_focused(self.id));
+        state.disabled |= ctx.disabled;
         let l = look(self.style, state, ctx.theme, self.soft, self.strong);
         let secondary = ctx.theme.text_secondary;
         let b = self.bounds;

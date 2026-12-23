@@ -333,6 +333,7 @@ impl Widget for Quick {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         canvas.with_transform(Transform2D::translate(shift, 0.0), |canvas| {
             canvas.fill_rounded_rect(card, 14.0, theme.surface_raised);
@@ -345,6 +346,7 @@ impl Widget for Quick {
                 hovered: *hovered,
                 window_focused: *window_focused,
                 keyboard: *keyboard,
+                disabled: *disabled,
             };
             self.text.paint(&mut inner);
             if let Some(list) = &self.list {

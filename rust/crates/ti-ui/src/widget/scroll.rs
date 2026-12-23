@@ -280,6 +280,7 @@ impl Widget for ScrollView {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         canvas.with_clip_rect(self.viewport(), |canvas| {
             canvas.with_transform(Transform2D::translate(0.0, -self.scroll_y), |canvas| {
@@ -290,6 +291,7 @@ impl Widget for ScrollView {
                     hovered: *hovered,
                     window_focused: *window_focused,
                     keyboard: *keyboard,
+                    disabled: *disabled,
                 });
             });
         });
@@ -466,6 +468,7 @@ impl Widget for ScrollRow {
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         // The focus ring sticks out of a chip by 2 px.
         let b = self.bounds;
@@ -479,6 +482,7 @@ impl Widget for ScrollRow {
                     hovered: *hovered,
                     window_focused: *window_focused,
                     keyboard: *keyboard,
+                    disabled: *disabled,
                 });
             });
         });

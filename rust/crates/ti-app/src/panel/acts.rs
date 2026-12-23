@@ -49,6 +49,7 @@ pub enum Act {
 
 impl Act {
     pub fn send(command: &Command<'_>) -> Self {
+        // Writing a command of numbers and texts to a string cannot fail.
         Self::Send(serde_json::to_string(command).expect("a command is plain data"))
     }
 }

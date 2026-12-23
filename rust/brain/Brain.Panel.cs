@@ -14,7 +14,10 @@ namespace TaskIsland.Brain;
 public sealed partial class Brain
 {
     private readonly HashSet<INotifyPropertyChanged> _watched = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<INotifyCollectionChanged> _watchedCollections = new(ReferenceEqualityComparer.Instance);
+    /// <summary>What each watched list held last: a cleared list does not say what it lost.</summary>
+    private readonly Dictionary<object, HashSet<object>> _watchedLists = new(ReferenceEqualityComparer.Instance);
+    /// <summary>The parts of the open card.</summary>
+    private object[] _card = [];
     private string _lastPanel = "";
 
     /// <summary>Subscribes before the first load, so no row is missed.</summary>
@@ -36,64 +39,65 @@ public sealed partial class Brain
     private void Watch(object item)
     {
         if (item is INotifyPropertyChanged p && _watched.Add(p)) p.PropertyChanged += Changed;
-        if (item is INotifyCollectionChanged c && _watchedCollections.Add(c)) c.CollectionChanged += CollectionChanged;
         if (item is TaskItemViewModel row)
         {
             row.LeaveHandler = kind => LeaveAsync(row, kind);
-            Watch(row.StepRows);
-            Watch(row.EditSteps);
-            Watch(row.ListChoices);
-            foreach (var r in row.RepeatChoices) Watch(r);
+            foreach (var part in Parts(row)) Watch(part);
         }
-        if (item is System.Collections.IEnumerable items and INotifyCollectionChanged)
-            foreach (var one in items) Watch(one!);
+        if (item is not INotifyCollectionChanged c || _watchedLists.ContainsKey(c)) return;
+        var items = Items(c);
+        _watchedLists[c] = items;
+        c.CollectionChanged += CollectionChanged;
+        foreach (var one in items) Watch(one);
     }
 
     private void Unwatch(object item)
     {
         if (item is INotifyPropertyChanged p && _watched.Remove(p)) p.PropertyChanged -= Changed;
-        if (item is INotifyCollectionChanged c && _watchedCollections.Remove(c)) c.CollectionChanged -= CollectionChanged;
-        if (item is not TaskItemViewModel row) return;
-        row.LeaveHandler = null;
-        foreach (var list in new System.Collections.IEnumerable[] { row.StepRows, row.EditSteps, row.ListChoices })
+        if (item is TaskItemViewModel row)
         {
-            foreach (var one in list) Unwatch(one!);
-            Unwatch((object)list);
+            row.LeaveHandler = null;
+            foreach (var part in Parts(row)) Unwatch(part);
         }
-        foreach (var r in row.RepeatChoices) Unwatch(r);
+        if (item is not INotifyCollectionChanged c || !_watchedLists.Remove(c, out var items)) return;
+        c.CollectionChanged -= CollectionChanged;
+        foreach (var one in items) Unwatch(one);
     }
+
+    private static object[] Parts(TaskItemViewModel row) => [row.StepRows, row.EditSteps, row.ListChoices, .. row.RepeatChoices];
+
+    private static HashSet<object> Items(object list) =>
+        new(((System.Collections.IEnumerable)list).Cast<object>(), ReferenceEqualityComparer.Instance);
 
     private void CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         _dirty = true;
-        if (e.Action == NotifyCollectionChangedAction.Move) return;
+        if (e.Action == NotifyCollectionChangedAction.Move || sender is null || !_watchedLists.TryGetValue(sender, out var had)) return;
         if (e.Action == NotifyCollectionChangedAction.Reset)
         {
-            // Cleared: drop rows that are gone, so they can be freed.
-            foreach (var row in _watched.OfType<TaskItemViewModel>().Where(r => !_vm.Tasks.Contains(r)).ToList()) Unwatch(row);
+            var now = Items(sender);
+            _watchedLists[sender] = now;
+            foreach (var gone in had.Where(o => !now.Contains(o))) Unwatch(gone);
+            foreach (var item in now) Watch(item);
             return;
         }
-        foreach (var old in e.OldItems ?? Array.Empty<object>()) Unwatch(old!);
-        foreach (var item in e.NewItems ?? Array.Empty<object>()) Watch(item!);
+        foreach (var old in e.OldItems ?? Array.Empty<object>())
+            if (had.Remove(old!)) Unwatch(old!);
+        foreach (var item in e.NewItems ?? Array.Empty<object>())
+            if (had.Add(item!)) Watch(item!);
     }
 
+    /// <summary>Watches the card that is open now and lets go of the one before it.</summary>
     private void WatchCard()
     {
-        if (_vm.ListEditor is { } editor)
-        {
-            Watch(editor);
-            Watch(editor.Swatches);
-        }
-        if (_vm.DeleteList is { } delete)
-        {
-            Watch(delete);
-            Watch(delete.Targets);
-        }
-        if (_vm.Week is { } week)
-        {
-            Watch(week);
-            Watch(week.Bars);
-        }
+        object?[] parts =
+        [
+            _vm.ListEditor, _vm.ListEditor?.Swatches, _vm.DeleteList, _vm.DeleteList?.Targets, _vm.Week, _vm.Week?.Bars,
+        ];
+        object[] now = [.. parts.OfType<object>()];
+        foreach (var gone in _card.Where(o => !now.Contains(o, ReferenceEqualityComparer.Instance))) Unwatch(gone);
+        _card = now;
+        foreach (var part in now) Watch(part);
     }
 
     /// <summary>One picture of the whole panel after all changes of a call, never one per changed value.</summary>

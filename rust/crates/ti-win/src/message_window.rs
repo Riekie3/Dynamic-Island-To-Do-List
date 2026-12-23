@@ -17,8 +17,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, HCURSOR, HICON,
     IsWindow, KillTimer, MSG, PM_REMOVE, PeekMessageW, PostMessageW, PostQuitMessage,
-    RegisterClassExW, SendMessageW, SetTimer, TranslateMessage, UnregisterClassW, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_NULL, WM_TIMER, WM_USER, WNDCLASS_STYLES, WNDCLASSEXW,
+    RegisterClassExW, RegisterClassW, SendMessageW, SetTimer, TranslateMessage, UnregisterClassW,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_DESTROY, WM_NULL, WM_TIMER, WM_USER,
+    WNDCLASS_STYLES, WNDCLASSEXW, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{BOOL, PCWSTR, Result, w};
 
@@ -216,6 +217,83 @@ pub fn set_timer(hwnd: HWND, id: usize, delay_ms: u32) {
 pub fn kill_timer(hwnd: HWND, id: usize) {
     // SAFETY: `hwnd` is live; safe even if no timer with `id` is active.
     let _ = unsafe { KillTimer(Some(hwnd), id) };
+}
+
+/// Ends the calling thread's message loop with `code`.
+pub fn quit(code: i32) {
+    // SAFETY: only posts WM_QUIT to the calling thread's queue.
+    unsafe { PostQuitMessage(code) };
+}
+
+/// Waits for one message and handles it, for a loop of a dialog's own. `false` when the program is ending: the end is
+/// then passed on to the loop outside.
+pub fn handle_one_message() -> bool {
+    let mut message = MSG::default();
+    // SAFETY: `message` is a valid MSG buffer, and what it brings is dispatched on this thread.
+    unsafe {
+        match GetMessageW(&mut message, None, 0, 0).0 {
+            1.. => {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+                true
+            }
+            _ => {
+                PostQuitMessage(message.wParam.0 as i32);
+                false
+            }
+        }
+    }
+}
+
+/// What a hidden window does with a message, before Windows' own handling.
+pub type Listener = fn(HWND, u32, WPARAM, LPARAM);
+
+thread_local! {
+    static LISTENER: Cell<Option<Listener>> = const { Cell::new(None) };
+}
+
+/// Makes `N` hidden top-level windows of one class whose messages go to `listener`. They live as long as the thread.
+pub fn hidden_windows<const N: usize>(class: PCWSTR, listener: Listener) -> Result<[HWND; N]> {
+    LISTENER.set(Some(listener));
+    // SAFETY: standard window class and window creation; `class` is a null-terminated string of the caller.
+    unsafe {
+        let instance = GetModuleHandleW(None)?;
+        let registered = RegisterClassW(&WNDCLASSW {
+            lpfnWndProc: Some(listener_proc),
+            hInstance: instance.into(),
+            lpszClassName: class,
+            ..Default::default()
+        });
+        if registered == 0 {
+            return Err(windows::core::Error::from_thread());
+        }
+        let mut made = [HWND::default(); N];
+        for window in &mut made {
+            *window = CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                class,
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )?;
+        }
+        Ok(made)
+    }
+}
+
+extern "system" fn listener_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if let Some(listener) = LISTENER.get() {
+        listener(hwnd, msg, w, l);
+    }
+    // SAFETY: the default handling of a window made above.
+    unsafe { DefWindowProcW(hwnd, msg, w, l) }
 }
 
 /// Drains the messages currently queued for the calling thread, dispatching

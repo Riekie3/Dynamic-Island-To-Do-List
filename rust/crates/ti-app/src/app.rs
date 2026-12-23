@@ -17,16 +17,16 @@ use ti_ui::theme::{ICON_FONTS, Theme};
 use ti_ui::widget::{Event as Input, WidgetId};
 use ti_ui::window::{LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions};
 use ti_win::PixelRect;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, GetWindowRect,
-    KillTimer, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage,
-    WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
-    WM_TIMECHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+use ti_win::desktop;
+use ti_win::message_window::{
+    handle_one_message, hidden_windows, kill_timer, post_message, quit, run_message_loop, set_timer,
 };
-use windows::core::{Error, PCWSTR, Result, w};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{
+    WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
+    WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+};
+use windows::core::{Result, w};
 
 use crate::island::expressions::Reaction;
 use crate::island::face::{FaceRig, LifeMove};
@@ -125,8 +125,7 @@ struct View {
 
 impl View {
     fn post(&self, message: u32, w: usize, l: isize) {
-        // SAFETY: posting to our own window.
-        let _ = unsafe { PostMessageW(Some(self.main), message, WPARAM(w), LPARAM(l)) };
+        let _ = post_message(self.main, message, WPARAM(w), LPARAM(l));
     }
 
     /// Hands an event to the open panel; `point` is moved into the panel's own coordinates.
@@ -451,18 +450,8 @@ fn demo_dialog() {
         a.react(Reaction::Excited);
     });
     let end = Instant::now() + std::time::Duration::from_millis(1500);
-    let mut message = MSG::default();
-    while Instant::now() < end {
-        // SAFETY: an ordinary message loop on the UI thread; the animation timer keeps it from waiting for long.
-        unsafe {
-            if GetMessageW(&mut message, None, 0, 0).0 <= 0 {
-                PostQuitMessage(0);
-                break;
-            }
-            let _ = TranslateMessage(&message);
-            DispatchMessageW(&message);
-        }
-    }
+    // The animation timer keeps it from waiting for long.
+    while Instant::now() < end && handle_one_message() {}
     with_app(|a| {
         a.log(&format!(
             "a dialog was open: {} frames drawn meanwhile",
@@ -471,7 +460,8 @@ fn demo_dialog() {
     });
 }
 
-extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+/// What the hidden windows are told.
+fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
     let bridge = BRIDGE.get();
     match msg {
         ti_bridge::WM_BRIDGE_WAKE => {
@@ -504,69 +494,6 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         }
         _ => {}
     }
-    // SAFETY: the default handling of a window we made.
-    unsafe { DefWindowProcW(hwnd, msg, w, l) }
-}
-
-/// The hidden window that owns the timers and the one Windows' notices are sent to. Both are top-level windows.
-fn hidden_windows() -> Result<(HWND, HWND)> {
-    // SAFETY: standard window class and window creation with static names.
-    unsafe {
-        let instance = GetModuleHandleW(None)?;
-        let class = w!("TaskIsland.Main");
-        let registered = RegisterClassW(&WNDCLASSW {
-            lpfnWndProc: Some(main_proc),
-            hInstance: instance.into(),
-            lpszClassName: class,
-            ..Default::default()
-        });
-        if registered == 0 {
-            return Err(Error::from_thread());
-        }
-        let make = || {
-            CreateWindowExW(
-                WS_EX_TOOLWINDOW,
-                class,
-                PCWSTR::null(),
-                WS_POPUP,
-                0,
-                0,
-                0,
-                0,
-                None,
-                None,
-                Some(instance.into()),
-                None,
-            )
-        };
-        Ok((make()?, make()?))
-    }
-}
-
-/// The user's Windows accent colour (`Appearance.WindowsAccent`).
-fn windows_accent() -> Option<Color> {
-    let key = w!(r"Software\Microsoft\Windows\DWM");
-    let read = |name: PCWSTR| {
-        let mut value = 0u32;
-        let mut size = 4u32;
-        // SAFETY: `value` has room for the four bytes asked for.
-        let result = unsafe {
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                key,
-                name,
-                RRF_RT_REG_DWORD,
-                None,
-                Some((&raw mut value).cast()),
-                Some(&raw mut size),
-            )
-        };
-        result.is_ok().then_some(value.to_le_bytes())
-    };
-    if let Some([r, g, b, _]) = read(w!("AccentColor")) {
-        return Some(Color::from_rgb8(r, g, b));
-    }
-    read(w!("ColorizationColor")).map(|[b, g, r, _]| Color::from_rgb8(r, g, b))
 }
 
 /// `MotionPolicy.Fast`, `Normal`, `MorphExpand` and `MorphCollapse`.
@@ -586,7 +513,8 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
     if options.demo.as_deref() == Some("gallery") {
         return crate::gallery::run(&options);
     }
-    let (main, notice) = hidden_windows()?;
+    // One owns the timers, Windows' notices are sent to the other. Both are top-level windows.
+    let [main, notice] = hidden_windows(w!("TaskIsland.Main"), heard)?;
     let mut wanted = json!({
         "root": root,
         "test_root": !cfg!(feature = "final-identity") || std::env::var_os("TASKISLAND_ROOT").is_some(),
@@ -676,20 +604,11 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
                 .map(|_| a.options.snap_delay_ms.unwrap_or(2200))
         })
     }) {
-        // SAFETY: a timer on our own window.
-        unsafe { SetTimer(Some(main), SNAP_TIMER, delay, None) };
+        set_timer(main, SNAP_TIMER, delay);
     }
     with_app(App::drain);
 
-    let mut message = MSG::default();
-    // SAFETY: an ordinary message loop on the UI thread.
-    let code = unsafe {
-        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
-            let _ = TranslateMessage(&message);
-            DispatchMessageW(&message);
-        }
-        message.wParam.0 as i32
-    };
+    let code = run_message_loop();
     std::mem::forget(APP.take());
     Ok(code)
 }
@@ -862,8 +781,7 @@ impl App {
                     }
                 }
             }
-            // SAFETY: ends the message loop.
-            Event::Exit { code } => unsafe { PostQuitMessage(code) },
+            Event::Exit { code } => quit(code),
             _ => {}
         }
     }
@@ -904,9 +822,9 @@ impl App {
             Theme::dark()
         };
         if self.accent_windows
-            && let Some(accent) = windows_accent()
+            && let Some([r, g, b]) = desktop::windows_accent()
         {
-            theme = theme.with_accent(accent);
+            theme = theme.with_accent(Color::from_rgb8(r, g, b));
         }
         self.scene.borrow_mut().theme = theme;
         self.redraw();
@@ -946,7 +864,7 @@ impl App {
         self.place();
         self.rest(false);
         self.window.show_no_activate();
-        place::reassert_topmost(self.window.hwnd());
+        desktop::reassert_topmost(self.window.hwnd());
     }
 
     /// `AnimateToRest`: the small face, or the count when the mascot is off.
@@ -1069,8 +987,7 @@ impl App {
                 }
             }
             Act::Collapse => self.collapse(),
-            // SAFETY: ends the message loop.
-            Act::Exit => unsafe { PostQuitMessage(0) },
+            Act::Exit => quit(0),
             Act::Settings => self.log("the settings window comes with phase 7"),
             Act::Menu(entries) => self.open_menu(&entries),
             Act::ListDropdown => self.open_list(),
@@ -1122,9 +1039,7 @@ impl App {
 
     /// A point of the window (DIPs) on the screen.
     fn screen(&self, x: f32, y: f32) -> (i32, i32) {
-        let mut at = RECT::default();
-        // SAFETY: our own window.
-        let _ = unsafe { GetWindowRect(self.window.hwnd(), &mut at) };
+        let at = desktop::window_rect(self.window.hwnd());
         let scale = self.scene.borrow().scale;
         (
             at.left + (x * scale).round() as i32,
@@ -1152,12 +1067,10 @@ impl App {
     }
 
     fn open_context(&mut self, menu: MenuList) {
-        let mut point = POINT::default();
-        // SAFETY: `point` is a valid out pointer.
-        let _ = unsafe { GetCursorPos(&mut point) };
+        let (x, y) = desktop::pointer();
         self.open_popup(Spec {
             content: Box::new(menu),
-            anchor: PixelRect::new(point.x, point.y, 0, 0),
+            anchor: PixelRect::new(x, y, 0, 0),
             side: Side::Point,
             surface: Surface::MENU,
             kind: Kind::Menu,
@@ -1263,10 +1176,8 @@ impl App {
             self.popups.hide_tooltip();
             return;
         };
-        let mut point = POINT::default();
-        // SAFETY: `point` is a valid out pointer.
-        let _ = unsafe { GetCursorPos(&mut point) };
-        if let Err(error) = self.popups.tooltip(&text, point.x, point.y, &theme) {
+        let (x, y) = desktop::pointer();
+        if let Err(error) = self.popups.tooltip(&text, x, y, &theme) {
             self.log(&format!("a tooltip could not be shown: {error}"));
         }
     }
@@ -1292,7 +1203,7 @@ impl App {
             self.motion.normal,
         );
         let height = self.layout_panel();
-        place::bring_to_foreground(self.window.hwnd());
+        desktop::bring_to_foreground(self.window.hwnd());
         {
             let mut scene = self.scene.borrow_mut();
             let theme = scene.theme;
@@ -1320,8 +1231,7 @@ impl App {
         let left = self.scene.borrow_mut().panel.finish_leaving();
         if !left.is_empty() {
             self.scene.borrow_mut().acts.extend(left);
-            // SAFETY: posting to our own window.
-            let _ = unsafe { PostMessageW(Some(self.main), WM_PANEL_ACTS, WPARAM(0), LPARAM(0)) };
+            let _ = post_message(self.main, WM_PANEL_ACTS, WPARAM(0), LPARAM(0));
         }
         self.popups.close();
         self.popups.hide_tooltip();
@@ -1352,13 +1262,10 @@ impl App {
             let panel = scene.panel.needs_frames();
             panel || scene.host.needs_frames() || scene.face.needs_frames()
         };
-        // SAFETY: a timer on our own window.
-        unsafe {
-            if moving {
-                SetTimer(Some(self.main), ANIM_TIMER, FRAME_TIMER_MS, None);
-            } else {
-                let _ = KillTimer(Some(self.main), ANIM_TIMER);
-            }
+        if moving {
+            set_timer(self.main, ANIM_TIMER, FRAME_TIMER_MS);
+        } else {
+            kill_timer(self.main, ANIM_TIMER);
         }
         self.redraw();
     }
@@ -1379,9 +1286,7 @@ impl App {
             let after = scene.panel.tick(now);
             if !after.is_empty() {
                 scene.acts.extend(after);
-                // SAFETY: posting to our own window.
-                let _ =
-                    unsafe { PostMessageW(Some(self.main), WM_PANEL_ACTS, WPARAM(0), LPARAM(0)) };
+                let _ = post_message(self.main, WM_PANEL_ACTS, WPARAM(0), LPARAM(0));
             }
             let panel = self.expanded && scene.panel.needs_frames();
             // Both are asked, so that neither keeps an old answer.
@@ -1425,8 +1330,7 @@ impl App {
             }
         }
         if !moving {
-            // SAFETY: our own timer.
-            let _ = unsafe { KillTimer(Some(self.main), ANIM_TIMER) };
+            kill_timer(self.main, ANIM_TIMER);
         }
     }
 
@@ -1437,8 +1341,7 @@ impl App {
         if let Some(count) = lower.strip_prefix("cycle:").and_then(|n| n.parse().ok()) {
             self.held = false;
             self.cycles_left = count;
-            // SAFETY: a timer on our own window.
-            unsafe { SetTimer(Some(self.main), CYCLE_TIMER, 4000, None) };
+            set_timer(self.main, CYCLE_TIMER, 4000);
         } else if let Some(reaction) = lower.strip_prefix("face:").and_then(Reaction::from_name) {
             self.react(reaction);
         } else if lower == "dialog" {
@@ -1483,8 +1386,7 @@ impl App {
     }
 
     fn cycle(&mut self) {
-        // SAFETY: the same timer, from now on every 750 ms.
-        unsafe { SetTimer(Some(self.main), CYCLE_TIMER, 750, None) };
+        set_timer(self.main, CYCLE_TIMER, 750);
         if !self.expanded {
             self.expand();
             return;
@@ -1492,15 +1394,13 @@ impl App {
         self.collapse();
         self.cycles_left = self.cycles_left.saturating_sub(1);
         if self.cycles_left == 0 {
-            // SAFETY: our own timer.
-            let _ = unsafe { KillTimer(Some(self.main), CYCLE_TIMER) };
+            kill_timer(self.main, CYCLE_TIMER);
             self.log("cycles done");
         }
     }
 
     fn snap(&mut self) {
-        // SAFETY: our own timer, and then the end of the message loop.
-        let _ = unsafe { KillTimer(Some(self.main), SNAP_TIMER) };
+        kill_timer(self.main, SNAP_TIMER);
         let Some(path) = self.options.snap.clone() else {
             return;
         };
@@ -1515,8 +1415,7 @@ impl App {
             }
             None => self.log("there is no picture to save"),
         }
-        // SAFETY: ends the message loop.
-        unsafe { PostQuitMessage(0) };
+        quit(0);
     }
 }
 

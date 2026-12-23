@@ -101,6 +101,15 @@ fn more_menu() -> Act {
     ])
 }
 
+/// Borrows the host only, so the caller can go on using the panel's other fields.
+fn root_of(host: &mut WidgetHost) -> &mut Root {
+    // `PanelView::new` makes the host with a `Root`, and nothing replaces it.
+    host.root_mut()
+        .as_any_mut()
+        .downcast_mut()
+        .expect("the panel's root")
+}
+
 impl PanelView {
     pub fn new() -> Self {
         let mut actions = Actions::default();
@@ -134,11 +143,7 @@ impl PanelView {
     }
 
     fn root(&mut self) -> &mut Root {
-        self.host
-            .root_mut()
-            .as_any_mut()
-            .downcast_mut()
-            .expect("the panel's root")
+        root_of(&mut self.host)
     }
 
     pub fn set_motion(&mut self, reduced: bool, fast: Duration, normal: Duration) {
@@ -234,12 +239,7 @@ impl PanelView {
         } else {
             self.timing.normal
         };
-        let root = self
-            .host
-            .root_mut()
-            .as_any_mut()
-            .downcast_mut::<Root>()
-            .expect("the panel's root");
+        let root = root_of(&mut self.host);
         root.bottom.update(
             &self.data.bars,
             &self.data.footer,
@@ -374,12 +374,7 @@ impl PanelView {
             typed_date: self.data.typed_date.as_deref(),
             lists,
         };
-        let root: &mut Root = self
-            .host
-            .root_mut()
-            .as_any_mut()
-            .downcast_mut()
-            .expect("the panel's root");
+        let root = root_of(&mut self.host);
         root.quick.update(&look, &mut self.actions);
     }
 

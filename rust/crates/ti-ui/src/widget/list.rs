@@ -352,6 +352,7 @@ impl<K: Copy + Eq + Hash + 'static, S: RowSource<K> + 'static> Widget for Virtua
             hovered,
             window_focused,
             keyboard,
+            disabled,
         } = ctx;
         canvas.with_clip_rect(self.bounds, |canvas| {
             let mut inner = PaintCtx {
@@ -361,6 +362,7 @@ impl<K: Copy + Eq + Hash + 'static, S: RowSource<K> + 'static> Widget for Virtua
                 hovered: *hovered,
                 window_focused: *window_focused,
                 keyboard: *keyboard,
+                disabled: *disabled,
             };
             for (_, row) in self.built_rows() {
                 let b = row.bounds();

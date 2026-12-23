@@ -593,6 +593,24 @@ fn panel(c: &mut Ctx) {
 
     // The rest of the form and the bars.
     let last = add(c, "One more task");
+    let watched = |c: &mut Ctx| {
+        for _ in 0..3 {
+            c.send(Command::BeginEdit { id: last });
+            c.send(Command::AddStep { after: None });
+            c.send(Command::CancelEdit);
+            c.send(Command::CardNewList);
+            c.send(Command::CancelOverlay);
+            c.send(Command::OpenWeek);
+            c.send(Command::CloseWeek);
+        }
+        let reply = c.b().query(&Question::TestMemory);
+        reply.and_then(|v| v["watched"].as_i64()).unwrap_or(0)
+    };
+    let (before, after) = (watched(c), watched(c));
+    c.check(
+        "forms and cards that closed are let go of",
+        before > 0 && before == after,
+    );
     c.send(Command::BeginEdit { id: last });
     c.send(Command::SetEditDate {
         date: Some("2030-05-05"),
