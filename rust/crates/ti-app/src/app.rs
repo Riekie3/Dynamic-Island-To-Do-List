@@ -176,6 +176,16 @@ impl WindowHandler for View {
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseMove { x, y });
     }
 
+    fn capture_changed(&mut self, ctx: &WindowContext) {
+        // Something else took the mouse: the drag is over.
+        if let Ok(mut scene) = self.scene.try_borrow_mut()
+            && scene.panel.dragging()
+        {
+            scene.panel.cancel_drag();
+            ctx.invalidate();
+        }
+    }
+
     fn mouse_leave(&mut self, ctx: &WindowContext) {
         self.panel(ctx, None, |_, _| Input::MouseLeave);
     }
@@ -961,6 +971,16 @@ impl App {
             }
             Act::Calendar(button, date) => self.open_calendar(button, date),
             Act::PickDay => {}
+            Act::Animate => self.kick(),
+            Act::DragRow(id) => {
+                let ids = self
+                    .bridge
+                    .query(&Question::GroupIds { id })
+                    .and_then(|a| serde_json::from_value::<Vec<i64>>(a.get("ids")?.clone()).ok())
+                    .unwrap_or_default();
+                self.scene.borrow_mut().panel.drag_group(ids);
+                self.kick();
+            }
             Act::RowMenu(row, target) => {
                 let owner = Some(self.window.hwnd());
                 let menu = self.scene.borrow_mut().panel.row_menu(row, target, owner);
@@ -1172,6 +1192,8 @@ impl App {
             .host
             .show_shadow(false, std::time::Duration::ZERO, Instant::now());
         self.expanded = false;
+        self.scene.borrow_mut().panel.cancel_drag();
+        self.window.release_mouse();
         let left = self.scene.borrow_mut().panel.finish_leaving();
         if !left.is_empty() {
             self.scene.borrow_mut().acts.extend(left);

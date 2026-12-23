@@ -46,8 +46,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA,
     GetClientRect, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HICON, HTCLIENT, HTTRANSPARENT,
-    IDC_ARROW, IDC_HAND, IDC_IBEAM, KillTimer, LoadCursorW, RegisterClassExW, SW_HIDE, SW_SHOW,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
+    IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_NO, KillTimer, LoadCursorW, RegisterClassExW, SW_HIDE,
+    SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
     SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WA_INACTIVE, WINDOW_EX_STYLE, WINDOW_STYLE,
     WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT,
@@ -87,6 +87,8 @@ pub enum CursorKind {
     Arrow,
     Hand,
     IBeam,
+    /// A drag that cannot be dropped here.
+    No,
 }
 
 /// Keyboard modifier state captured at the time of an input event.
@@ -219,6 +221,7 @@ impl WindowContext {
             CursorKind::Arrow => IDC_ARROW,
             CursorKind::Hand => IDC_HAND,
             CursorKind::IBeam => IDC_IBEAM,
+            CursorKind::No => IDC_NO,
         };
         // SAFETY: `id` is a predefined Windows cursor integer atom.
         if let Ok(cursor) = unsafe { LoadCursorW(None, id) } {
@@ -1608,6 +1611,7 @@ unsafe extern "system" fn window_proc(
                     CursorKind::Arrow => IDC_ARROW,
                     CursorKind::Hand => IDC_HAND,
                     CursorKind::IBeam => IDC_IBEAM,
+                    CursorKind::No => IDC_NO,
                 };
                 // SAFETY: `id` is a predefined cursor integer atom.
                 if let Ok(cursor) = unsafe { LoadCursorW(None, id) } {

@@ -38,6 +38,10 @@ pub enum Act {
     Calendar(Rect, Option<Date>),
     /// A day of the calendar was pressed.
     PickDay,
+    /// A row is being dragged: its priority group is wanted.
+    DragRow(i64),
+    /// Something started moving in the panel.
+    Animate,
     /// The menu of a box in the edit form of a row.
     RowMenu(i64, WidgetId),
     RowEdit(i64, WidgetId, EditCommand),

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use ti_bridge::{Chip, Command};
 use ti_ui::controls::{Button, ButtonStyle, Part as Piece};
-use ti_ui::graphics::{Color, Rect};
+use ti_ui::graphics::{Color, Rect, Transform2D};
 use ti_ui::widget::{
     ActionId, Composite, Constraints, Edges, Event, EventCtx, EventResponse, PaintCtx, ScrollRow,
     ScrollView, Size, Stack, StackChild, Widget, WidgetId,
@@ -12,6 +12,7 @@ use ti_ui::widget::{
 use ti_ui::window::MouseButton;
 
 use super::acts::{Act, Actions, Entry, Part, named};
+use super::drag::Shifts;
 
 /// `#RRGGBB` of a list.
 pub fn colour(hex: &str) -> Color {
@@ -83,6 +84,85 @@ fn text(value: impl Into<String>, secondary: bool, gap: f32, fill: bool) -> Piec
         gap,
         max_width: f32::INFINITY,
         fill,
+    }
+}
+
+/// A chip that can be drawn beside its place while another is dragged past it.
+struct Slid {
+    id: WidgetId,
+    bounds: Rect,
+    list: i64,
+    button: Button,
+    shifts: Shifts,
+}
+
+impl Composite for Slid {
+    fn parts(&self) -> Vec<&dyn Widget> {
+        vec![&self.button]
+    }
+
+    fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
+        vec![&mut self.button]
+    }
+}
+
+impl Widget for Slid {
+    ti_ui::composite_widget!();
+
+    fn measure(&mut self, constraints: Constraints) -> Size {
+        self.button.measure(constraints)
+    }
+
+    fn arrange(&mut self, bounds: Rect) {
+        self.bounds = bounds;
+        self.button.arrange(bounds);
+    }
+
+    fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
+        let Some(&(dx, alpha)) = self.shifts.borrow().get(&self.list) else {
+            self.paint_parts(ctx);
+            return;
+        };
+        let at = self.button.bounds();
+        let around = Rect::new(
+            at.left + dx - 4.0,
+            at.top - 4.0,
+            at.right + dx + 4.0,
+            at.bottom + 4.0,
+        );
+        let PaintCtx {
+            canvas,
+            theme,
+            focused,
+            hovered,
+            window_focused,
+            keyboard,
+        } = ctx;
+        canvas.with_opacity_layer(alpha, around, |c| {
+            c.with_transform(Transform2D::translate(dx, 0.0), |canvas| {
+                self.button.paint(&mut PaintCtx {
+                    canvas,
+                    theme,
+                    focused: *focused,
+                    hovered: *hovered,
+                    window_focused: *window_focused,
+                    keyboard: *keyboard,
+                });
+            });
+        });
+    }
+
+    fn on_event(&mut self, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {
+        self.event_parts(event, ctx)
+    }
+
+    fn dispatch_to(
+        &mut self,
+        target: WidgetId,
+        event: &Event,
+        ctx: &mut EventCtx<'_>,
+    ) -> Option<EventResponse> {
+        self.dispatch_parts(target, event, ctx)
     }
 }
 
@@ -171,6 +251,7 @@ pub fn chips(
     accent: Color,
     actions: &mut Actions,
     ids: &mut Ids,
+    shifts: &Shifts,
 ) -> Box<dyn Widget> {
     actions.forget(Part::Switcher);
     let mut row = Stack::horizontal().with_spacing(6.0);
@@ -192,14 +273,19 @@ pub fn chips(
         } else {
             colour(&chip.color)
         };
-        row.push(Box::new(
-            Button::new(ButtonStyle::ListChip, select)
-                .with_id(id_of(ids, chip.id))
-                .parts(parts)
-                .colors(strong, strong.with_alpha8(0x33))
-                .selected(chip.selected)
-                .name(chip.name.as_str()),
-        ));
+        let button = Button::new(ButtonStyle::ListChip, select)
+            .with_id(id_of(ids, chip.id))
+            .parts(parts)
+            .colors(strong, strong.with_alpha8(0x33))
+            .selected(chip.selected)
+            .name(chip.name.as_str());
+        row.push(Box::new(Slid {
+            id: WidgetId::next(),
+            bounds: Rect::default(),
+            list: chip.id,
+            button,
+            shifts: shifts.clone(),
+        }));
         if !chip.built_in {
             menus.push((
                 place,

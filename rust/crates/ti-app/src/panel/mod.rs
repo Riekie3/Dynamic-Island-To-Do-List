@@ -4,6 +4,8 @@
 pub mod acts;
 mod bottom;
 mod cards;
+mod drag;
+mod drag_view;
 mod form;
 mod quick;
 mod root;
@@ -74,6 +76,11 @@ pub struct PanelView {
     week_face: FaceRig,
     /// Where the keyboard was before a card opened.
     before_card: Option<WidgetId>,
+    drag: Option<drag::Drag>,
+    /// The slides of the rows or chips that make room, by place in the group.
+    slides: ti_ui::anim::Animator,
+    slide_ids: Vec<i64>,
+    chip_shifts: drag::Shifts,
     /// The setting "Lists at the top": a drop-down instead of chips.
     drop_down: bool,
 }
@@ -110,6 +117,10 @@ impl PanelView {
             face,
             week_face,
             before_card: None,
+            drag: None,
+            slides: ti_ui::anim::Animator::new(),
+            slide_ids: Vec::new(),
+            chip_shifts: drag::Shifts::default(),
             drop_down: false,
             motions,
             wanted,
@@ -154,7 +165,13 @@ impl PanelView {
         let switcher = if *drop_down {
             switcher::drop_down(&data.chips, actions, chip_ids)
         } else {
-            switcher::chips(&data.chips, theme.accent, actions, chip_ids)
+            switcher::chips(
+                &data.chips,
+                theme.accent,
+                actions,
+                chip_ids,
+                &self.chip_shifts,
+            )
         };
         self.root().switcher = switcher;
     }
@@ -180,6 +197,18 @@ impl PanelView {
             .filter(|r| r.play_enter)
             .map(|r| r.id)
             .collect();
+        // Other rows or lists than the drag started with end it.
+        let same = |a: &Panel, b: &Panel| {
+            a.rows.iter().map(|r| r.id).eq(b.rows.iter().map(|r| r.id))
+                && a.chips
+                    .iter()
+                    .map(|c| c.id)
+                    .eq(b.chips.iter().map(|c| c.id))
+                && b.card.is_none()
+        };
+        if !same(&self.data, &panel) {
+            self.cancel_drag();
+        }
         self.data = panel;
         // A row that is gone, or came back after leaving, is at rest again.
         let rows = &self.data.rows;
@@ -362,7 +391,8 @@ impl PanelView {
     }
 
     pub fn needs_frames(&mut self) -> bool {
-        !self.moving.is_empty()
+        self.dragging()
+            || !self.moving.is_empty()
             || self.face.needs_frames()
             || self.root().quick.needs_frames()
             || self.root().bottom.needs_frames()
@@ -371,6 +401,7 @@ impl PanelView {
 
     /// Returns what a finished movement asks for.
     pub fn tick(&mut self, now: Instant) -> Vec<Act> {
+        self.tick_drag(now);
         self.face.tick(now);
         self.week_face.tick(now);
         self.root().quick.tick(now);
@@ -574,6 +605,7 @@ impl PanelView {
             canvas.with_transform(place, widgets::face_shell);
             self.week_face.draw(canvas, place, 1.0);
         }
+        self.paint_drag(canvas, theme);
     }
 
     /// One input event, in the panel's own coordinates. Returns whether to repaint and what was asked for.
@@ -583,6 +615,9 @@ impl PanelView {
         window: Option<&WindowContext>,
         theme: &Theme,
     ) -> (bool, Vec<Act>) {
+        if let Some(acts) = self.drag_event(&event, window, theme) {
+            return (true, acts);
+        }
         let repaint = self.host.handle_event(event, window, theme);
         (repaint, self.collect())
     }
@@ -627,6 +662,13 @@ impl PanelView {
     }
 
     pub fn cursor_at(&self, x: f32, y: f32) -> CursorKind {
+        if self.dragging() {
+            return if self.drag_refused() {
+                CursorKind::No
+            } else {
+                CursorKind::Arrow
+            };
+        }
         self.host.cursor_at(x, y)
     }
 
