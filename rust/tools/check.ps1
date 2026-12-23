@@ -40,6 +40,8 @@ function Copy-Brain([string]$From, [string[]]$To) {
 }
 
 Wait-Step (Start-Step 'format' cargo "fmt --all --check $manifest")
+Wait-Step (Start-Step 'bindings' python "-I `"$rust\tools\check-bindings.py`"")
+Wait-Step (Start-Step 'commands' python "-I `"$rust\tools\check-commands.py`"")
 
 # The two builds are independent, so they run at the same time.
 $brain = Start-Step 'brain' dotnet "publish `"$rust\brain`" -c Release -p:TestBuild=true -o `"$target\brain`" --nologo -v q"

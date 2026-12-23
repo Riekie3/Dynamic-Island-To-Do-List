@@ -138,7 +138,7 @@ public sealed partial class Brain
 
             _window = new IslandWindow((IntPtr)options["hwnd"]!.GetValue<long>());
             _tray = new TrayIconService();
-            var positioner = new IslandPositioner(settings);
+            var positioner = _positioner = new IslandPositioner(settings);
             _reminders = new ReminderService(_tasks, settings, _clock);
             _recovery = new RecoveryCoordinator(_window, settings, _director, _reminders, _vm, _backup, _store, _tray, positioner, _focus);
             _applier = new SettingsApplier(settings, _store, _window, _recovery, _reminders, _director, _motion, _vm);

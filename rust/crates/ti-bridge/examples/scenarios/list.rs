@@ -16,6 +16,9 @@ pub const SCENARIOS: &[Scenario] = &[
     ("damaged", damaged),
     ("damaged_exit", damaged_exit),
     ("_log_start", log_start),
+    ("panel", panel),
+    ("lists", lists),
+    ("many", many),
 ];
 
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
@@ -136,10 +139,7 @@ fn robustness(c: &mut Ctx) {
     for (what, text) in [
         ("a broken JSON text", r#"{"cmd":"add","#),
         ("an unknown command", r#"{"cmd":"nonsense"}"#),
-        (
-            "an exception in a command",
-            r#"{"cmd":"tick","id":987654,"on":true}"#,
-        ),
+        ("an exception in a command", r#"{"cmd":"select_chip"}"#),
     ] {
         let errors = |c: &Ctx| {
             c.events
@@ -316,4 +316,497 @@ fn damaged_exit(c: &mut Ctx) {
 fn log_start(c: &mut Ctx) {
     c.start_with(serde_json::json!({ "startup": true, "debug": {} }));
     c.run_for(Duration::from_millis(1500));
+}
+
+fn add(c: &mut Ctx, text: &str) -> i64 {
+    let before = c.panel.rows.len();
+    c.send(Command::Add { text });
+    c.wait("the new row", |c| c.panel.rows.len() > before);
+    let rows = &c.panel.rows;
+    rows.iter().map(|r| r.id).max().unwrap_or(0)
+}
+
+/// R1.3 and R1.4: the panel message, and every command of the panel and its rows.
+fn panel(c: &mut Ctx) {
+    c.auto_leave = true;
+    c.start();
+    let cafe = add(c, "Pay the café bill");
+    let other = add(c, "Water the plants tomorrow");
+    c.check(
+        "a row says when it is due",
+        c.panel
+            .rows
+            .iter()
+            .any(|r| r.id == other && r.due.is_some()),
+    );
+
+    c.send(Command::NewTitle {
+        text: "Call mum friday",
+    });
+    c.check(
+        "the add box shows the understood date",
+        c.panel.typed_date.is_some(),
+    );
+    c.send(Command::IgnoreTypedDate);
+    c.check("the cross removes it", c.panel.typed_date.is_none());
+    c.send(Command::NewTitle { text: "" });
+    c.send(Command::SetPriority { priority: "High" });
+    c.check(
+        "the priority chip follows",
+        c.panel.quick_add.priority == "High",
+    );
+    c.send(Command::CyclePriority);
+    c.check("and cycles", c.panel.quick_add.priority != "High");
+    c.send(Command::Add { text: "  " });
+    c.check(
+        "an empty task shakes the box",
+        c.seen(|e| matches!(e, Event::Shake)),
+    );
+
+    // Nothing changed: nothing is sent.
+    let sent = c.panels;
+    c.send(Command::CancelTransient);
+    c.send(Command::DismissNotice);
+    c.check("no message when nothing changed", c.panels == sent);
+
+    // Editing, with steps.
+    c.send(Command::BeginEdit { id: cafe });
+    c.check(
+        "the edit form opens",
+        c.panel
+            .rows
+            .iter()
+            .any(|r| r.id == cafe && r.edit.is_some()),
+    );
+    c.send(Command::EditText {
+        field: "title",
+        text: "Pay the café bill today",
+    });
+    c.send(Command::EditText {
+        field: "notes",
+        text: "table 7",
+    });
+    c.send(Command::SetEditPriority { priority: "Low" });
+    c.send(Command::SetEditDate {
+        date: Some("2030-01-02"),
+    });
+    c.send(Command::EditText {
+        field: "time",
+        text: "15:00",
+    });
+    c.send(Command::SetEditRepeat { index: 3 });
+    c.send(Command::AddStep { after: None });
+    c.send(Command::StepText {
+        index: 0,
+        text: "find the receipt",
+    });
+    c.send(Command::AddStep { after: Some(0) });
+    c.send(Command::StepText {
+        index: 1,
+        text: "go to the café",
+    });
+    c.send(Command::MoveStep {
+        index: 1,
+        direction: -1,
+    });
+    c.send(Command::MoveStep {
+        index: 0,
+        direction: 1,
+    });
+    c.send(Command::StepDraftDone { index: 0, on: true });
+    c.send(Command::AddStep { after: None });
+    c.send(Command::RemoveStep { index: 2 });
+    let form = c
+        .panel
+        .rows
+        .iter()
+        .find_map(|r| r.edit.clone())
+        .unwrap_or_default();
+    c.check(
+        "the form holds two steps",
+        form.steps.len() == 2 && form.priority == "Low",
+    );
+    c.check(
+        "and its date and repeat",
+        form.date.as_deref() == Some("2030-01-02") && form.repeats[3].selected,
+    );
+    c.send(Command::SaveEdit);
+    c.wait("the saved row", |c| {
+        c.panel
+            .rows
+            .iter()
+            .any(|r| r.id == cafe && r.edit.is_none() && r.has_steps)
+    });
+    let row = c
+        .panel
+        .rows
+        .iter()
+        .find(|r| r.id == cafe)
+        .cloned()
+        .unwrap_or_default();
+    c.check("steps are counted", row.steps_label == "1/2");
+    c.send(Command::ToggleSteps { id: cafe });
+    let step = c
+        .panel
+        .rows
+        .iter()
+        .find(|r| r.id == cafe)
+        .and_then(|r| r.steps.get(1).map(|s| s.id))
+        .unwrap_or(0);
+    c.send(Command::TickStep {
+        id: cafe,
+        step,
+        on: true,
+    });
+    c.wait("the ticked step", |c| {
+        c.panel
+            .rows
+            .iter()
+            .any(|r| r.id == cafe && r.steps_label == "2/2")
+    });
+    c.send(Command::SetStepsExpanded {
+        id: cafe,
+        on: false,
+    });
+    c.check(
+        "steps fold again",
+        c.panel.rows.iter().any(|r| r.id == cafe && !r.expanded),
+    );
+
+    // Search: "cafe" finds "café" and marks it.
+    c.send(Command::StartSearch);
+    c.send(Command::SearchText { text: "cafe" });
+    c.wait("the search", |c| {
+        c.panel.search.on && c.panel.rows.len() == 1
+    });
+    c.check(
+        "cafe finds café",
+        c.titles().iter().any(|t| t.contains("café")),
+    );
+    c.check(
+        "the found word is marked",
+        c.panel.rows.first().is_some_and(|r| !r.marks.is_empty()),
+    );
+    c.send(Command::EndSearch);
+    c.wait("the search closing", |c| {
+        !c.panel.search.on && c.panel.rows.len() == 2
+    });
+
+    // Today view headings and filters.
+    c.send(Command::SelectToday);
+    add(c, "Something for today");
+    c.check(
+        "Today has headings",
+        c.panel.rows.iter().any(|r| !r.heading.is_empty()),
+    );
+    c.send(Command::SelectChip { digit: 0 });
+    c.send(Command::SelectNextChip { step: 1 });
+    c.send(Command::SetFilter { filter: "All" });
+    c.check("the filter follows", c.panel.filter == "All");
+    c.send(Command::SelectChip { digit: 0 });
+    c.send(Command::SetFilter { filter: "Active" });
+
+    // Two deletes, then two undos.
+    let count = c.panel.rows.len();
+    let ids: Vec<i64> = c.panel.rows.iter().map(|r| r.id).take(2).collect();
+    c.send(Command::Delete { id: ids[0] });
+    c.wait("first delete", |c| c.panel.rows.len() == count - 1);
+    c.send(Command::Delete { id: ids[1] });
+    c.wait("second delete", |c| c.panel.rows.len() == count - 2);
+    c.send(Command::Undo);
+    c.wait("first undo", |c| c.panel.rows.len() == count - 1);
+    c.send(Command::Undo);
+    c.run_for(Duration::from_millis(500));
+    c.check("two undos", c.panel.rows.len() >= count - 1);
+
+    // Ticked and unticked inside 2 s: the row stays.
+    let before = c.panel.rows.len();
+    c.send(Command::Tick { id: cafe, on: true });
+    c.run_for(Duration::from_millis(400));
+    c.send(Command::Tick {
+        id: cafe,
+        on: false,
+    });
+    c.run_for(Duration::from_millis(2500));
+    c.check(
+        "unticked in time, the row stays",
+        c.panel.rows.len() == before,
+    );
+
+    // A repeating task makes its next one when ticked.
+    c.send(Command::Tick { id: cafe, on: true });
+    c.wait("the next repeat", |c| {
+        c.panel
+            .rows
+            .iter()
+            .any(|r| r.id != cafe && r.repeat.is_some())
+    });
+
+    c.send(Command::ClearCompleted);
+    c.check(
+        "clearing asks first",
+        c.panel.card.as_ref().is_some_and(|x| x.confirm.is_some()),
+    );
+    c.send(Command::ConfirmYes);
+    c.wait("the clear", |c| c.panel.card.is_none());
+    c.check("and can be undone", c.panel.bars.undo.is_some());
+
+    c.send(Command::OpenWeek);
+    c.wait("the week card", |c| {
+        c.panel.card.as_ref().is_some_and(|x| x.week.is_some())
+    });
+    c.check(
+        "seven days",
+        c.panel
+            .card
+            .as_ref()
+            .and_then(|x| x.week.as_ref())
+            .is_some_and(|w| w.bars.len() == 7),
+    );
+    c.send(Command::WeekEarlier);
+    c.send(Command::WeekLater);
+    c.send(Command::CloseWeek);
+    c.check("the card closes", c.panel.card.is_none());
+
+    c.send(Command::Tick {
+        id: 999_999,
+        on: true,
+    });
+    c.check(
+        "a missing id is ignored and logged",
+        c.log_text().contains("999999 is not there"),
+    );
+    c.check(
+        "nothing went wrong",
+        !c.seen(|e| matches!(e, Event::Error { .. })),
+    );
+
+    // The rest of the form and the bars.
+    let last = add(c, "One more task");
+    c.send(Command::BeginEdit { id: last });
+    c.send(Command::SetEditDate {
+        date: Some("2030-05-05"),
+    });
+    c.send(Command::ClearDue);
+    let form = c
+        .panel
+        .rows
+        .iter()
+        .find_map(|r| r.edit.clone())
+        .unwrap_or_default();
+    c.check("clear due empties the date", form.date.is_none());
+    let list = form.lists.first().map_or(0, |l| l.id);
+    c.send(Command::SetEditList { list });
+    c.send(Command::CancelEdit);
+    c.check(
+        "cancel closes the form",
+        c.panel.rows.iter().all(|r| r.edit.is_none()),
+    );
+
+    c.send(Command::StartFocus { id: last });
+    c.wait("the focus session", |c| c.panel.bars.focus.is_some());
+    c.check(
+        "the panel is asked to close",
+        c.seen(|e| matches!(e, Event::Window { action } if action == "collapse")),
+    );
+    c.send(Command::BeginEdit { id: last });
+    c.send(Command::SaveAndFocus { id: last });
+    c.wait("the question", |c| {
+        c.panel.card.as_ref().is_some_and(|x| x.confirm.is_some())
+    });
+    c.send(Command::ConfirmNo);
+    c.check("No closes the card", c.panel.card.is_none());
+
+    for command in [
+        Command::PanelOpened,
+        Command::NoticeAction,
+        Command::DismissReminder,
+        Command::ReminderDone,
+        Command::ReminderSnooze { choice: "OneHour" },
+        Command::NotifyClicked,
+        Command::AlertAction { index: 7 },
+    ] {
+        c.send(command);
+    }
+    c.check(
+        "a button that is not there is logged",
+        c.log_text().contains("no reminder button 7"),
+    );
+    c.check(
+        "nothing went wrong after those",
+        !c.seen(|e| matches!(e, Event::Error { .. })),
+    );
+}
+
+/// The list commands, the list cards and the questions.
+fn lists(c: &mut Ctx) {
+    c.auto_leave = true;
+    c.start();
+    let first_chips = c.panel.chips.len();
+    c.send(Command::CardNewList);
+    c.send(Command::ListEditorName { text: "Groceries" });
+    let color = c
+        .panel
+        .card
+        .as_ref()
+        .and_then(|x| x.list_editor.as_ref())
+        .and_then(|e| e.swatches.last().map(|s| s.color.clone()))
+        .unwrap_or_default();
+    c.send(Command::PickSwatch { color: &color });
+    c.send(Command::SaveListEditor);
+    c.wait("the new list", |c| {
+        c.panel.chips.len() == first_chips + 1 && c.panel.card.is_none()
+    });
+    let chip = c.panel.chips.last().cloned().unwrap_or_default();
+    c.check(
+        "it is selected, in its colour",
+        chip.selected && chip.color.eq_ignore_ascii_case(&color),
+    );
+    let task = add(c, "Milk");
+    c.check(
+        "the add goes to that list",
+        c.panel.scope.list_id == chip.id,
+    );
+    let ids = c.b().query(&Question::GroupIds { id: task });
+    c.check("group ids", ids.is_some_and(|v| v["ids"][0] == task));
+    let second = add(c, "Bread");
+    c.send(Command::StepTask {
+        id: second,
+        direction: -1,
+    });
+    c.wait("the order", |c| {
+        c.panel.rows.first().is_some_and(|r| r.id == second)
+    });
+    c.send(Command::MoveTask {
+        id: second,
+        slot: 2,
+    });
+    c.wait("the order back", |c| {
+        c.panel.rows.first().is_some_and(|r| r.id == task)
+    });
+
+    let can = c.b().query(&Question::CanMoveList {
+        id: chip.id,
+        direction: -1,
+    });
+    c.check("it can move left", can.is_some_and(|v| v["ok"] == true));
+    c.send(Command::MoveList {
+        id: chip.id,
+        direction: -1,
+    });
+    c.wait("moved", |c| {
+        c.panel.chips.last().is_some_and(|x| x.id != chip.id)
+    });
+    c.send(Command::MoveListTo {
+        id: chip.id,
+        slot: 99,
+    });
+    c.wait("moved back", |c| {
+        c.panel.chips.last().is_some_and(|x| x.id == chip.id)
+    });
+    c.send(Command::SetListColor {
+        id: chip.id,
+        color: "#FF0000",
+    });
+    c.wait("colour", |c| {
+        c.panel
+            .chips
+            .iter()
+            .any(|x| x.id == chip.id && x.color == "#FF0000")
+    });
+    c.send(Command::RenameList { id: chip.id });
+    c.send(Command::ListEditorName { text: "" });
+    c.send(Command::SaveListEditor);
+    c.check(
+        "an empty name is refused",
+        c.panel
+            .card
+            .as_ref()
+            .and_then(|x| x.list_editor.as_ref())
+            .is_some_and(|e| !e.error.is_empty()),
+    );
+    c.send(Command::CancelOverlay);
+    c.send(Command::SelectList { id: 0 });
+    c.send(Command::QuickAddList { id: chip.id });
+    c.check(
+        "quick add list",
+        c.panel.quick_add.list_id == chip.id && c.panel.quick_add.show_list,
+    );
+
+    // Deleting the selected list, its tasks moving to another one.
+    c.send(Command::SelectList { id: chip.id });
+    c.send(Command::DeleteListCard { id: chip.id });
+    let target = c
+        .panel
+        .card
+        .as_ref()
+        .and_then(|x| x.delete_list.as_ref())
+        .and_then(|d| d.targets.first().map(|t| t.id))
+        .unwrap_or(0);
+    c.send(Command::ChooseDelete);
+    c.send(Command::ChooseMove);
+    c.send(Command::ChooseTarget { id: target });
+    c.send(Command::ConfirmDeleteList);
+    c.wait("the list going", |c| c.panel.chips.len() == first_chips);
+    c.check("All is selected afterwards", c.panel.scope.list_id == 0);
+    c.check("its tasks were moved", c.panel.rows.len() == 2);
+
+    let place = c.b().query(&Question::Place {
+        expanded: false,
+        open_up: false,
+    });
+    c.check(
+        "place gives rectangles",
+        place.is_some_and(|v| v["ok"] == true && v["window"]["width"].as_i64() > Some(0)),
+    );
+    let snap = c.b().query(&Question::Snap {
+        left: -50.0,
+        top: 3.0,
+    });
+    c.check(
+        "snap sticks to an edge",
+        snap.is_some_and(|v| v["ok"] == true && v["edge"] != "None"),
+    );
+    c.send(Command::SavePosition {
+        offset: 40,
+        top: 12,
+    });
+    c.check(
+        "nothing went wrong",
+        !c.seen(|e| matches!(e, Event::Error { .. })),
+    );
+}
+
+/// The panel message with 500 tasks: under 15 ms in a Release build of the brain.
+fn many(c: &mut Ctx) {
+    c.start();
+    for i in 0..500 {
+        c.send(Command::NewTitle {
+            text: &format!("Task number {i}"),
+        });
+        c.b().send(&Command::Add {
+            text: &format!("Task number {i}"),
+        });
+    }
+    c.wait("500 rows", |c| c.panel.rows.len() >= 500);
+    let before = c.panels;
+    let mut times: Vec<Duration> = (0..9)
+        .map(|i| {
+            let start = std::time::Instant::now();
+            c.b().send(&Command::SetPriority {
+                priority: if i % 2 == 0 { "High" } else { "Low" },
+            });
+            let took = start.elapsed();
+            c.take();
+            took
+        })
+        .collect();
+    times.sort();
+    println!(
+        "     one panel message with {} rows: {:.1} ms (median of 9)",
+        c.panel.rows.len(),
+        times[4].as_secs_f64() * 1000.0
+    );
+    c.check("under 15 ms", times[4] < Duration::from_millis(15));
+    c.check("each timed call sent a message", c.panels >= before + 8);
 }

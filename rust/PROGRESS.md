@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 2, step R1.3**
+**Next: session 3, step R1.5**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -24,8 +24,8 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 1 | R0.3 | Copy the GlassFolders code | done | `check.ps1 -Full` green; 59 Rust tests ran and passed; no `gf_` or `GlassFolders` left in `rust/crates` |
 | 2 | R1.1 | ★ The connection | done | scenarios `basics` (14 checks, as the example) and `robustness` (9) pass, among them 1,000 wakes from another thread |
 | 2 | R1.2 | ★ Start as the app does | done | first start, second start (2 + `open`), 1.1.0 upgrade with safety copy, damaged file restore and exit; log matches the C# log except two window lines (`compare-logs.ps1`); real Run value unchanged |
-| 2 | R1.3 | ★ The panel message | todo | |
-| 3 | R1.4 | ★ Commands and questions | todo | |
+| 2 | R1.3 | ★ The panel message | done | the whole panel in one message; `check-bindings.py` 142 bindings, 0 missing; scenario `panel`; 500 rows 0.8 ms (brain built Release, Rust side Debug) |
+| 3 | R1.4 | ★ Commands and questions | done | 74 commands, 4 questions; `check-commands.py` 89 C# actions all mapped, every command used by a scenario; `panel`, `lists` |
 | 3 | R1.5 | The island's messages | todo | |
 | 3 | R1.6 | Settings and dialogs | todo | |
 | 3 | R1.7 | ★ The native build gives the same answers | todo | |
@@ -82,6 +82,8 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 
 (step, what, why)
 
+- R1.3 and R1.4 are one commit: the panel scenarios of R1.3 need the commands of R1.4.
+- R1.4: the robustness case "exception in a command" now sends `select_chip` without a digit, because an unknown row id is now ignored with a log line, as R1.4 asks.
 - R1.2: the lines "island placed on …" and "tray icon shown" are written by the island window and tray in C#, so the Rust side writes them in R2 and R6. The settings logic is now made only when first used.
 - R1.1: each scenario runs in its own process (`examples/scenarios/`), because a native DLL cannot be unloaded; this also gives real restart checks.
 - R0.3: the message box sits on a new plain card window (`ti-ui/src/dialogs/card_window.rs`) because the frosted-glass window is not copied. It has no shadow and cannot be dragged; R7 gives it TaskIsland's look.
