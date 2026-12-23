@@ -21,6 +21,132 @@ const MIN_THUMB: f32 = 8.5;
 /// One wheel notch: three lines.
 const NOTCH: f32 = 48.0;
 
+/// The thin bar along the right edge of `bounds`, shared by [`ScrollView`] and the row list.
+#[derive(Default)]
+pub(super) struct Bar {
+    hovered: bool,
+    /// The pointer's and the offset's place when the thumb was taken.
+    drag: Option<(f32, f32)>,
+}
+
+/// What the bar needs to know: where it is, how long the content is and how far it is scrolled.
+#[derive(Clone, Copy)]
+pub(super) struct Span {
+    pub bounds: Rect,
+    pub content: f32,
+    pub offset: f32,
+}
+
+/// What a pointer event did to the bar.
+pub(super) enum BarHit {
+    /// Not the bar's business.
+    Pass,
+    /// The thumb was taken: capture the pointer.
+    Take,
+    /// Scroll to this offset.
+    To(f32),
+    Repaint,
+    Release,
+}
+
+impl Span {
+    pub fn max(&self) -> f32 {
+        (self.content - self.bounds.height()).max(0.0)
+    }
+
+    pub fn track(&self) -> Option<Rect> {
+        let b = self.bounds;
+        (self.max() > 0.5).then(|| Rect::new(b.right - BAR, b.top, b.right, b.bottom))
+    }
+
+    /// The whole 8 px wide area the thumb answers in.
+    pub fn thumb(&self) -> Option<Rect> {
+        let track = self.track()?;
+        let view = self.bounds.height().max(1.0);
+        let height = (track.height() * view / self.content.max(view))
+            .max(MIN_THUMB)
+            .min(track.height());
+        let top = track.top + (track.height() - height) * (self.offset / self.max()).min(1.0);
+        Some(Rect::new(track.left, top, track.right, top + height))
+    }
+}
+
+impl Bar {
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    pub fn event(&mut self, event: &Event, span: Span) -> BarHit {
+        match *event {
+            Event::MouseDown {
+                button: MouseButton::Left,
+                x,
+                y,
+                ..
+            } if span.track().is_some_and(|t| t.contains(x, y)) => {
+                let Some(thumb) = span.thumb() else {
+                    return BarHit::Pass;
+                };
+                if thumb.contains(x, y) {
+                    self.drag = Some((y, span.offset));
+                    return BarHit::Take;
+                }
+                // A click beside the thumb moves one page.
+                let page = span.bounds.height();
+                BarHit::To(if y < thumb.top {
+                    span.offset - page
+                } else {
+                    span.offset + page
+                })
+            }
+            Event::MouseMove { x, y } => {
+                if let Some((from, offset)) = self.drag {
+                    let (Some(track), Some(thumb)) = (span.track(), span.thumb()) else {
+                        return BarHit::Repaint;
+                    };
+                    let travel = (track.height() - thumb.height()).max(1.0);
+                    return BarHit::To(offset + (y - from) / travel * span.max());
+                }
+                let over = span.thumb().is_some_and(|t| t.contains(x, y));
+                if over != std::mem::replace(&mut self.hovered, over) {
+                    BarHit::Repaint
+                } else {
+                    BarHit::Pass
+                }
+            }
+            Event::MouseUp {
+                button: MouseButton::Left,
+                ..
+            } if self.drag.is_some() => {
+                self.drag = None;
+                BarHit::Release
+            }
+            Event::MouseLeave if std::mem::take(&mut self.hovered) => BarHit::Repaint,
+            _ => BarHit::Pass,
+        }
+    }
+
+    /// Whether the pointer is on the thumb, so what is behind gets no hover.
+    pub fn hovered(&self) -> bool {
+        self.hovered
+    }
+
+    pub fn paint(&self, ctx: &mut PaintCtx<'_, '_>, span: Span) {
+        let Some(thumb) = span.thumb() else {
+            return;
+        };
+        let width = if self.hovered || self.drag.is_some() {
+            BAR
+        } else {
+            4.0
+        };
+        let t = ctx.theme.text_tertiary;
+        let at = Rect::new(thumb.right - width, thumb.top, thumb.right, thumb.bottom);
+        ctx.canvas
+            .fill_rounded_rect(at, width / 2.0, Color::new(t.r, t.g, t.b, 0.6));
+    }
+}
+
 /// Vertical scrolling. Its width includes the gutter, so the content is [`SCROLL_GUTTER`] narrower whether or not the
 /// bar shows.
 pub struct ScrollView {
@@ -30,9 +156,7 @@ pub struct ScrollView {
     max_height: Option<f32>,
     content_height: f32,
     scroll_y: f32,
-    thumb_hovered: bool,
-    /// The pointer's and the offset's place when the thumb was taken.
-    drag: Option<(f32, f32)>,
+    bar: Bar,
 }
 
 impl ScrollView {
@@ -44,8 +168,7 @@ impl ScrollView {
             max_height: None,
             content_height: 0.0,
             scroll_y: 0.0,
-            thumb_hovered: false,
-            drag: None,
+            bar: Bar::default(),
         }
     }
 
@@ -80,20 +203,16 @@ impl ScrollView {
         )
     }
 
-    fn track(&self) -> Option<Rect> {
-        let b = self.bounds;
-        (self.max_scroll() > 0.5).then(|| Rect::new(b.right - BAR, b.top, b.right, b.bottom))
+    fn span(&self) -> Span {
+        Span {
+            bounds: self.bounds,
+            content: self.content_height,
+            offset: self.scroll_y,
+        }
     }
 
-    /// The whole 8 px wide area the thumb answers in.
     pub fn thumb(&self) -> Option<Rect> {
-        let track = self.track()?;
-        let view = self.bounds.height().max(1.0);
-        let height = (track.height() * view / self.content_height.max(view))
-            .max(MIN_THUMB)
-            .min(track.height());
-        let top = track.top + (track.height() - height) * (self.scroll_y / self.max_scroll());
-        Some(Rect::new(track.left, top, track.right, top + height))
+        self.span().thumb()
     }
 
     fn child_width(width: f32) -> f32 {
@@ -105,29 +224,6 @@ impl ScrollView {
         let before = self.scroll_y;
         self.set_scroll_y(y);
         (self.scroll_y - before).abs() > 0.001
-    }
-
-    fn down(&mut self, event: &Event, x: f32, y: f32, ctx: &mut EventCtx<'_>) -> EventResponse {
-        if let Some(track) = self.track()
-            && track.contains(x, y)
-            && let Some(thumb) = self.thumb()
-        {
-            if thumb.contains(x, y) {
-                self.drag = Some((y, self.scroll_y));
-                return EventResponse::REPAINT.with_capture(self.id);
-            }
-            // A click beside the thumb moves one page.
-            let page = self.bounds.height();
-            let to = if y < thumb.top {
-                self.scroll_y - page
-            } else {
-                self.scroll_y + page
-            };
-            self.move_to(to);
-            return EventResponse::REPAINT;
-        }
-        let event = offset_pointer_event(event, 0.0, self.scroll_y);
-        self.child.on_event(&event, ctx)
     }
 }
 
@@ -197,17 +293,7 @@ impl Widget for ScrollView {
                 });
             });
         });
-        if let Some(thumb) = self.thumb() {
-            let width = if self.thumb_hovered || self.drag.is_some() {
-                BAR
-            } else {
-                4.0
-            };
-            let t = ctx.theme.text_tertiary;
-            let at = Rect::new(thumb.right - width, thumb.top, thumb.right, thumb.bottom);
-            ctx.canvas
-                .fill_rounded_rect(at, width / 2.0, Color::new(t.r, t.g, t.b, 0.6));
-        }
+        self.bar.paint(ctx, self.span());
     }
 
     fn access(&self, out: &mut Vec<AccessNode>) {
@@ -223,7 +309,8 @@ impl Widget for ScrollView {
         if !self.bounds.contains(x, y) {
             return None;
         }
-        if self.track().is_some_and(|t| t.contains(x, y)) || !self.viewport().contains(x, y) {
+        if self.span().track().is_some_and(|t| t.contains(x, y)) || !self.viewport().contains(x, y)
+        {
             return Some(self.id);
         }
         self.child.hit_test(x, y + self.scroll_y).or(Some(self.id))
@@ -249,71 +336,40 @@ impl Widget for ScrollView {
     }
 
     fn on_event(&mut self, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {
-        match *event {
-            Event::MouseWheel { delta, x, y } => {
-                // What is under the pointer (the notes box) takes the wheel first.
-                let inner = Event::MouseWheel {
-                    delta,
-                    x,
-                    y: y + self.scroll_y,
-                };
-                let response = self.child.on_event(&inner, ctx);
-                if response.handled {
-                    response
-                } else if self.move_to(self.scroll_y - delta as f32 / 120.0 * NOTCH) {
-                    EventResponse::REPAINT
-                } else {
-                    EventResponse::IGNORED
-                }
-            }
-            Event::MouseDown {
-                button: MouseButton::Left,
+        if let Event::MouseWheel { delta, x, y } = *event {
+            // What is under the pointer (the notes box) takes the wheel first.
+            let inner = Event::MouseWheel {
+                delta,
                 x,
-                y,
-                ..
-            } => self.down(event, x, y, ctx),
-            Event::MouseMove { x, y } => {
-                if let Some((from, offset)) = self.drag {
-                    if let (Some(track), Some(thumb)) = (self.track(), self.thumb()) {
-                        let travel = (track.height() - thumb.height()).max(1.0);
-                        if self.move_to(offset + (y - from) / travel * self.max_scroll()) {
-                            return EventResponse::REPAINT;
-                        }
-                    }
-                    return EventResponse::HANDLED;
-                }
-                let over = self.thumb().is_some_and(|t| t.contains(x, y));
-                let changed = over != std::mem::replace(&mut self.thumb_hovered, over);
-                let mut response = if changed {
-                    EventResponse::IGNORED.with_repaint()
-                } else {
-                    EventResponse::IGNORED
-                };
-                if !over {
-                    let inner = offset_pointer_event(event, 0.0, self.scroll_y);
-                    response = response.merge(self.child.on_event(&inner, ctx));
-                }
+                y: y + self.scroll_y,
+            };
+            let response = self.child.on_event(&inner, ctx);
+            return if response.handled {
                 response
-            }
-            Event::MouseUp {
-                button: MouseButton::Left,
-                ..
-            } if self.drag.is_some() => {
-                self.drag = None;
-                EventResponse::REPAINT.with_release_capture()
-            }
-            Event::MouseLeave => {
-                if std::mem::take(&mut self.thumb_hovered) {
-                    EventResponse::IGNORED.with_repaint()
-                } else {
-                    EventResponse::IGNORED
-                }
-            }
-            _ => {
-                let inner = offset_pointer_event(event, 0.0, self.scroll_y);
-                self.child.on_event(&inner, ctx)
-            }
+            } else if self.move_to(self.scroll_y - delta as f32 / 120.0 * NOTCH) {
+                EventResponse::REPAINT
+            } else {
+                EventResponse::IGNORED
+            };
         }
+        let mut repaint = false;
+        match self.bar.event(event, self.span()) {
+            BarHit::Take => return EventResponse::REPAINT.with_capture(self.id),
+            BarHit::Release => return EventResponse::REPAINT.with_release_capture(),
+            BarHit::To(y) => {
+                self.move_to(y);
+                return EventResponse::REPAINT;
+            }
+            BarHit::Repaint if self.bar.dragging() || self.bar.hovered() => {
+                return EventResponse::IGNORED.with_repaint();
+            }
+            BarHit::Repaint => repaint = true,
+            BarHit::Pass => {}
+        }
+        let inner = offset_pointer_event(event, 0.0, self.scroll_y);
+        let mut response = self.child.on_event(&inner, ctx);
+        response.needs_repaint |= repaint;
+        response
     }
 
     fn dispatch_to(

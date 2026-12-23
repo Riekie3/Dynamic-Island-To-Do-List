@@ -7,6 +7,7 @@
 
 mod containers;
 mod host;
+mod list;
 mod scroll;
 mod show;
 
@@ -17,6 +18,7 @@ use containers::offset_pointer_event;
 pub use containers::{Border, BorderStyle, Grid, GridChild, Spacer, Stack, StackChild};
 pub(crate) use host::TOOLTIP_TIMER_ID;
 pub use host::WidgetHost;
+pub use list::{RowSource, VirtualList};
 pub use scroll::{SCROLL_GUTTER, ScrollRow, ScrollView};
 pub use show::Show;
 
@@ -415,6 +417,8 @@ pub struct EventCtx<'a> {
     pub focused: Option<WidgetId>,
     pub hovered: Option<WidgetId>,
     pub captured: Option<WidgetId>,
+    /// The keyboard was used last.
+    pub keyboard: bool,
 }
 
 impl EventCtx<'_> {

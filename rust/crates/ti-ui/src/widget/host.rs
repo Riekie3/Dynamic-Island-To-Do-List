@@ -622,6 +622,7 @@ impl WidgetHost {
             focused: self.focused,
             hovered: self.hovered,
             captured: self.captured,
+            keyboard: self.keyboard,
         }
     }
 }

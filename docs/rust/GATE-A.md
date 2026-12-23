@@ -30,6 +30,12 @@ Windows is set on this PC. With the idle movements held off, Rust uses 16 ms in 
 window is painted again in software for every step of a mascot movement. Step R5.7 (quiet at rest) is the place for it.
 The panel is still empty, so memory and speed with tasks on screen are not known yet.
 
+**Memory over a longer run (added later):** 15 minutes of `--demo cycle:600`, private memory each minute:
+33.6, 35.0, 36.7, 38.3, 38.4, 38.4, 38.7, 38.9, 38.9, 39.0, 39.0, 38.9, 38.9, 39.1, 40.2 MB. It climbs for about four
+minutes, then stays near 39 MB (+1.8 MB over the last eleven minutes), so it is not growing without end. Handles
+crept from 264 to 285, threads stayed 20 to 22. These numbers are with full motion and are higher than the rest
+measurements above; the last minute's step and the handle creep are worth watching again with real rows (R4).
+
 ## What works
 
 The program starts, shows the island where the C# app does, with the same faces and info pill, follows the brain's
