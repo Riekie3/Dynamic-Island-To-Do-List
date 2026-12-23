@@ -1,4 +1,4 @@
-# Checks the rebuild: formatting, warnings, Rust tests, the C# brain and the bridge scenarios. Ends with ALL GREEN.
+﻿# Checks the rebuild: formatting, warnings, Rust tests, the C# brain and the bridge scenarios. Ends with ALL GREEN.
 #   -Full     also builds the C# solution and runs its 962 tests
 #   -Release  also builds both halves for release (rust\target\release)
 param([switch]$Full, [switch]$Release)
@@ -48,7 +48,13 @@ $brain = Start-Step 'brain' dotnet "publish `"$rust\brain`" -c Release -p:TestBu
 $clippy = Start-Step 'clippy' cargo "clippy --workspace --all-targets $manifest -- -D warnings"
 Wait-Step $brain
 Wait-Step $clippy
-Wait-Step (Start-Step 'rust-tests' cargo "test --workspace $manifest")
+# The window tests run on a desktop that is never shown, so nothing appears on the screen. One of them paints a framed
+# window (also never shown), which fails there: it runs by itself on the normal desktop.
+$log = Join-Path $logs 'rust-tests.out.txt'
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\hidden.ps1" -Command "cargo test --workspace $manifest -- --skip a_framed_window" -Log $log -Folder $repo
+if ($LASTEXITCODE) { Get-Content $log | Select-Object -Last 60; throw 'rust-tests failed' }
+"ok   rust-tests  ($([int]$clock.Elapsed.TotalSeconds) s)"
+Wait-Step (Start-Step 'framed-window-test' cargo "test -p ti-ui --lib a_framed_window $manifest")
 
 Copy-Brain "$target\brain" "$target\debug", "$target\debug\examples"
 if (Test-Path "$rust\crates\ti-bridge\examples\scenarios\main.rs") {
