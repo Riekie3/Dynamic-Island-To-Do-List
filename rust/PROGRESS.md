@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 1, step R0.2**
+**Next: session 1, step R0.3**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -17,7 +17,7 @@ Nothing built yet. Installed on this PC: Rust 1.100.1, .NET 10 SDK, Visual Studi
 | Session | Step | What | Status | Notes (tests, what you saw) |
 |---|---|---|---|---|
 | 1 | R0.1 | Both halves build together | done | `check.ps1 -Full` green (719 + 243 C# tests); exe shows RieSources, TaskIsland 2.0.0 |
-| 1 | R0.2 | Reference pictures | todo | |
+| 1 | R0.2 | Reference pictures | done | 42 C# pictures in `rust/shots/` (135 s); opened panel, edit, lists settings: made-up tasks show |
 | 1 | R0.3 | Copy the GlassFolders code | todo | |
 | 2 | R1.1 | ★ The connection | todo | |
 | 2 | R1.2 | ★ Start as the app does | todo | |
