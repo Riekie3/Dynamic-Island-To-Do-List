@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 11 (R5.1 to R5.4), when the owner starts it**
+**Next: session 12 (R5.5 to R5.7)**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,8 +10,7 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 10 done and reviewed by Opus (Gate A and Midway); every finding is fixed, see "After the review" in
-`docs/rust/MIDWAY.md`. Next is session 11 (R5.1 to R5.4).
+Sessions 1 to 11 done. Next is session 12 (R5.5 to R5.7). Scripts can run unseen: `tools/hidden.ps1`.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
   borrowed while the brain works. Check with `tools/dialog-check.ps1`.
@@ -58,6 +57,10 @@ Sessions 1 to 10 done and reviewed by Opus (Gate A and Midway); every finding is
 | 10 | R4.7 | ★ Drag and drop | partly | panel/drag.rs + drag_view.rs. 7 unit tests; tools/drag-check.ps1 drags rows and chips in the running app by posted mouse messages (real mouse not moved) and passes; mid-drag pictures looked at. chipdrag/rowdrag NOT run (they move the real mouse and need the owner OK). The copy is drawn inside the panel (cut at its edge; no separate pop-up), appears without the pull-out bounce and vanishes without fading; scrolling near the list end not tried with a long list |
 | 10 | R4.8 | Keys and names | partly | panel/keys.rs. tools/names-check.ps1: no missing name for panel, steps, menus, clear-completed, This week; 23 differences left (see MIDWAY.md). Keyboard only, checked by tools/keys-check.ps1: add = type in the box, Enter; tick = Tab to the task, Space; edit = F2, type, Enter; reorder = Alt+Up / Alt+Down; delete = Delete; undo = Tab to Undo, Space. Ctrl+F search, Ctrl+D Today, Ctrl+0..9 and Ctrl+Tab lists, Esc closes one thing at a time |
 | 10 | **Midway check** | Report, then stop | done | Reviewed 2026-12-24, findings fixed. `docs/rust/MIDWAY.md`, "After the review" |
+| 11 | R5.1 | Reactions | done | app/window.rs: react, hidden window draws nothing. Which face and how long is the brain (the app's own C#); the order of faces was not compared with the C# app by a script |
+| 11 | R5.2 | Mouse | done | app/rules.rs: enter, leave, click, sliver as plain decisions, 5 tests; pictures info, peek match. Real hover and the sliver not watched by eye |
+| 11 | R5.3 | ★ Open and close | partly | ★ re-read. tools/quickopen-check.ps1: 40 quick rounds end at the right size, WM_CLOSE closes the panel only. Frames a second while moving still under 55 at worst (see MIDWAY.md). Toggle-from-tray comes with R6.2 |
+| 11 | R5.4 | ★ Reminder pill | partly | ★ re-read. app/alert.rs + island/alert.rs (3 tests). Old scripts snooze and p5f pass; p5a passes all but the tray balloon (R6.2); p5c needs tray and Settings (R6.2, R7). The queue behind a pill under the mouse has no test of its own. Each pill has its own number, so a button always acts on the pill that is shown |
 | 11 | R5.1 | Reactions | todo | |
 | 11 | R5.2 | Mouse | todo | |
 | 11 | R5.3 | ★ Open and close | todo | |

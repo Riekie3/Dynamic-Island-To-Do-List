@@ -652,13 +652,18 @@ fn panel(c: &mut Ctx) {
         Command::ReminderDone,
         Command::ReminderSnooze { choice: "OneHour" },
         Command::NotifyClicked,
-        Command::AlertAction { index: 7 },
+        Command::AlertAction { alert: 9, index: 7 },
+        Command::AlertHandedOver { alert: 9 },
+        Command::Interaction,
+        Command::Hover,
+        Command::FaceEnd,
+        Command::ShowList { id: None },
     ] {
         c.send(command);
     }
     c.check(
         "a button that is not there is logged",
-        c.log_text().contains("no reminder button 7"),
+        c.log_text().contains("no reminder button 9/7"),
     );
     c.check(
         "nothing went wrong after those",
@@ -782,6 +787,7 @@ fn lists(c: &mut Ctx) {
     let place = c.b().query(&Question::Place {
         expanded: false,
         open_up: false,
+        width: None,
     });
     c.check(
         "place gives rectangles",
@@ -791,6 +797,16 @@ fn lists(c: &mut Ctx) {
         left: -50.0,
         top: 3.0,
     });
+    let opening = c.b().query(&Question::Opening { height: 600.0 });
+    c.check(
+        "opening says which way and how tall",
+        opening.is_some_and(|v| v["open_up"].is_boolean() && v["limit"].as_f64() > Some(0.0)),
+    );
+    let width = c.b().query(&Question::AlertWidth);
+    c.check(
+        "the reminder pill has a width",
+        width.is_some_and(|v| v["width"].as_f64() > Some(100.0)),
+    );
     c.check(
         "snap sticks to an edge",
         snap.is_some_and(|v| v["ok"] == true && v["edge"] != "None"),
@@ -909,7 +925,14 @@ fn island(c: &mut Ctx) {
     c.check("a due task asks for the reminder pill", asked);
     let done = c.asked().iter().any(|a| matches!(a, Ask::Alert { buttons, .. } if buttons.first().is_some_and(|b| b.text == "Done")));
     c.check("with a Done button first", done);
-    c.send(Command::AlertAction { index: 0 });
+    let alert = c.asked().iter().find_map(|a| match a {
+        Ask::Alert { id, .. } => Some(*id),
+        _ => None,
+    });
+    c.send(Command::AlertAction {
+        alert: alert.unwrap_or_default(),
+        index: 0,
+    });
     c.wait("done", |c| {
         !c.panel.rows.iter().any(|r| r.id == task && !r.done)
     });
@@ -1302,6 +1325,7 @@ fn place(c: &mut Ctx) {
     let reply = c.b().query(&Question::Place {
         expanded: false,
         open_up: false,
+        width: None,
     });
     let ok = reply.is_some_and(|r| r["ok"] == true && r["compact_centre"].is_number());
     c.check("the brain places the island", ok);

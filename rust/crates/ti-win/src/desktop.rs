@@ -4,9 +4,9 @@
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, MB_ICONERROR, MB_OK,
-    MessageBoxW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowLongPtrW,
-    SetWindowPos,
+    GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
+    MB_ICONERROR, MB_OK, MessageBoxW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -18,6 +18,12 @@ pub fn pointer() -> (i32, i32) {
     // SAFETY: `at` is a valid out pointer; it stays (0, 0) when Windows refuses.
     let _ = unsafe { GetCursorPos(&mut at) };
     (at.x, at.y)
+}
+
+/// The window that has the keyboard, of any program.
+pub fn foreground() -> HWND {
+    // SAFETY: no arguments; only a handle comes back.
+    unsafe { GetForegroundWindow() }
 }
 
 pub fn window_rect(hwnd: HWND) -> PixelRect {

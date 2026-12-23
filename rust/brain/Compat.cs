@@ -361,11 +361,13 @@ namespace TaskIsland.App.Views
             Do(IsPaused ? "pause" : "resume");
         }
 
-        private IReadOnlyList<PillAction> _alertActions = [];
+        // Each pill that was accepted, until it is clicked or said elsewhere: one may wait behind another.
+        private readonly Dictionary<int, (TaskIsland.Core.Services.ReminderNotice Notice, IReadOnlyList<PillAction> Actions)> _alerts = [];
+        private int _lastAlert;
 
         public sealed record PillAction(string Text, string Name, Func<Task> Run, bool Primary = false);
 
-        /// <summary>A queued reminder pill that is now said by the panel instead. Rust raises it in step R5.4.</summary>
+        /// <summary>A queued reminder pill that is now said by the panel instead.</summary>
         public event Action<TaskIsland.Core.Services.ReminderNotice, IReadOnlyList<PillAction>>? AlertHandedToPanel;
 
         /// <summary>Offers the reminder to the island as a pill. The answer comes from Rust's window state, at once.</summary>
@@ -374,20 +376,31 @@ namespace TaskIsland.App.Views
             var buttons = new JsonArray();
             foreach (var a in actions ?? [])
                 buttons.Add((JsonNode)new JsonObject { ["text"] = a.Text, ["name"] = a.Name, ["primary"] = a.Primary });
+            int id = ++_lastAlert;
             var answer = Host.Ask(new JsonObject
             {
-                ["ask"] = "alert", ["title"] = notice.Title, ["text"] = notice.PillText, ["list"] = notice.ListId,
+                ["ask"] = "alert", ["id"] = id, ["title"] = notice.Title, ["text"] = notice.PillText, ["list"] = notice.ListId,
                 ["early"] = notice.Early, ["buttons"] = buttons,
             });
             if (answer["shown"]?.GetValue<bool>() != true) return false;
-            _alertActions = actions ?? [];
+            _alerts[id] = (notice, actions ?? []);
+            foreach (var old in _alerts.Keys.Where(k => k <= id - 16).ToList()) _alerts.Remove(old);
             return true;
         }
 
-        public void RunAlertAction(int index)
+        public void RunAlertAction(int alert, int index)
         {
-            if (index >= 0 && index < _alertActions.Count) _ = _alertActions[index].Run();
-            else Logging.FileLogger.Warn($"no reminder button {index}");
+            if (_alerts.TryGetValue(alert, out var a) && index >= 0 && index < a.Actions.Count)
+            {
+                _alerts.Remove(alert);
+                _ = a.Actions[index].Run();
+            }
+            else Logging.FileLogger.Warn($"no reminder button {alert}/{index}");
+        }
+
+        public void HandOverAlert(int alert)
+        {
+            if (_alerts.Remove(alert, out var a)) AlertHandedToPanel?.Invoke(a.Notice, a.Actions);
         }
 
         public void PulseReminder() => Do("pulse");

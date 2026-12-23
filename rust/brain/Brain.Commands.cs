@@ -178,11 +178,17 @@ public sealed partial class Brain
                 break;
             case "suppress": _director.SetSuppressed(Parse<Suppression>(Text("reason")), On()); break;
             case "request_face": _director.Request(Parse<Core.Mascot.Reaction>(Text("name"))); break;
+            // The mouse on the island (IslandWindow.xaml.cs: OnHostMouseEnter, Expand).
+            case "hover": if (_director.Current is null) _director.RequestHover(); break;
+            case "interaction": _director.NoteInteraction(); break;
+            case "face_end": _director.End(); break;
+            case "show_list": _vm.ShowList(c["id"] is { } list ? list.GetValue<long>() : null); break;
             case "toggle_pause": _window.TogglePause(); break;
             case "cancel_transient": _vm.CancelTransientUi(); break;
             case "panel_opened": _vm.PanelOpened(); break;
             case "save_position": SavePosition(Int("offset"), Int("top")); break;
-            case "alert_action": _window.RunAlertAction(Int("index")); break;
+            case "alert_action": _window.RunAlertAction(Int("alert"), Int("index")); break;
+            case "alert_handed_over": _window.HandOverAlert(Int("alert")); break;
             case "notify_clicked": _tray.Clicked(); break;
 
             // Settings.
@@ -203,6 +209,19 @@ public sealed partial class Brain
         }
     }
 
+    /// <summary>Reminder pill width in design units (IslandWindow.xaml.cs, which the island draws at 0.8 of this size).</summary>
+    private double AlertDesignWidth()
+    {
+        const double compactScale = 0.8;
+        double compact = Math.Min(_settings.NotchWidth + 200, 420);
+        var m = _positioner.Monitor;
+        if (m is null || _settings.ReminderAlertWidthPercent <= 0) return compact;
+        var edge = _positioner.LastPlacement?.Pill.Edge ?? Core.Services.IslandEdge.None;
+        double dip = Core.Services.IslandPlacement.AlertWidthDip(IslandPositioner.Bounds(m), m.Scale,
+            _settings.ReminderAlertWidthPercent, _settings.HorizontalOffset, IslandPositioner.PanelWidthDip, compact * compactScale, edge);
+        return Math.Round(dip / compactScale);
+    }
+
     public JsonNode Answer(JsonNode q)
     {
         string what = q["q"]!.GetValue<string>();
@@ -218,6 +237,14 @@ public sealed partial class Brain
                         foreach (var id in _vm.GroupIds(row.ListId, row.Priority)) ids.Add((JsonNode)id);
                     return new JsonObject { ["ids"] = ids };
                 }
+            case "opening":
+                {
+                    // Which way the panel opens, and how tall it may be there (IslandWindow.xaml.cs: Expand).
+                    double wanted = q["height"]!.GetValue<double>();
+                    bool up = _positioner.ShouldOpenUp(wanted);
+                    return new JsonObject { ["open_up"] = up, ["limit"] = _positioner.PanelHeightLimit(up, wanted) };
+                }
+            case "alert_width": return new JsonObject { ["width"] = AlertDesignWidth() };
             case "can_move_list":
                 return new JsonObject
                 {

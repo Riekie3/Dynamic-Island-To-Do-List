@@ -10,12 +10,14 @@ use std::time::Instant;
 use serde_json::{Value, json};
 use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
 use ti_ui::access::{AccessNode, Action, Role, Tree};
-use ti_ui::anim::{Ease, FRAME_TIMER_MS, Motion};
+use ti_ui::anim::{Animator, Ease, FRAME_TIMER_MS, Motion};
 use ti_ui::graphics::{Canvas, Color, Rect, Transform2D};
 use ti_ui::popup::{Date, Kind, MenuList, PopupEvent, Popups, Side, Spec, Surface};
 use ti_ui::theme::{ICON_FONTS, Theme};
 use ti_ui::widget::{Event as Input, WidgetId};
-use ti_ui::window::{LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions};
+use ti_ui::window::{
+    CursorKind, LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions,
+};
 use ti_win::PixelRect;
 use ti_win::desktop;
 use ti_win::message_window::{
@@ -23,7 +25,7 @@ use ti_win::message_window::{
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
+    WM_CLOSE, WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
     WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 use windows::core::{Result, w};
@@ -36,10 +38,19 @@ use crate::island::place::{self, Placement};
 use crate::options::Options;
 use crate::panel::{Act, DatePopup, MAX_HEIGHT, PanelView, format_day};
 
+mod alert;
+mod rules;
+mod window;
+
 const WM_SESSION_CHANGE: u32 = 0x02B1;
 const ANIM_TIMER: usize = 1;
 const SNAP_TIMER: usize = 2;
 const CYCLE_TIMER: usize = 3;
+const PEEK_TIMER: usize = 4;
+const ALERT_TIMER: usize = 5;
+const TUCK_TIMER: usize = 6;
+const COLLAPSE_TIMER: usize = 7;
+const PREWARM_TIMER: usize = 8;
 const PANEL_WIDTH: f32 = crate::panel::WIDTH;
 
 /// What the island window shows.
@@ -59,13 +70,75 @@ struct Scene {
     /// What a screen reader calls the island.
     name: String,
     scale: f32,
+    /// The panel is open (or about to).
+    expanded: bool,
+    /// The mouse is on the island.
+    inside: bool,
+    /// The reminder pill, while it shows.
+    alert: Option<alert::Pill>,
+    pointer: crate::island::alert::Pointer,
+    /// The top task's title and its list colour, while the pill shows it.
+    peek: Option<(String, String)>,
+    /// The slide of a tucked notch, the peek's crossfade and the small movements of the pill.
+    anim: Animator,
 }
 
 impl Scene {
+    /// How far the island is slid towards its edge.
+    fn tuck(&self) -> (f32, f32) {
+        let at = |key| self.anim.value(key) as f32;
+        (at(window::TUCK_X), at(window::TUCK_Y))
+    }
+
+    /// Whether a point of the window (DIPs) is on the island as it shows now.
+    fn on_island(&self, x: f32, y: f32) -> bool {
+        let (tx, ty) = self.tuck();
+        let r = self.host.island_rect();
+        x - tx >= r.left && x - tx < r.right && y - ty >= r.top && y - ty < r.bottom
+    }
+
+    /// Where the pill's design of width `design` lies in the window: its scale and its top left corner.
+    fn pill_place(&self, design: f32) -> (f32, f32, f32) {
+        let k = COMPACT_SCALE as f32;
+        let host_w = self.host.host_size().0 as f32;
+        let parts = self.host.content();
+        let (tx, ty) = self.tuck();
+        (
+            k,
+            (host_w - design * k) / 2.0 + parts.shift_x + tx,
+            parts.shift_y + ty,
+        )
+    }
+
+    /// The button of the reminder pill at a point of the window.
+    fn pill_button(&self, x: f32, y: f32) -> Option<usize> {
+        let pill = self.alert.as_ref()?;
+        let (k, left, top) = self.pill_place(pill.layout.size.0);
+        let (x, y) = ((x - left) / k, (y - top) / k);
+        pill.layout
+            .buttons
+            .iter()
+            .position(|r| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
+    }
+
     fn paint(&mut self, canvas: &mut Canvas<'_>) {
+        let (tx, ty) = self.tuck();
+        canvas.with_transform(Transform2D::translate(tx, ty), |c| self.paint_island(c));
+    }
+
+    fn paint_island(&mut self, canvas: &mut Canvas<'_>) {
         let height = self.panel_height;
         let origin = self.host.panel_origin(height);
         let (face, info, theme, icons) = (&self.face, &self.info, &self.theme, self.icons);
+        let value = |key, or| self.anim.value_or(key, or) as f32;
+        let moves = info::Motion {
+            slide: value(window::SLIDE, 0.0),
+            text_alpha: value(window::SLIDE_ALPHA, 1.0),
+            nudge: value(window::NUDGE, 0.0),
+            count: 1.0 - value(window::COUNT_OUT, 0.0),
+        };
+        let peek_in = value(window::PEEK_IN, 0.0);
+        let (pill, pointer, peek) = (self.alert.as_ref(), self.pointer, self.peek.as_ref());
         let panel = &mut self.panel;
         let host_w = self.host.host_size().0 as f32;
         let k = COMPACT_SCALE as f32;
@@ -79,9 +152,26 @@ impl Scene {
             canvas,
             theme,
             |c, parts| {
-                c.with_transform(place(info::SIZE.0, 0.0, parts), |c| {
-                    info::draw(c, theme, info, icons, parts.info);
-                });
+                if let Some(pill) = pill {
+                    c.with_transform(place(pill.layout.size.0, 0.0, parts), |c| {
+                        let content = crate::island::alert::Content {
+                            text: &pill.text,
+                            dot: pill.dot,
+                            width: pill.width,
+                            buttons: &pill.buttons,
+                        };
+                        let at = &pill.layout;
+                        crate::island::alert::draw(c, theme, &content, at, pointer, parts.info);
+                    });
+                } else {
+                    c.with_transform(place(info::SIZE.0, 0.0, parts), |c| {
+                        info::draw(c, theme, info, icons, moves, parts.info);
+                        if let Some((title, colour)) = peek {
+                            let dot = crate::panel::colour(colour);
+                            info::draw_peek(c, title, dot, peek_in * parts.info);
+                        }
+                    });
+                }
                 if parts.panel > 0.0 {
                     let all = parts.clip;
                     c.with_opacity_layer(parts.panel, all, |c| {
@@ -110,6 +200,17 @@ const WM_PANEL_ACTS: u32 = 0x8000 + 0x211;
 const WM_POPUP_NEWS: u32 = 0x8000 + 0x212;
 /// A key or character for the open pop-up: `wparam` is it, `lparam` 1 for a character.
 const WM_POPUP_KEY: u32 = 0x8000 + 0x213;
+/// The mouse came onto the resting island, or left it.
+const WM_ISLAND_ENTER: u32 = 0x8000 + 0x215;
+const WM_ISLAND_LEAVE: u32 = 0x8000 + 0x216;
+/// The open panel is no longer the active window.
+const WM_ISLAND_AWAY: u32 = 0x8000 + 0x217;
+/// Alt+F4: the panel closes, the program stays.
+const WM_ISLAND_CLOSE: u32 = 0x8000 + 0x218;
+/// A reminder pill was accepted.
+const WM_ISLAND_ALERT: u32 = 0x8000 + 0x219;
+/// A button of the reminder pill: `wparam` is its place.
+const WM_ISLAND_BUTTON: u32 = 0x8000 + 0x21a;
 /// Input changed something in the panel: screen readers are told.
 const WM_PANEL_ACCESS: u32 = 0x8000 + 0x21f;
 /// The panel's tooltip changed.
@@ -126,6 +227,41 @@ struct View {
 impl View {
     fn post(&self, message: u32, w: usize, l: isize) {
         let _ = post_message(self.main, message, WPARAM(w), LPARAM(l));
+    }
+
+    /// The mouse on the resting island: enter, leave and the pill's buttons.
+    fn island_mouse(&self, ctx: &WindowContext, at: Option<(f32, f32)>, pressed: Option<bool>) {
+        let Ok(mut scene) = self.scene.try_borrow_mut() else {
+            return;
+        };
+        if scene.expanded {
+            return;
+        }
+        let inside = at.is_some_and(|(x, y)| scene.on_island(x, y));
+        if inside != scene.inside {
+            scene.inside = inside;
+            let message = if inside {
+                WM_ISLAND_ENTER
+            } else {
+                WM_ISLAND_LEAVE
+            };
+            self.post(message, 0, 0);
+        }
+        let over = at.and_then(|(x, y)| scene.pill_button(x, y));
+        let held = pressed.unwrap_or(scene.pointer.pressed) && inside;
+        if (over, held) != (scene.pointer.over, scene.pointer.pressed) {
+            scene.pointer = crate::island::alert::Pointer {
+                over,
+                pressed: held,
+            };
+            if scene.alert.is_some() {
+                ctx.invalidate();
+            }
+        }
+    }
+
+    fn open(&self) -> bool {
+        self.scene.try_borrow().is_ok_and(|s| s.expanded)
     }
 
     /// Hands an event to the open panel; `point` is moved into the panel's own coordinates.
@@ -175,6 +311,7 @@ impl WindowHandler for View {
     }
 
     fn mouse_move(&mut self, ctx: &WindowContext, x: f32, y: f32) {
+        self.island_mouse(ctx, Some((x, y)), None);
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseMove { x, y });
     }
 
@@ -189,10 +326,14 @@ impl WindowHandler for View {
     }
 
     fn mouse_leave(&mut self, ctx: &WindowContext) {
+        self.island_mouse(ctx, None, Some(false));
         self.panel(ctx, None, |_, _| Input::MouseLeave);
     }
 
     fn mouse_down(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
+        if button == MouseButton::Left {
+            self.island_mouse(ctx, Some((x, y)), Some(true));
+        }
         let modifiers = ctx.modifiers();
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseDown {
             button,
@@ -203,6 +344,17 @@ impl WindowHandler for View {
     }
 
     fn mouse_up(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
+        if button == MouseButton::Left && !self.open() {
+            self.island_mouse(ctx, Some((x, y)), Some(false));
+            if let Ok(scene) = self.scene.try_borrow()
+                && scene.on_island(x, y)
+            {
+                match scene.pill_button(x, y) {
+                    Some(i) => self.post(WM_ISLAND_BUTTON, i, 0),
+                    None => self.post(WM_ISLAND_CLICK, 0, 0),
+                }
+            }
+        }
         let modifiers = ctx.modifiers();
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseUp {
             button,
@@ -247,6 +399,22 @@ impl WindowHandler for View {
         self.panel(ctx, None, |_, _| Input::Timer(id));
     }
 
+    fn deactivated(&mut self, _ctx: &WindowContext) {
+        self.post(WM_ISLAND_AWAY, 0, 0);
+    }
+
+    fn cursor_at(&self, x: f32, y: f32) -> CursorKind {
+        let over = self
+            .scene
+            .try_borrow()
+            .is_ok_and(|s| !s.expanded && s.pill_button(x, y).is_some());
+        if over {
+            CursorKind::Hand
+        } else {
+            CursorKind::Arrow
+        }
+    }
+
     fn raw_message(
         &mut self,
         _ctx: &WindowContext,
@@ -254,6 +422,10 @@ impl WindowHandler for View {
         wparam: WPARAM,
         _lparam: LPARAM,
     ) -> Option<LRESULT> {
+        if msg == WM_CLOSE {
+            self.post(WM_ISLAND_CLOSE, 0, 0);
+            return Some(LRESULT(0));
+        }
         (msg == ti_ui::popup::WM_POPUP).then(|| {
             self.post(WM_POPUP_NEWS, wparam.0, 0);
             LRESULT(0)
@@ -262,7 +434,14 @@ impl WindowHandler for View {
 
     fn accessibility(&mut self) -> Option<Tree> {
         let scene = self.scene.try_borrow().ok()?;
-        let island = scene.host.island_rect();
+        let (tx, ty) = scene.tuck();
+        let mut island = scene.host.island_rect();
+        island = Rect::new(
+            island.left + tx,
+            island.top + ty,
+            island.right + tx,
+            island.bottom + ty,
+        );
         let mut node = AccessNode::new(
             self.id,
             Role::Button,
@@ -283,6 +462,23 @@ impl WindowHandler for View {
                     b.right + origin.0,
                     b.bottom + origin.1,
                 );
+            }
+        }
+        if let Some(pill) = scene.alert.as_ref().filter(|_| !scene.expanded) {
+            let (k, left, top) = scene.pill_place(pill.layout.size.0);
+            for ((button, r), id) in pill.buttons.iter().zip(&pill.layout.buttons).zip(&pill.ids) {
+                let bounds = Rect::new(
+                    left + r.left * k,
+                    top + r.top * k,
+                    left + r.right * k,
+                    top + r.bottom * k,
+                );
+                nodes.push(AccessNode::new(
+                    *id,
+                    Role::Button,
+                    button.name.clone(),
+                    bounds,
+                ));
             }
         }
         nodes.insert(0, node);
@@ -310,6 +506,16 @@ impl WindowHandler for View {
             return;
         };
         let scene = &mut *scene;
+        let pill_button = scene
+            .alert
+            .as_ref()
+            .and_then(|p| p.ids.iter().position(|b| *b == id));
+        if let Some(i) = pill_button {
+            if action == Action::Click {
+                self.post(WM_ISLAND_BUTTON, i, 0);
+            }
+            return;
+        }
         let (repaint, acts) =
             scene
                 .panel
@@ -334,9 +540,11 @@ struct App {
     options: Options,
     motion: Motion,
     mascot: bool,
-    notch_width: f64,
     accent_windows: bool,
     light: bool,
+    living: window::Living,
+    alerts: alert::Alerts,
+    window_width: f64,
     sleepy: bool,
     expanded: bool,
     /// A `--demo` holds the island: the brain's faces are left out.
@@ -358,6 +566,10 @@ thread_local! {
     static TODO: RefCell<Vec<Todo>> = const { RefCell::new(Vec::new()) };
     static DIALOG_DEMO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DRAIN_LATER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A reminder may be a pill now: what [`ask`] answers without touching the program.
+    pub(super) static CAN_PILL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static INCOMING: RefCell<Vec<alert::Notice>> = const { RefCell::new(Vec::new()) };
+    static MAIN: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
 }
 
 /// What is done after the borrow of the program has ended, in this order.
@@ -432,7 +644,29 @@ fn ask(question: Ask) -> Answer {
                 choice: "exit".into(),
             }
         }
-        Ask::Alert { .. } => Answer::Alert { shown: false },
+        Ask::Alert {
+            id,
+            text,
+            list,
+            buttons,
+            ..
+        } => {
+            let shown = CAN_PILL.get();
+            if shown {
+                INCOMING.with_borrow_mut(|waiting| {
+                    waiting.push(alert::Notice {
+                        id,
+                        text,
+                        list,
+                        buttons,
+                    });
+                });
+                // Answered at once; the pill opens when the brain's call is over.
+                let main = HWND(MAIN.get() as *mut _);
+                let _ = post_message(main, WM_ISLAND_ALERT, WPARAM(0), LPARAM(0));
+            }
+            Answer::Alert { shown }
+        }
         #[cfg(any(debug_assertions, feature = "dev-tools"))]
         Ask::Confirm { .. } if DIALOG_DEMO.get() => {
             demo_dialog();
@@ -484,7 +718,18 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         WM_POPUP_KEY => with_app(|a| a.popup_key(w.0 as u32, l.0 != 0)),
         WM_PANEL_TIP => with_app(App::panel_tip),
         WM_TIMER if w.0 == CYCLE_TIMER => with_app(App::cycle),
+        WM_TIMER if w.0 == PEEK_TIMER => with_app(App::start_peek),
+        WM_TIMER if w.0 == ALERT_TIMER => with_app(App::alert_due),
+        WM_TIMER if w.0 == TUCK_TIMER => with_app(App::tuck_due),
+        WM_TIMER if w.0 == COLLAPSE_TIMER => with_app(App::auto_collapse_due),
+        WM_TIMER if w.0 == PREWARM_TIMER => with_app(App::prewarm),
         WM_ISLAND_CLICK => with_app(App::click),
+        WM_ISLAND_ENTER => with_app(App::mouse_entered),
+        WM_ISLAND_LEAVE => with_app(App::mouse_left),
+        WM_ISLAND_AWAY => with_app(App::deactivated),
+        WM_ISLAND_CLOSE => with_app(App::collapse),
+        WM_ISLAND_ALERT => with_app(App::alerts_asked),
+        WM_ISLAND_BUTTON => with_app(|a| a.alert_button(w.0)),
         WM_HOTKEY | WM_POWERBROADCAST | WM_DISPLAYCHANGE | WM_TIMECHANGE | WM_SETTINGCHANGE
         | WM_THEMECHANGED | WM_SESSION_CHANGE => {
             if let Some(b) = bridge {
@@ -551,6 +796,12 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         icons: ti_ui::text::installed_font(&ICON_FONTS),
         name: "TaskIsland".into(),
         scale: 1.0,
+        expanded: false,
+        inside: false,
+        alert: None,
+        pointer: crate::island::alert::Pointer::default(),
+        peek: None,
+        anim: Animator::new(),
     };
     scene
         .face
@@ -582,9 +833,11 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         options,
         motion: Motion::default(),
         mascot: true,
-        notch_width: 0.0,
         accent_windows: false,
         light: false,
+        living: window::Living::default(),
+        alerts: alert::Alerts::default(),
+        window_width: HOST_WIDTH,
         sleepy: false,
         expanded: false,
         held: false,
@@ -595,6 +848,7 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         frames: (0, Instant::now()),
         drawn: 0,
     };
+    MAIN.set(main.0 as isize);
     APP.set(Some(app));
     if let Some(delay) = APP.with_borrow(|a| {
         a.as_ref().and_then(|a| {
@@ -658,8 +912,28 @@ impl App {
             Event::Ready => self.ready = true,
             Event::Panel(panel) => {
                 let pill = panel.pill.clone();
+                self.living.top = pill
+                    .top_task
+                    .clone()
+                    .map(|title| (title, pill.top_task_color.clone()));
                 {
                     let mut scene = self.scene.borrow_mut();
+                    // A new count comes up from below once.
+                    if scene.info.text != pill.text
+                        && scene.host.state() == IslandState::Info
+                        && !self.motion.reduced
+                    {
+                        let fast = self.motion.fast.as_secs_f64() * 1000.0;
+                        let now = Instant::now();
+                        let slide = [(0.0, 6.0), (fast, 0.0)];
+                        scene
+                            .anim
+                            .keys(window::SLIDE, &slide, Ease::Decelerate, now);
+                        let alpha = [(0.0, 0.0), (fast, 1.0)];
+                        scene
+                            .anim
+                            .keys(window::SLIDE_ALPHA, &alpha, Ease::Decelerate, now);
+                    }
                     let theme = scene.theme;
                     scene.panel.update(*panel, &theme);
                     scene.info = Info {
@@ -667,7 +941,11 @@ impl App {
                         fraction: pill.fraction,
                         has_overdue: pill.has_overdue,
                     };
-                    if !self.expanded && scene.host.state() != IslandState::Reaction {
+                    if !self.expanded
+                        && scene.host.state() != IslandState::Reaction
+                        && scene.alert.is_none()
+                        && scene.peek.is_none()
+                    {
                         scene.name = format!("TaskIsland: {}", scene.info.text);
                     }
                 }
@@ -708,7 +986,12 @@ impl App {
                 self.scene.borrow_mut().panel.shake();
                 self.kick();
             }
-            Event::Face { name, small, ended } => {
+            Event::Face {
+                name,
+                small,
+                ended,
+                hover,
+            } => {
                 if small {
                     let face = if ended {
                         Some(Reaction::Neutral)
@@ -728,13 +1011,28 @@ impl App {
                     }
                     return;
                 }
-                // A small face is the one on the panel (phase 3).
                 if self.held || self.expanded {
                     return;
                 }
                 if ended {
-                    self.rest(true);
+                    self.living.face = None;
+                    // The reminder pill has the notch for its seconds.
+                    if self.alerts.shown() {
+                        return;
+                    }
+                    if self.living.hovering {
+                        self.info_pill();
+                    } else {
+                        self.rest(true);
+                    }
                 } else if let Some(reaction) = Reaction::from_name(&name) {
+                    if self.alerts.shown() {
+                        return;
+                    }
+                    self.living.face = Some(rules::Face {
+                        hover,
+                        laughing: reaction == Reaction::Laughing,
+                    });
                     self.react(reaction);
                 }
             }
@@ -782,6 +1080,8 @@ impl App {
                 }
             }
             Event::Exit { code } => quit(code),
+            Event::Window { action } => self.window_asked(&action),
+            Event::Open => self.open_from_outside(),
             _ => {}
         }
     }
@@ -794,7 +1094,15 @@ impl App {
         };
         let number = |key: &str| values.get(key).and_then(|v| v.parse::<f64>().ok());
         self.mascot = flag("MascotEnabled", true);
-        self.notch_width = number("NotchWidth").unwrap_or(self.notch_width);
+        let living = &mut self.living;
+        living.notch_width = number("NotchWidth").unwrap_or(living.notch_width);
+        living.peek_on_hover = flag("PeekOnHover", true);
+        living.always_show = flag("AlwaysShowNotch", true);
+        living.click_outside = flag("CollapseOnClickOutside", true);
+        living.auto_collapse_s = number("AutoCollapseSeconds").unwrap_or(0.0).max(0.0) as u32;
+        self.alerts.enabled = flag("ReminderPillAlert", true);
+        self.alerts.blink = flag("ReminderBlink", true);
+        self.alerts.percent = number("ReminderAlertWidthPercent").unwrap_or(50.0) as i32;
         self.accent_windows = values.get("AccentSource").is_some_and(|v| v == "Windows");
         {
             let mut scene = self.scene.borrow_mut();
@@ -813,6 +1121,9 @@ impl App {
                 .set_look(self.mascot, drop_down, compact, &theme);
         }
         self.theme();
+        if self.shown {
+            self.tell_state();
+        }
     }
 
     fn theme(&mut self) {
@@ -832,9 +1143,11 @@ impl App {
 
     /// Asks the brain where the window goes and puts it there.
     fn place(&mut self) {
+        let large = self.living.large;
         let reply: Option<Value> = self.bridge.query(&Question::Place {
-            expanded: self.expanded,
-            open_up: false,
+            expanded: large,
+            open_up: self.living.open_up,
+            width: (self.window_width > HOST_WIDTH).then_some(self.window_width),
         });
         let Some(placement) = reply.as_ref().and_then(Placement::from_reply) else {
             return;
@@ -863,83 +1176,25 @@ impl App {
         self.shown = true;
         self.place();
         self.rest(false);
-        self.window.show_no_activate();
-        desktop::reassert_topmost(self.window.hwnd());
+        self.apply_visibility();
+        set_timer(self.main, PREWARM_TIMER, 1000);
     }
 
-    /// `AnimateToRest`: the small face, or the count when the mascot is off.
-    fn rest(&mut self, animate: bool) {
-        let d = if animate {
-            self.motion.collapse
-        } else {
-            std::time::Duration::ZERO
-        };
-        let now = Instant::now();
-        {
-            let mut scene = self.scene.borrow_mut();
-            scene.name = format!("TaskIsland: {}", scene.info.text);
-            let (state, w, h) = if self.mascot {
-                scene
-                    .face
-                    .show_mini(self.sleepy, animate, Some(d), self.motion.reduced, now);
-                (IslandState::Mini, 120.0, 32.0)
-            } else {
-                (IslandState::Info, self.notch_width, 36.0)
-            };
-            scene.host.animate_to(state, w, h, d, Ease::Accelerate, now);
+    /// Lays the panel out once while the island rests, so the first opening does not wait for new text.
+    fn prewarm(&mut self) {
+        kill_timer(self.main, PREWARM_TIMER);
+        if !self.expanded && !self.scene.borrow().host.is_animating() {
+            self.layout_panel();
         }
-        self.kick();
-    }
-
-    fn react(&mut self, reaction: Reaction) {
-        let now = Instant::now();
-        {
-            let mut scene = self.scene.borrow_mut();
-            let from_mini = scene.host.state() == IslandState::Mini;
-            scene.name = reaction.describe().into();
-            if scene.host.state() != IslandState::Reaction {
-                scene.host.animate_to(
-                    IslandState::Reaction,
-                    232.0,
-                    56.0,
-                    self.motion.expand,
-                    Ease::Decelerate,
-                    now,
-                );
-            }
-            let arrive = from_mini.then_some(self.motion.expand);
-            scene
-                .face
-                .show(reaction, true, arrive, self.motion.reduced, now);
-        }
-        self.kick();
-    }
-
-    fn info_pill(&mut self) {
-        let width = self.notch_width;
-        {
-            let mut scene = self.scene.borrow_mut();
-            scene.name = format!("TaskIsland: {}", scene.info.text);
-        }
-        self.scene.borrow_mut().host.animate_to(
-            IslandState::Info,
-            width,
-            36.0,
-            self.motion.expand,
-            Ease::Decelerate,
-            Instant::now(),
-        );
-        self.kick();
     }
 
     /// The panel's height on this monitor; lays it out.
     fn layout_panel(&mut self) -> f64 {
-        let limit = self
-            .placement
-            .map_or(MAX_HEIGHT, |p| {
-                (f64::from(p.window.height) / p.scale) as f32
-            })
-            .min(MAX_HEIGHT);
+        let limit = if self.living.limit > 0.0 {
+            self.living.limit.min(MAX_HEIGHT)
+        } else {
+            MAX_HEIGHT
+        };
         let mut scene = self.scene.borrow_mut();
         let theme = scene.theme;
         scene.panel_height = scene.panel.layout(limit);
@@ -1182,87 +1437,18 @@ impl App {
         }
     }
 
-    /// The brain is told first: what it has to say (a question, a note, a bar that is out of date) is then in the panel
-    /// from its first picture on.
-    fn expand(&mut self) {
-        self.expanded = true;
-        self.send(&Command::PanelOpened);
-        self.then(Self::open_panel);
-    }
-
-    fn open_panel(&mut self) {
-        if !self.expanded {
-            return;
-        }
-        self.scene.borrow_mut().name = "TaskIsland: to-do panel".into();
-        place::set_no_activate(self.window.hwnd(), false);
-        self.place();
-        self.scene.borrow_mut().panel.set_motion(
-            self.motion.reduced,
-            self.motion.fast,
-            self.motion.normal,
-        );
-        let height = self.layout_panel();
-        desktop::bring_to_foreground(self.window.hwnd());
-        {
-            let mut scene = self.scene.borrow_mut();
-            let theme = scene.theme;
-            scene.panel.focus_quick_add(&theme);
-        }
-        self.scene.borrow_mut().host.animate_to(
-            IslandState::Panel,
-            f64::from(PANEL_WIDTH),
-            height,
-            self.motion.expand,
-            Ease::Decelerate,
-            Instant::now(),
-        );
-        self.kick();
-    }
-
-    fn collapse(&mut self) {
-        self.scene
-            .borrow_mut()
-            .host
-            .show_shadow(false, std::time::Duration::ZERO, Instant::now());
-        self.expanded = false;
-        self.scene.borrow_mut().panel.cancel_drag();
-        self.window.release_mouse();
-        let left = self.scene.borrow_mut().panel.finish_leaving();
-        if !left.is_empty() {
-            self.scene.borrow_mut().acts.extend(left);
-            let _ = post_message(self.main, WM_PANEL_ACTS, WPARAM(0), LPARAM(0));
-        }
-        self.popups.close();
-        self.popups.hide_tooltip();
-        self.scene.borrow_mut().popup_open = false;
-        self.rest(true);
-        if !self.scene.borrow().host.is_animating() {
-            self.shrink();
-        }
-    }
-
-    /// A click on the resting island (the mouse comes with phase 5).
-    fn click(&mut self) {
-        if !self.expanded {
-            self.expand();
-        }
-    }
-
-    /// The window gets small again once the panel is gone.
-    fn shrink(&mut self) {
-        place::set_no_activate(self.window.hwnd(), true);
-        self.place();
-    }
-
     /// Redraws, and runs the frame timer while something moves.
     fn kick(&mut self) {
         let moving = {
             let mut scene = self.scene.borrow_mut();
             let panel = scene.panel.needs_frames();
-            panel || scene.host.needs_frames() || scene.face.needs_frames()
+            panel
+                || scene.host.needs_frames()
+                || scene.face.needs_frames()
+                || scene.anim.is_active()
         };
-        if moving {
+        // While hidden nothing moves and no picture is made.
+        if moving && (self.living.visible || !self.shown) {
             set_timer(self.main, ANIM_TIMER, FRAME_TIMER_MS);
         } else {
             kill_timer(self.main, ANIM_TIMER);
@@ -1283,6 +1469,8 @@ impl App {
             let mut scene = self.scene.borrow_mut();
             let finished = scene.host.tick(now);
             scene.face.tick(now);
+            scene.anim.tick(now);
+            let slid = !scene.anim.take_changed().is_empty();
             let after = scene.panel.tick(now);
             if !after.is_empty() {
                 scene.acts.extend(after);
@@ -1290,10 +1478,13 @@ impl App {
             }
             let panel = self.expanded && scene.panel.needs_frames();
             // Both are asked, so that neither keeps an old answer.
-            let island = scene.host.take_changed() | scene.face.take_changed();
+            let island = scene.host.take_changed() | scene.face.take_changed() | slid;
             (
                 finished,
-                panel || scene.host.needs_frames() || scene.face.needs_frames(),
+                panel
+                    || scene.host.needs_frames()
+                    || scene.face.needs_frames()
+                    || scene.anim.is_active(),
                 scene.host.is_animating(),
                 // The last picture of a movement of the panel comes when it no longer needs frames.
                 self.expanded || finished || island,
@@ -1322,11 +1513,12 @@ impl App {
                 self.kick();
                 return;
             }
-            if self
-                .placement
-                .is_some_and(|p| f64::from(p.window.height) / p.scale > 64.5)
-            {
+            if self.living.large {
                 self.shrink();
+            } else {
+                self.alert_arrived();
+                self.settled();
+                self.check_pointer();
             }
         }
         if !moving {
@@ -1351,8 +1543,12 @@ impl App {
             self.react(Reaction::Happy);
             self.send(&Command::SettingsOpen);
             self.send(&Command::Reset);
-        } else if lower == "info" || lower == "peek" {
+        } else if lower == "info" {
             self.info_pill();
+        } else if lower == "peek" {
+            self.info_pill();
+            self.living.hovering = true;
+            self.start_peek();
         } else if lower == "edit" {
             self.expand();
             self.then(|app| {

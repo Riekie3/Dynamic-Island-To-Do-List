@@ -224,9 +224,24 @@ pub enum Command<'a> {
     DeleteList {
         id: i64,
     },
-    /// A button on the reminder pill, by its position.
+    /// A button on the reminder pill: which pill, and the button's position.
     AlertAction {
+        alert: i32,
         index: i32,
+    },
+    /// A reminder that was waiting behind the pill when the panel opened: the panel says it instead.
+    AlertHandedOver {
+        alert: i32,
+    },
+    /// The mouse came onto the small face.
+    Hover,
+    /// The mouse was used on the island: the companion is awake.
+    Interaction,
+    /// Ends the face that is showing.
+    FaceEnd,
+    /// The panel is to open on this list (`None`: where it was).
+    ShowList {
+        id: Option<i64>,
     },
     /// The tray balloon was clicked.
     NotifyClicked,
@@ -263,10 +278,19 @@ pub enum Question<'a> {
         id: i64,
         direction: i32,
     },
+    /// Which way the panel opens, and how tall it may be there (DIPs).
+    Opening {
+        height: f64,
+    },
+    /// Width of the reminder pill, in the island's design units.
+    AlertWidth,
     /// Where the window and the pill go; physical pixels, the pill in DIPs.
     Place {
         expanded: bool,
         open_up: bool,
+        /// A wider window, for the reminder pill (DIPs).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        width: Option<f64>,
     },
     /// Where a dragged pill would land.
     Snap {
@@ -297,6 +321,9 @@ pub enum Event {
         name: String,
         small: bool,
         ended: bool,
+        /// It is the face for the mouse, not one that popped up.
+        #[serde(default)]
+        hover: bool,
     },
     Sleepy {
         on: bool,
@@ -709,6 +736,7 @@ pub enum Ask {
     },
     /// Show this reminder as a pill? Answer from the window state at once, without a message loop.
     Alert {
+        id: i32,
         title: String,
         text: String,
         list: Option<i64>,

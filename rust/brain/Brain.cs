@@ -28,7 +28,11 @@ public sealed partial class Brain
     private void HookIsland()
     {
         _director.ReactionStarted += (reaction, small) =>
-            Send(new JsonObject { ["ev"] = "face", ["name"] = reaction.ToString(), ["small"] = small, ["ended"] = false });
+            Send(new JsonObject
+            {
+                ["ev"] = "face", ["name"] = reaction.ToString(), ["small"] = small, ["ended"] = false,
+                ["hover"] = _director.CurrentIsHover, // a click on a face that popped up by itself makes it laugh
+            });
         _director.ReactionEnded += small =>
             Send(new JsonObject { ["ev"] = "face", ["name"] = "", ["small"] = small, ["ended"] = true });
         _director.SleepyChanged += on => Send(new JsonObject { ["ev"] = "sleepy", ["on"] = on });

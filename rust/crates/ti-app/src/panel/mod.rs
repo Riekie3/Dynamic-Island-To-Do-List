@@ -12,6 +12,7 @@ mod quick;
 mod root;
 mod rows;
 mod switcher;
+pub use switcher::colour;
 mod widgets;
 
 use std::collections::HashMap;
@@ -21,7 +22,7 @@ use ti_bridge::{Command, Panel};
 use ti_ui::access::Action;
 use ti_ui::anim::Ease;
 use ti_ui::controls::EditCommand;
-use ti_ui::graphics::{Canvas, Transform2D};
+use ti_ui::graphics::{Canvas, Color, Transform2D};
 use ti_ui::theme::Theme;
 use ti_ui::widget::{Constraints, Event, Widget, WidgetHost, WidgetId};
 use ti_ui::window::{CursorKind, WindowContext};
@@ -487,6 +488,19 @@ impl PanelView {
     }
 
     /// The row whose edit form is open.
+    /// Someone is typing or a card or the edit form is open: the panel must not close by itself.
+    pub fn busy(&mut self) -> bool {
+        self.data.card.is_some()
+            || self.editing().is_some()
+            || !self.root().quick.text.text().is_empty()
+    }
+
+    /// The colour of a list, as its chip has it.
+    pub fn list_colour(&self, id: i64) -> Option<Color> {
+        let chip = self.data.chips.iter().find(|c| c.id == id && !c.built_in)?;
+        Some(colour(&chip.color))
+    }
+
     fn editing(&self) -> Option<i64> {
         self.data
             .rows
