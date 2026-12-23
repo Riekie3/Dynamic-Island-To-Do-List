@@ -7,6 +7,7 @@
 
 mod containers;
 mod host;
+mod show;
 
 use std::any::Any;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub use containers::{Border, BorderStyle, Grid, GridChild, ScrollView, Spacer, Stack, StackChild};
 pub(crate) use host::TOOLTIP_TIMER_ID;
 pub use host::WidgetHost;
+pub use show::Show;
 
 use crate::graphics::{Canvas, Rect};
 use crate::theme::Theme;
@@ -228,6 +230,13 @@ pub struct ActionId(pub u32);
 /// A click (or Space or Enter) on a widget with this action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clicked(pub ActionId);
+
+/// One place the keyboard focus can be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FocusStop {
+    pub id: WidgetId,
+    pub group: Option<u32>,
+}
 
 /// Input event dispatched through the widget tree.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -451,9 +460,13 @@ pub trait Widget: Any {
         None
     }
 
-    fn collect_focusable(&self, out: &mut Vec<WidgetId>) {
+    /// The Tab order: containers add their children's, in order.
+    fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         if self.enabled() && self.focusable() {
-            out.push(self.id());
+            out.push(FocusStop {
+                id: self.id(),
+                group: self.group(),
+            });
         }
     }
 

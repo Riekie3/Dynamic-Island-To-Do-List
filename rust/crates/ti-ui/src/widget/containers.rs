@@ -8,8 +8,8 @@ use crate::theme::Theme;
 use crate::window::{CursorKind, MouseButton};
 
 use super::{
-    Align, Constraints, Edges, Event, EventCtx, EventResponse, Orientation, PaintCtx, Size,
-    TrackSize, Widget, WidgetId,
+    Align, Constraints, Edges, Event, EventCtx, EventResponse, FocusStop, Orientation, PaintCtx,
+    Size, TrackSize, Widget, WidgetId,
 };
 
 fn offset_pointer_event(event: &Event, dx: f32, dy: f32) -> Event {
@@ -529,7 +529,7 @@ impl Widget for Stack {
         None
     }
 
-    fn collect_focusable(&self, out: &mut Vec<WidgetId>) {
+    fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         for child in &self.children {
             child.widget.collect_focusable(out);
         }
@@ -915,7 +915,7 @@ impl Widget for Grid {
         None
     }
 
-    fn collect_focusable(&self, out: &mut Vec<WidgetId>) {
+    fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         for child in &self.children {
             child.widget.collect_focusable(out);
         }
@@ -1218,7 +1218,7 @@ impl Widget for Border {
         None
     }
 
-    fn collect_focusable(&self, out: &mut Vec<WidgetId>) {
+    fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         if let Some(child) = &self.child {
             child.collect_focusable(out);
         }
@@ -1474,7 +1474,7 @@ impl Widget for ScrollView {
         self.child.tooltip(x, y + self.scroll_y)
     }
 
-    fn collect_focusable(&self, out: &mut Vec<WidgetId>) {
+    fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         self.child.collect_focusable(out);
     }
 

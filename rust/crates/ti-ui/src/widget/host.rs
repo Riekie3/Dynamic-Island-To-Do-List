@@ -1,7 +1,7 @@
 //! Root widget tree host managing layout, focus, hover, pointer capture,
 //! keyboard Tab cycling, and themed tooltips.
 
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_LEFT, VK_RIGHT, VK_TAB, VK_UP};
 
 use crate::graphics::{Canvas, Rect};
 use crate::theme::Theme;
@@ -9,7 +9,8 @@ use crate::tooltip::{paint_tooltip, tooltip_size};
 use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
 
 use super::{
-    Clicked, Constraints, Event, EventCtx, EventResponse, PaintCtx, Size, Widget, WidgetId,
+    Clicked, Constraints, Event, EventCtx, EventResponse, FocusStop, PaintCtx, Size, Widget,
+    WidgetId,
 };
 
 /// Timer ID used by [`WidgetHost`] for hover tooltip appearance.
@@ -30,6 +31,8 @@ pub struct WidgetHost {
     tooltip_visible: bool,
     clicked: Vec<Clicked>,
     keyboard: bool,
+    /// The Tab order of the last layout, to find a neighbour when the focused widget goes.
+    order: Vec<FocusStop>,
 }
 
 impl WidgetHost {
@@ -46,6 +49,7 @@ impl WidgetHost {
             tooltip_visible: false,
             clicked: Vec::new(),
             keyboard: false,
+            order: Vec::new(),
         }
     }
 
@@ -93,6 +97,60 @@ impl WidgetHost {
         let size = Size::new(rect.width().max(0.0), rect.height().max(0.0));
         let _ = self.root.measure(Constraints::tight(size));
         self.root.arrange(rect);
+        self.keep_focus();
+    }
+
+    /// After the tree changed: when the focused widget is gone or hidden, the next one of the old order that is still
+    /// there takes over, else the one before it.
+    fn keep_focus(&mut self) {
+        let now = self.focus_order();
+        let old = std::mem::replace(&mut self.order, now);
+        let Some(id) = self.focused else { return };
+        if self.order.iter().any(|s| s.id == id) {
+            return;
+        }
+        let there = |s: &&FocusStop| self.order.iter().any(|n| n.id == s.id);
+        let next = old.iter().position(|s| s.id == id).and_then(|i| {
+            old[i + 1..]
+                .iter()
+                .find(there)
+                .or_else(|| old[..i].iter().rev().find(there))
+                .or_else(|| self.order.first())
+                .map(|s| s.id)
+        });
+        // The gone widget may be hidden rather than removed: it is told either way.
+        self.set_focus(next, None, &Theme::dark());
+    }
+
+    fn focus_order(&self) -> Vec<FocusStop> {
+        let mut order = Vec::new();
+        self.root.collect_focusable(&mut order);
+        order
+    }
+
+    /// Arrow keys inside a radio group move the focus, wrapping around.
+    fn move_in_group(
+        &mut self,
+        vk: u32,
+        window: Option<&WindowContext>,
+        theme: &Theme,
+    ) -> Option<bool> {
+        let back = vk == u32::from(VK_LEFT.0) || vk == u32::from(VK_UP.0);
+        if !back && vk != u32::from(VK_RIGHT.0) && vk != u32::from(VK_DOWN.0) {
+            return None;
+        }
+        let order = self.focus_order();
+        let id = self.focused?;
+        let group = order.iter().find(|s| s.id == id)?.group?;
+        let members: Vec<WidgetId> = order
+            .iter()
+            .filter(|s| s.group == Some(group))
+            .map(|s| s.id)
+            .collect();
+        let at = members.iter().position(|&m| m == id)?;
+        let step = if back { members.len() - 1 } else { 1 };
+        let next = members[(at + step) % members.len()];
+        Some(self.set_focus(Some(next), window, theme))
     }
 
     /// Returns the pointer cursor shape for client point `(x, y)` in DIPs.
@@ -164,8 +222,7 @@ impl WidgetHost {
         window: Option<&WindowContext>,
         theme: &Theme,
     ) -> bool {
-        let mut order = Vec::new();
-        self.root.collect_focusable(&mut order);
+        let order: Vec<WidgetId> = self.focus_order().iter().map(|s| s.id).collect();
         if order.is_empty() {
             return false;
         }
@@ -244,6 +301,7 @@ impl WidgetHost {
                 }
             }
             Event::MouseDown { x, y, .. } | Event::MouseDoubleClick { x, y, .. } => {
+                needs_repaint |= std::mem::take(&mut self.keyboard);
                 if self.tooltip_visible {
                     self.tooltip_visible = false;
                     needs_repaint = true;
@@ -260,10 +318,8 @@ impl WidgetHost {
                 // If the widget didn't explicitly request/release focus, clicking
                 // non-focusable space clears focus from any previously focused control.
                 if explicit_focus.is_none() && !release_focus {
-                    let mut focusables = Vec::new();
-                    self.root.collect_focusable(&mut focusables);
                     if let Some(hit_id) = hit
-                        && focusables.contains(&hit_id)
+                        && self.focus_order().iter().any(|s| s.id == hit_id)
                     {
                         needs_repaint |= self.set_focus(Some(hit_id), window, theme);
                     } else if self.focused.is_some() {
@@ -281,6 +337,7 @@ impl WidgetHost {
                 needs_repaint |= self.apply_response(resp, window, theme);
             }
             Event::KeyDown { vk, modifiers } => {
+                needs_repaint |= !std::mem::replace(&mut self.keyboard, true);
                 let mut handled = false;
                 if let Some(target) = self.focused {
                     let mut ctx = self.event_ctx(window, theme);
@@ -289,8 +346,12 @@ impl WidgetHost {
                         needs_repaint |= self.apply_response(resp, window, theme);
                     }
                 }
-                if !handled && vk == VK_TAB.0 as u32 {
-                    needs_repaint |= self.cycle_focus(modifiers.shift, window, theme);
+                if !handled {
+                    if vk == u32::from(VK_TAB.0) {
+                        needs_repaint |= self.cycle_focus(modifiers.shift, window, theme);
+                    } else if let Some(moved) = self.move_in_group(vk, window, theme) {
+                        needs_repaint |= moved;
+                    }
                 }
             }
             Event::KeyUp { .. } | Event::Char(_) => {
@@ -416,7 +477,7 @@ impl WidgetHost {
         let modifiers = Modifiers::current();
         let ev = Event::KeyDown { vk, modifiers };
         let mut handled = false;
-        let mut needs_repaint = false;
+        let mut needs_repaint = !std::mem::replace(&mut self.keyboard, true);
         if let Some(target) = self.focused {
             let mut ectx = self.event_ctx(Some(ctx), theme);
             if let Some(resp) = self.root.dispatch_to(target, &ev, &mut ectx) {
@@ -424,9 +485,14 @@ impl WidgetHost {
                 needs_repaint |= self.apply_response(resp, Some(ctx), theme);
             }
         }
-        if !handled && vk == VK_TAB.0 as u32 {
-            needs_repaint |= self.cycle_focus(modifiers.shift, Some(ctx), theme);
-            handled = true;
+        if !handled {
+            if vk == u32::from(VK_TAB.0) {
+                needs_repaint |= self.cycle_focus(modifiers.shift, Some(ctx), theme);
+                handled = true;
+            } else if let Some(moved) = self.move_in_group(vk, Some(ctx), theme) {
+                needs_repaint |= moved;
+                handled = true;
+            }
         }
         if needs_repaint {
             ctx.invalidate();
@@ -559,6 +625,9 @@ impl WidgetHost {
         }
     }
 }
+
+#[cfg(test)]
+mod focus_tests;
 
 #[cfg(test)]
 mod tests {
