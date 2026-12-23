@@ -769,6 +769,8 @@ pub struct RoundCheck {
     pub mark: f32,
     pressed: bool,
     bounds: Rect,
+    /// Across; the steps of a task have smaller ones.
+    size: f32,
 }
 
 impl RoundCheck {
@@ -783,7 +785,17 @@ impl RoundCheck {
             mark: if checked { 1.0 } else { 0.0 },
             pressed: false,
             bounds: Rect::default(),
+            size: Self::SIZE,
         }
+    }
+
+    pub fn with_size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
     }
 
     pub fn is_checked(&self) -> bool {
@@ -815,7 +827,7 @@ impl Widget for RoundCheck {
     }
 
     fn measure(&mut self, constraints: Constraints) -> Size {
-        constraints.constrain(Size::new(Self::SIZE, Self::SIZE))
+        constraints.constrain(Size::new(self.size, self.size))
     }
 
     fn arrange(&mut self, bounds: Rect) {
@@ -838,13 +850,15 @@ impl Widget for RoundCheck {
 
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
         let b = self.bounds;
-        let (cx, cy) = (b.left + 10.0, b.top + 10.0);
+        let k = self.size / Self::SIZE;
+        let (cx, cy) = (b.left + 10.0 * k, b.top + 10.0 * k);
         let ring = self.ring(ctx.is_hovered(self.id), ctx.theme);
-        ctx.canvas.draw_ellipse(cx, cy, 9.25, 9.25, 1.5, ring);
+        ctx.canvas
+            .draw_ellipse(cx, cy, 9.25 * k, 9.25 * k, 1.5 * k, ring);
         if self.mark > 0.0 {
-            let r = 10.0 * self.mark;
+            let r = 10.0 * k * self.mark;
             ctx.canvas.fill_ellipse(cx, cy, r, r, ctx.theme.accent);
-            let style = TextStyle::body(11.0 * self.mark, ctx.theme.on_accent)
+            let style = TextStyle::body(11.0 * k * self.mark, ctx.theme.on_accent)
                 .with_family(icon_font())
                 .with_align(TextAlign::Center)
                 .with_vertical_center(true)

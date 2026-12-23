@@ -267,6 +267,19 @@ impl TextLayout {
         &self.text
     }
 
+    /// Makes a part semibold, given in UTF-16 units.
+    pub fn set_semi_bold(&mut self, start: u32, length: u32) {
+        let range = DWRITE_TEXT_RANGE {
+            startPosition: start,
+            length,
+        };
+        // SAFETY: DirectWrite clips a range that runs past the text.
+        let _ = unsafe {
+            self.layout
+                .SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, range)
+        };
+    }
+
     /// The length of each cluster in UTF-16 units.
     fn cluster_lengths(&self) -> Vec<u16> {
         let mut count = 0u32;

@@ -76,6 +76,10 @@ impl Tree {
         for n in &self.nodes {
             let mut node = Node::new(n.role);
             node.set_label(n.name.as_str());
+            // Plain text is read from its value.
+            if n.role == Role::Label {
+                node.set_value(n.name.as_str());
+            }
             if !n.help.is_empty() {
                 node.set_description(n.help.as_str());
             }

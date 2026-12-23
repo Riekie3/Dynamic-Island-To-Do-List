@@ -643,6 +643,19 @@ impl App {
                 self.light = light;
                 self.theme();
             }
+            Event::RowLeave { id, kind, token } => {
+                let slides = self.expanded
+                    && self.scene.borrow_mut().panel.leave(
+                        id,
+                        kind.eq_ignore_ascii_case("delete"),
+                        token,
+                    );
+                if slides {
+                    self.kick();
+                } else {
+                    self.bridge.send(&Command::LeaveDone { token });
+                }
+            }
             Event::Shake => {
                 self.scene.borrow_mut().panel.shake();
                 self.kick();
@@ -744,7 +757,10 @@ impl App {
             scene.host.set_mascot_look(self.mascot);
             let drop_down = values.get("ListSwitcher").is_some_and(|v| v == "Dropdown");
             let theme = scene.theme;
-            scene.panel.set_look(self.mascot, drop_down, &theme);
+            let compact = values.get("Density").is_some_and(|v| v == "Compact");
+            scene
+                .panel
+                .set_look(self.mascot, drop_down, compact, &theme);
         }
         self.theme();
     }
@@ -1053,6 +1069,11 @@ impl App {
         place::set_no_activate(self.window.hwnd(), false);
         self.place();
         self.bridge.send(&Command::PanelOpened);
+        self.scene.borrow_mut().panel.set_motion(
+            self.motion.reduced,
+            self.motion.fast,
+            self.motion.normal,
+        );
         let height = self.layout_panel();
         place::bring_to_foreground(self.window.hwnd());
         {
@@ -1077,6 +1098,12 @@ impl App {
             .host
             .show_shadow(false, std::time::Duration::ZERO, Instant::now());
         self.expanded = false;
+        let left = self.scene.borrow_mut().panel.finish_leaving();
+        if !left.is_empty() {
+            self.scene.borrow_mut().acts.extend(left);
+            // SAFETY: posting to our own window.
+            let _ = unsafe { PostMessageW(Some(self.main), WM_PANEL_ACTS, WPARAM(0), LPARAM(0)) };
+        }
         self.popups.close();
         self.popups.hide_tooltip();
         self.scene.borrow_mut().popup_open = false;
@@ -1130,7 +1157,13 @@ impl App {
             let mut scene = self.scene.borrow_mut();
             let finished = scene.host.tick(now);
             scene.face.tick(now);
-            scene.panel.tick(now);
+            let after = scene.panel.tick(now);
+            if !after.is_empty() {
+                scene.acts.extend(after);
+                // SAFETY: posting to our own window.
+                let _ =
+                    unsafe { PostMessageW(Some(self.main), WM_PANEL_ACTS, WPARAM(0), LPARAM(0)) };
+            }
             let panel = self.expanded && scene.panel.needs_frames();
             (
                 finished,

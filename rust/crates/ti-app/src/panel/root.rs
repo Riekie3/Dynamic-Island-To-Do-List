@@ -11,6 +11,7 @@ use ti_ui::widget::{
 
 use super::acts::{Act, Actions, Part};
 use super::quick::{self, Quick};
+use super::rows::ListArea;
 
 pub const WIDTH: f32 = 420.0;
 pub const MAX_HEIGHT: f32 = 550.0;
@@ -33,7 +34,7 @@ pub struct Root {
     /// Searching hides the switcher.
     pub searching: bool,
     pub quick: Quick,
-    pub list: Box<dyn Widget>,
+    pub list: ListArea,
     pub footer: Box<dyn Widget>,
     pub outstanding: i32,
     pub mascot: bool,
@@ -59,7 +60,7 @@ fn title_style(color: ti_ui::graphics::Color) -> TextStyle {
 }
 
 impl Root {
-    pub fn new(actions: &mut Actions, menu: Act) -> Self {
+    pub fn new(actions: &mut Actions, menu: Act, list: ListArea) -> Self {
         let text = quick::text_box(actions);
         let quick = Quick::new(text, actions);
         let search = Act::send(&ti_bridge::Command::StartSearch);
@@ -78,7 +79,7 @@ impl Root {
             switcher: nothing(),
             searching: false,
             quick,
-            list: nothing(),
+            list,
             footer: nothing(),
             outstanding: 0,
             mascot: true,
@@ -133,7 +134,7 @@ impl Composite for Root {
         if !self.searching {
             parts.push(&self.quick);
         }
-        parts.extend([self.list.as_ref(), self.footer.as_ref()]);
+        parts.extend([&self.list as &dyn Widget, self.footer.as_ref()]);
         parts
     }
 
@@ -146,7 +147,7 @@ impl Composite for Root {
         if !self.searching {
             parts.push(&mut self.quick);
         }
-        parts.push(self.list.as_mut());
+        parts.push(&mut self.list);
         parts.push(self.footer.as_mut());
         parts
     }

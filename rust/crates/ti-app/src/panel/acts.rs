@@ -1,6 +1,8 @@
 //! What the panel's buttons stand for. Widgets report an [`ActionId`]; this says what to do about it.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use std::borrow::Cow;
 
@@ -63,31 +65,48 @@ pub enum Part {
     Card,
 }
 
+/// A handle: the list builds its rows on its own and each one registers what its buttons mean.
+#[derive(Clone, Default)]
+pub struct Actions(Rc<RefCell<Table>>);
+
 #[derive(Default)]
-pub struct Actions {
+struct Table {
     next: u32,
     acts: HashMap<u32, Act>,
 }
 
 impl Actions {
-    pub fn add(&mut self, part: Part, act: Act) -> ActionId {
-        self.next = (self.next + 1) & 0x00FF_FFFF;
-        let id = ((part as u32) << 24) | self.next;
-        self.acts.insert(id, act);
+    pub fn add(&self, part: Part, act: Act) -> ActionId {
+        let mut table = self.0.borrow_mut();
+        table.next = (table.next + 1) & 0x00FF_FFFF;
+        let id = ((part as u32) << 24) | table.next;
+        table.acts.insert(id, act);
         ActionId(id)
     }
 
-    pub fn forget(&mut self, part: Part) {
-        self.acts.retain(|id, _| id >> 24 != part as u32);
+    /// Changes what a button means.
+    pub fn set(&self, id: ActionId, act: Act) {
+        self.0.borrow_mut().acts.insert(id.0, act);
     }
 
-    pub fn get(&self, id: ActionId) -> Option<&Act> {
-        self.acts.get(&id.0)
+    pub fn remove(&self, id: ActionId) {
+        self.0.borrow_mut().acts.remove(&id.0);
+    }
+
+    pub fn forget(&self, part: Part) {
+        self.0
+            .borrow_mut()
+            .acts
+            .retain(|id, _| id >> 24 != part as u32);
+    }
+
+    pub fn get(&self, id: ActionId) -> Option<Act> {
+        self.0.borrow().acts.get(&id.0).cloned()
     }
 
     #[cfg(test)]
     pub fn len(&self) -> usize {
-        self.acts.len()
+        self.0.borrow().acts.len()
     }
 }
 
@@ -97,17 +116,17 @@ mod tests {
 
     #[test]
     fn a_part_built_again_forgets_only_its_own() {
-        let mut actions = Actions::default();
+        let actions = Actions::default();
         let header = actions.add(Part::Header, Act::Collapse);
         let chip = actions.add(Part::Switcher, Act::send(&Command::SelectList { id: 3 }));
         assert_ne!(header, chip);
         assert_eq!(
             actions.get(chip),
-            Some(&Act::Send(r#"{"cmd":"select_list","id":3}"#.into()))
+            Some(Act::Send(r#"{"cmd":"select_list","id":3}"#.into()))
         );
         actions.forget(Part::Switcher);
         assert_eq!(actions.get(chip), None);
-        assert_eq!(actions.get(header), Some(&Act::Collapse));
+        assert_eq!(actions.get(header), Some(Act::Collapse));
         assert_eq!(actions.len(), 1);
     }
 }

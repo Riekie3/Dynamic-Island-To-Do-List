@@ -4,13 +4,16 @@
 pub mod acts;
 mod quick;
 mod root;
+mod rows;
 mod switcher;
 mod widgets;
 
-use std::time::Instant;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use ti_bridge::{Command, Panel};
 use ti_ui::access::Action;
+use ti_ui::anim::Ease;
 use ti_ui::controls::EditCommand;
 use ti_ui::graphics::{Canvas, Transform2D};
 use ti_ui::theme::Theme;
@@ -23,6 +26,7 @@ pub use root::{MAX_HEIGHT, WIDTH};
 
 use acts::{Actions, Part, entry};
 use root::Root;
+use rows::{ListArea, Motions, RowMotion, TaskRow};
 
 use crate::island::expressions::Reaction;
 use crate::island::face::FaceRig;
@@ -30,7 +34,30 @@ use crate::island::face::FaceRig;
 /// The header face is the island's face at this size.
 const FACE_SCALE: f32 = 28.0 / crate::island::face::FRAME.1;
 
+/// A row on the move.
+#[derive(Clone, Copy)]
+enum Move {
+    Enter,
+    /// The strikethrough and the tick, when the user ticks a task.
+    Tick,
+    /// The brain waits for `leave_done` with this token.
+    Leave {
+        delete: bool,
+        token: i32,
+    },
+}
+
+#[derive(Default, Clone, Copy)]
+struct Timing {
+    reduced: bool,
+    fast: Duration,
+    normal: Duration,
+}
+
 pub struct PanelView {
+    motions: Motions,
+    moving: HashMap<i64, (Move, Instant)>,
+    timing: Timing,
     host: WidgetHost,
     actions: Actions,
     chip_ids: switcher::Ids,
@@ -52,7 +79,9 @@ fn more_menu() -> Act {
 impl PanelView {
     pub fn new() -> Self {
         let mut actions = Actions::default();
-        let root = Root::new(&mut actions, more_menu());
+        let motions = Motions::default();
+        let list = ListArea::new(actions.clone(), motions.clone());
+        let root = Root::new(&mut actions, more_menu(), list);
         let mut face = FaceRig::new();
         face.show(Reaction::Neutral, false, None, false, Instant::now());
         Self {
@@ -62,6 +91,9 @@ impl PanelView {
             data: Panel::default(),
             face,
             drop_down: false,
+            motions,
+            moving: HashMap::new(),
+            timing: Timing::default(),
         }
     }
 
@@ -73,8 +105,17 @@ impl PanelView {
             .expect("the panel's root")
     }
 
-    pub fn set_look(&mut self, mascot: bool, drop_down: bool, theme: &Theme) {
+    pub fn set_motion(&mut self, reduced: bool, fast: Duration, normal: Duration) {
+        self.timing = Timing {
+            reduced,
+            fast,
+            normal,
+        };
+    }
+
+    pub fn set_look(&mut self, mascot: bool, drop_down: bool, compact: bool, theme: &Theme) {
         self.root().mascot = mascot;
+        self.root().list.set_compact(compact);
         if self.drop_down != drop_down {
             self.drop_down = drop_down;
             self.build_switcher(theme);
@@ -106,7 +147,34 @@ impl PanelView {
                 .iter()
                 .zip(&panel.chips)
                 .any(|(a, b)| !same_chip(a, b));
+        let ticked: Vec<i64> = panel
+            .rows
+            .iter()
+            .filter(|r| r.done && self.data.rows.iter().any(|o| o.id == r.id && !o.done))
+            .map(|r| r.id)
+            .collect();
+        let arriving: Vec<i64> = panel
+            .rows
+            .iter()
+            .filter(|r| r.play_enter)
+            .map(|r| r.id)
+            .collect();
         self.data = panel;
+        // A row that is gone, or came back after leaving, is at rest again.
+        let rows = &self.data.rows;
+        self.moving.retain(|id, _| rows.iter().any(|r| r.id == *id));
+        let moving = &self.moving;
+        self.motions
+            .borrow_mut()
+            .retain(|id, _| moving.contains_key(id));
+        if !self.timing.reduced {
+            let now = Instant::now();
+            for (ids, how) in [(arriving, Move::Enter), (ticked, Move::Tick)] {
+                for id in ids {
+                    self.moving.insert(id, (how, now));
+                }
+            }
+        }
         let outstanding = self.data.header.outstanding;
         let searching = self.data.search.on;
         let root = self.root();
@@ -116,6 +184,101 @@ impl PanelView {
             self.build_switcher(theme);
         }
         self.build_quick();
+        let rows = std::mem::take(&mut self.data.rows);
+        let (empty, reorder) = (
+            self.data.empty.clone().unwrap_or_default(),
+            self.data.scope.can_reorder,
+        );
+        self.root().list.update(&rows, empty, reorder);
+        self.data.rows = rows;
+        self.apply_motion(Instant::now());
+    }
+
+    /// The brain wants this row to slide away before it goes. False: there is nothing to see, answer at once.
+    pub fn leave(&mut self, id: i64, delete: bool, token: i32) -> bool {
+        if self.timing.reduced || !self.data.rows.iter().any(|r| r.id == id) {
+            return false;
+        }
+        let how = Move::Leave { delete, token };
+        self.moving.insert(id, (how, Instant::now()));
+        true
+    }
+
+    /// The panel closes: every row still leaving has left.
+    pub fn finish_leaving(&mut self) -> Vec<Act> {
+        let acts = self
+            .moving
+            .values()
+            .filter_map(|(how, _)| match how {
+                Move::Leave { token, .. } => Some(left(*token)),
+                _ => None,
+            })
+            .collect();
+        self.moving.clear();
+        self.motions.borrow_mut().clear();
+        acts
+    }
+
+    /// Puts every moving row where it is now; returns what the finished ones ask for.
+    fn apply_motion(&mut self, now: Instant) -> Vec<Act> {
+        let timing = self.timing;
+        let mut acts = Vec::new();
+        let mut marks = Vec::new();
+        let mut motions = self.motions.borrow_mut();
+        self.moving.retain(|&id, &mut (how, start)| {
+            let part = |length: Duration| {
+                if length.is_zero() {
+                    return 1.0;
+                }
+                (now.duration_since(start).as_secs_f64() / length.as_secs_f64()).min(1.0)
+            };
+            let mut motion = RowMotion::default();
+            let done = match how {
+                Move::Enter => {
+                    let t = Ease::Decelerate.sample(part(timing.normal)) as f32;
+                    motion.alpha = t;
+                    motion.dy = -8.0 * (1.0 - t);
+                    t >= 1.0
+                }
+                Move::Tick => {
+                    let t = Ease::Decelerate.sample(part(timing.normal)) as f32;
+                    let m = Ease::Decelerate.sample(part(timing.fast)) as f32;
+                    motion.strike = Some(t);
+                    marks.push((id, 0.6 + 0.4 * m));
+                    t >= 1.0 && m >= 1.0
+                }
+                Move::Leave { delete, .. } => {
+                    let length = Duration::from_millis(if delete { 180 } else { 220 });
+                    let t = Ease::Accelerate.sample(part(length)) as f32;
+                    motion.alpha = 1.0 - t;
+                    if delete {
+                        motion.scale_y = 1.0 - 0.4 * t;
+                    } else {
+                        motion.dx = 48.0 * t;
+                    }
+                    t >= 1.0
+                }
+            };
+            if let (true, Move::Leave { token, .. }) = (done, how) {
+                // It stays out of sight until the next message drops it.
+                acts.push(left(token));
+                motions.insert(id, motion);
+            } else if done {
+                motions.remove(&id);
+            } else {
+                motions.insert(id, motion);
+            }
+            !done
+        });
+        drop(motions);
+        for (id, mark) in marks {
+            if let Some(row) = self.root().list.list.row_mut(id)
+                && let Some(row) = row.as_any_mut().downcast_mut::<TaskRow>()
+            {
+                row.set_mark(mark);
+            }
+        }
+        acts
     }
 
     fn build_quick(&mut self) {
@@ -152,12 +315,14 @@ impl PanelView {
     }
 
     pub fn needs_frames(&mut self) -> bool {
-        self.face.needs_frames() || self.root().quick.needs_frames()
+        !self.moving.is_empty() || self.face.needs_frames() || self.root().quick.needs_frames()
     }
 
-    pub fn tick(&mut self, now: Instant) {
+    /// Returns what a finished movement asks for.
+    pub fn tick(&mut self, now: Instant) -> Vec<Act> {
         self.face.tick(now);
         self.root().quick.tick(now);
+        self.apply_motion(now)
     }
 
     /// Cut, copy or paste in the add box.
@@ -237,7 +402,7 @@ impl PanelView {
             .host
             .take_clicked()
             .into_iter()
-            .filter_map(|c| self.actions.get(c.0).cloned())
+            .filter_map(|c| self.actions.get(c.0))
             .collect::<Vec<_>>();
         // The text goes along as it is now.
         acts.into_iter()
@@ -288,12 +453,16 @@ impl PanelView {
 
     /// What a choice in a pop-up stands for.
     pub fn act_of(&self, action: ti_ui::widget::ActionId) -> Option<Act> {
-        self.actions.get(action).cloned()
+        self.actions.get(action)
     }
 
     pub fn access(&self, out: &mut Vec<ti_ui::access::AccessNode>) {
         self.host.root().access(out);
     }
+}
+
+fn left(token: i32) -> Act {
+    Act::send(&Command::LeaveDone { token })
 }
 
 fn typed(text: &str) -> Act {

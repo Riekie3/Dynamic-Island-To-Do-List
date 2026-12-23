@@ -11,6 +11,7 @@ use super::{
     Align, Constraints, Edges, Event, EventCtx, EventResponse, FocusStop, Orientation, PaintCtx,
     Size, TrackSize, Widget, WidgetId,
 };
+use crate::access::AccessNode;
 
 pub(super) fn offset_pointer_event(event: &Event, dx: f32, dy: f32) -> Event {
     match *event {
@@ -529,6 +530,12 @@ impl Widget for Stack {
         None
     }
 
+    fn access(&self, out: &mut Vec<AccessNode>) {
+        for child in &self.children {
+            child.widget.access(out);
+        }
+    }
+
     fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         for child in &self.children {
             child.widget.collect_focusable(out);
@@ -915,6 +922,12 @@ impl Widget for Grid {
         None
     }
 
+    fn access(&self, out: &mut Vec<AccessNode>) {
+        for child in &self.children {
+            child.widget.access(out);
+        }
+    }
+
     fn collect_focusable(&self, out: &mut Vec<FocusStop>) {
         for child in &self.children {
             child.widget.collect_focusable(out);
@@ -1216,6 +1229,12 @@ impl Widget for Border {
             return child.tooltip(x, y);
         }
         None
+    }
+
+    fn access(&self, out: &mut Vec<AccessNode>) {
+        if let Some(child) = &self.child {
+            child.access(out);
+        }
     }
 
     fn collect_focusable(&self, out: &mut Vec<FocusStop>) {

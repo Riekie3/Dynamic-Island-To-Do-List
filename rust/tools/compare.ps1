@@ -76,6 +76,8 @@ foreach ($t in 'dark', 'light') {
     }
 }
 Add-Shot 'panel-dropdown-dark' @('--theme', 'dark', '--demo', 'panel') -Alone -Delay 2600 -Set 'ListSwitcher', 'Dropdown'
+Add-Shot 'panel-compact-dark' @('--theme', 'dark', '--demo', 'panel') -Alone -Delay 2600 -Set 'Density', 'Compact'
+Add-Shot 'panel-today-dark' @('--theme', 'dark', '--demo', 'panel') -Alone -Delay 2600 -Set 'SelectedListId', '-1'
 Add-Shot 'panel-nomascot-dark' @('--theme', 'dark', '--demo', 'panel', '--no-mascot') -Alone -Delay 2600
 foreach ($t in 'dark', 'light') {
     foreach ($page in 'general', 'appearance', 'behaviour', 'lists', 'data', 'about') {
