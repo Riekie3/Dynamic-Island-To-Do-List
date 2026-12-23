@@ -49,7 +49,8 @@ public sealed record NoticeBarDto(string Text, bool Error, string? Action);
 
 public sealed record ReminderBarDto(string Text, bool CanDone, bool CanSnooze);
 
-public sealed record FocusBarDto(long TaskId, string Title, long ListId, bool Paused, long EndsMs, double LeftSeconds, int PlannedMinutes);
+public sealed record FocusBarDto(long TaskId, string Title, long ListId, bool Paused, long EndsMs, double LeftSeconds, int PlannedMinutes,
+    int Minutes, double Fraction, string Words);
 
 public sealed record BarsDto(UndoBarDto? Undo, NoticeBarDto? Notice, ReminderBarDto? Reminder, FocusBarDto? Focus);
 

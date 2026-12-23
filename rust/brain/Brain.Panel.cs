@@ -168,7 +168,8 @@ public sealed partial class Brain
         if (_focus.Session is { } s)
             focus = new FocusBarDto(s.TaskId, _focus.TaskTitle, _focus.ListId, s.IsPaused,
                 new DateTimeOffset(DateTime.SpecifyKind(s.EndsUtc, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
-                s.PausedLeft?.TotalSeconds ?? 0, s.PlannedMinutes);
+                s.PausedLeft?.TotalSeconds ?? 0, s.PlannedMinutes,
+                s.MinutesLeft(DateTime.UtcNow), s.Fraction(DateTime.UtcNow), FocusWords.Left(s.MinutesLeft(DateTime.UtcNow), s.IsPaused));
         return new BarsDto(
             vm.HasUndo ? new UndoBarDto(vm.UndoText) : null,
             vm.HasNotice ? new NoticeBarDto(vm.NoticeText, vm.NoticeIsError, vm.HasNoticeAction ? vm.NoticeActionText : null) : null,

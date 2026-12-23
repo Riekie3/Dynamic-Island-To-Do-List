@@ -181,6 +181,11 @@ public sealed partial class Brain
             // The mouse on the island (IslandWindow.xaml.cs: OnHostMouseEnter, Expand).
             case "hover": if (_director.Current is null) _director.RequestHover(); break;
             case "interaction": _director.NoteInteraction(); break;
+            // The buttons of the focus pill.
+            case "focus_pause": _ = _focus.PauseAsync(); break;
+            case "focus_resume": _ = _focus.ResumeAsync(); break;
+            case "focus_add": _ = _focus.AddMinutesAsync(Int("minutes")); break;
+            case "focus_stop": _ = _focus.StopAsync(); break;
             case "face_end": _director.End(); break;
             case "show_list": _vm.ShowList(c["id"] is { } list ? list.GetValue<long>() : null); break;
             case "toggle_pause": _window.TogglePause(); break;

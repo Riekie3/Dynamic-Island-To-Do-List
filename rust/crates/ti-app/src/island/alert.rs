@@ -72,13 +72,7 @@ pub fn layout(width: f32, text: &str, buttons: &[Button]) -> Layout {
             buttons: Vec::new(),
         };
     }
-    let widths: Vec<f32> = buttons
-        .iter()
-        .map(|b| {
-            let t = measure_text(&b.text, 1000.0, BUTTON, &button_style(mascot::ISLAND_TEXT));
-            t.width.ceil() + 24.0
-        })
-        .collect();
+    let widths = button_widths(buttons);
     let row: f32 = widths.iter().map(|w| w + BUTTON_GAP).sum();
     let inner = (width - 28.0).max(300.0);
     let left = (design - inner) / 2.0;
@@ -154,7 +148,20 @@ pub fn draw(
             at.text,
             &text_style(content.width, mascot::ISLAND_TEXT),
         );
-        for (i, (button, place)) in content.buttons.iter().zip(&at.buttons).enumerate() {
+        draw_buttons(c, theme, content.buttons, &at.buttons, pointer);
+    });
+}
+
+/// The small rounded buttons of the pill (`PillButton`, `PillButtonPrimary`).
+pub fn draw_buttons(
+    c: &mut Canvas<'_>,
+    theme: &Theme,
+    buttons: &[Button],
+    places: &[Rect],
+    pointer: Pointer,
+) {
+    {
+        for (i, (button, place)) in buttons.iter().zip(places).enumerate() {
             let over = pointer.over == Some(i);
             let (back, text, fade) = if button.primary {
                 let fade = match (over, pointer.pressed) {
@@ -180,7 +187,18 @@ pub fn draw(
                 c.draw_text(&button.text, inside, &button_style(text));
             });
         }
-    });
+    }
+}
+
+/// How wide each button is.
+pub fn button_widths(buttons: &[Button]) -> Vec<f32> {
+    buttons
+        .iter()
+        .map(|b| {
+            let t = measure_text(&b.text, 1000.0, BUTTON, &button_style(mascot::ISLAND_TEXT));
+            t.width.ceil() + 24.0
+        })
+        .collect()
 }
 
 #[cfg(test)]

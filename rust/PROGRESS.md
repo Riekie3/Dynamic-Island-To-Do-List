@@ -65,6 +65,7 @@ Sessions 1 to 11 done. Next is session 12 (R5.5 to R5.7). Scripts can run unseen
 | 11 | R5.2 | Mouse | todo | |
 | 11 | R5.3 | ★ Open and close | todo | |
 | 11 | R5.4 | ★ Reminder pill | todo | |
+| 12 | R5.5 | Focus pill | partly | island/focus.rs + app/focus.rs (2 tests, rules test, scenario). Pictures focus rest, hover, no-mascot match C#. tools/focus-check.ps1 (16 checks, no real mouse) passes; the old focus script is not run: it moves the real mouse and needs TaskIsland in front (owner OK), and tray and Settings. Reminders found at start now get the pill too |
 | 12 | R5.5 | Focus pill | todo | |
 | 12 | R5.6 | ★ Drag to place | todo | |
 | 12 | R5.7 | Quiet at rest | todo | |

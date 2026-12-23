@@ -137,6 +137,7 @@ public sealed partial class Brain
             await _vm.InitializeAsync();
 
             _window = new IslandWindow((IntPtr)options["hwnd"]!.GetValue<long>());
+            _window.PillWanted = () => settings.ReminderPillAlert;
             _tray = new TrayIconService();
             var positioner = _positioner = new IslandPositioner(settings);
             _reminders = new ReminderService(_tasks, settings, _clock);

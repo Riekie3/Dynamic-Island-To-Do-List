@@ -12,6 +12,8 @@ pub struct Facts {
     pub alert: bool,
     /// Its seconds are over, but the mouse is on it.
     pub alert_held: bool,
+    /// A focus session runs: the resting island is its pill.
+    pub focus: bool,
     pub mascot: bool,
     pub state: IslandState,
     pub animating: bool,
@@ -37,6 +39,8 @@ pub enum Do {
     StopPeekTimer,
     /// Show the top task after this many milliseconds.
     PeekAfter(u32),
+    /// The focus pill grows and shows its buttons.
+    FocusHover,
     /// The curious face for the mouse.
     HoverFace,
     /// The classic pill lights up and its chevron moves down.
@@ -63,7 +67,12 @@ pub fn enter(f: Facts) -> Vec<Do> {
     if f.alert {
         return out; // the mouse keeps the reminder pill open
     }
-    if !f.mascot {
+    if f.focus {
+        // A face on the screen finishes first.
+        if f.state != IslandState::Reaction {
+            out.push(Do::FocusHover);
+        }
+    } else if !f.mascot {
         out.push(Do::Lift(true));
         if f.peek_on_hover {
             out.push(Do::PeekAfter(LEGACY_PEEK_MS));
@@ -89,7 +98,11 @@ pub fn leave(f: Facts) -> Vec<Do> {
         }
         return out;
     }
-    if !f.mascot {
+    if f.focus {
+        if f.state != IslandState::Reaction {
+            out.push(Do::Rest);
+        }
+    } else if !f.mascot {
         out.push(Do::Lift(false));
         out.push(if f.peeking { Do::Rest } else { Do::Rested });
     } else if f.state == IslandState::Info {
@@ -120,6 +133,7 @@ pub fn wants_tuck(f: Facts) -> bool {
         && !f.expanded
         && !f.hovering
         && !f.alert
+        && !f.focus
         && f.face.is_none()
         && matches!(f.state, IslandState::Mini | IslandState::Info)
         && !f.animating
@@ -135,6 +149,7 @@ mod tests {
             hovering: false,
             alert: false,
             alert_held: false,
+            focus: false,
             mascot: true,
             state: IslandState::Mini,
             animating: false,
@@ -273,5 +288,19 @@ mod tests {
         ] {
             assert!(!wants_tuck(held), "{held:?}");
         }
+    }
+
+    #[test]
+    fn the_focus_pill_grows_under_the_mouse_and_never_tucks() {
+        let f = Facts {
+            focus: true,
+            state: IslandState::Info,
+            always_show: false,
+            ..resting()
+        };
+        assert!(enter(f).contains(&Do::FocusHover));
+        assert!(leave(f).contains(&Do::Rest));
+        assert!(!wants_tuck(f));
+        assert_eq!(click(f), Do::Open);
     }
 }

@@ -370,9 +370,13 @@ namespace TaskIsland.App.Views
         /// <summary>A queued reminder pill that is now said by the panel instead.</summary>
         public event Action<TaskIsland.Core.Services.ReminderNotice, IReadOnlyList<PillAction>>? AlertHandedToPanel;
 
+        /// <summary>The setting "Show reminders on the island".</summary>
+        public Func<bool> PillWanted { get; set; } = () => true;
+
         /// <summary>Offers the reminder to the island as a pill. The answer comes from Rust's window state, at once.</summary>
         public bool ShowReminderAlert(TaskIsland.Core.Services.ReminderNotice notice, IReadOnlyList<PillAction>? actions = null)
         {
+            if (!PillWanted()) return false;
             var buttons = new JsonArray();
             foreach (var a in actions ?? [])
                 buttons.Add((JsonNode)new JsonObject { ["text"] = a.Text, ["name"] = a.Name, ["primary"] = a.Primary });

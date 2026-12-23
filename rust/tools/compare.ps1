@@ -53,6 +53,9 @@ if ($LASTEXITCODE) { throw 'seeding failed' }
 # the overdue sample task would put a reminder over the resting island
 & python -I (Join-Path $repo 'tools\ui-tests\setkey.py') $db RemindersEnabled false
 if ($LASTEXITCODE) { throw 'setting failed' }
+# A paused session, so that the minutes on the focus pill are the same whenever the picture is taken.
+$task = & python -I -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('select Id from Tasks where IsCompleted=0 and DeletedAt is null order by Id').fetchone()[0])" $db
+$focus = "focus1|$task|2026-01-01T00:00:00.0000000Z|2026-01-01T00:25:00.0000000Z|754000|25"
 
 # ---- the pictures ----
 $list = New-Object System.Collections.ArrayList
@@ -64,6 +67,11 @@ foreach ($t in 'dark', 'light') {
     Add-Shot "info-$t" @('--theme', $t, '--demo', 'info')
 }
 Add-Shot 'peek-dark' @('--theme', 'dark', '--demo', 'peek')
+foreach ($t in 'dark', 'light') {
+    Add-Shot "focus-$t" @('--theme', $t) -Delay 6500 -Set 'FocusState', $focus
+}
+Add-Shot 'focus-hover-dark' @('--theme', 'dark', '--demo', 'info') -Set 'FocusState', $focus
+Add-Shot 'focus-nomascot-dark' @('--theme', 'dark', '--no-mascot') -Delay 6500 -Set 'FocusState', $focus
 Add-Shot 'sleepy-dark' @('--theme', 'dark', '--demo', 'sleepy')
 foreach ($f in 'Neutral', 'Happy', 'Laughing', 'Wink', 'Surprised', 'Curious', 'Sleepy', 'Thinking', 'Love', 'Excited', 'Focused', 'Sad') {
     Add-Shot "face-$($f.ToLower())" @('--theme', 'dark', '--demo', "face:$f") -Delay 1500

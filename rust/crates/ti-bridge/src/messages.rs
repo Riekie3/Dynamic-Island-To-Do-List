@@ -96,6 +96,12 @@ pub enum Command<'a> {
     StartFocus {
         id: i64,
     },
+    FocusPause,
+    FocusResume,
+    FocusAdd {
+        minutes: i32,
+    },
+    FocusStop,
     SaveAndFocus {
         id: i64,
     },
@@ -573,6 +579,13 @@ pub struct FocusBar {
     /// What is left while paused.
     pub left_seconds: f64,
     pub planned_minutes: i32,
+    /// Whole minutes left, how much of the ring is full, and the words for the pill.
+    #[serde(default)]
+    pub minutes: i32,
+    #[serde(default)]
+    pub fraction: f64,
+    #[serde(default)]
+    pub words: String,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]

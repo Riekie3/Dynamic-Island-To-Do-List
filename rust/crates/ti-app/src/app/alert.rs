@@ -61,6 +61,10 @@ impl Alerts {
 impl App {
     /// Takes up what `ask` accepted.
     pub(super) fn alerts_asked(&mut self) {
+        // One asked for during the start waits until the island is on the screen.
+        if !self.shown {
+            return;
+        }
         for notice in INCOMING.take() {
             self.show_alert(notice);
         }

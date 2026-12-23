@@ -956,6 +956,38 @@ fn island(c: &mut Ctx) {
         "and, without a pill, a pulse",
         c.seen(|e| matches!(e, Event::Window { action } if action == "pulse")),
     );
+
+    // The buttons of the focus pill.
+    let more = add(c, "Read the report");
+    c.send(Command::StartFocus { id: more });
+    c.wait("the second focus", |c| c.panel.bars.focus.is_some());
+    c.send(Command::FocusPause);
+    c.wait("pause", |c| {
+        c.panel.bars.focus.as_ref().is_some_and(|f| f.paused)
+    });
+    c.check(
+        "paused, with its words",
+        c.panel
+            .bars
+            .focus
+            .as_ref()
+            .is_some_and(|f| f.words.ends_with("(paused)") && f.minutes >= 1),
+    );
+    c.send(Command::FocusAdd { minutes: 5 });
+    c.wait("more minutes", |c| {
+        c.panel
+            .bars
+            .focus
+            .as_ref()
+            .is_some_and(|f| f.planned_minutes > 1)
+    });
+    c.send(Command::FocusResume);
+    c.wait("resume", |c| {
+        c.panel.bars.focus.as_ref().is_some_and(|f| !f.paused)
+    });
+    c.send(Command::FocusStop);
+    c.wait("stop", |c| c.panel.bars.focus.is_none());
+    c.check("stopped", c.panel.bars.focus.is_none());
     c.check(
         "nothing went wrong",
         !c.seen(|e| matches!(e, Event::Error { .. })),

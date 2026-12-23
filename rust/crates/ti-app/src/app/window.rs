@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use ti_bridge::{Command, Question};
+use ti_bridge::{Command, FocusBar, Question};
 use ti_ui::anim::Ease;
 use ti_win::desktop;
 use ti_win::message_window::{kill_timer, post_message, set_timer};
@@ -52,6 +52,10 @@ pub struct Living {
     pub open_up: bool,
     /// The tallest the panel may be where it opens (DIPs); 0 before the first opening.
     pub limit: f32,
+    /// The running focus session.
+    pub focus: Option<FocusBar>,
+    /// A test holds the pointer on the island: the real mouse is not asked.
+    pub pinned_pointer: bool,
     /// The top task and its list colour, for the peek.
     pub top: Option<(String, String)>,
     /// The window state last told to the brain.
@@ -66,6 +70,7 @@ impl App {
             hovering: self.living.hovering,
             alert: self.alerts.shown(),
             alert_held: self.alerts.held,
+            focus: self.living.focus.is_some(),
             mascot: self.mascot,
             state: scene.host.state(),
             animating: scene.host.is_animating(),
@@ -119,6 +124,7 @@ impl App {
             Do::StopPeekTimer => kill_timer(self.main, PEEK_TIMER),
             Do::PeekAfter(ms) => set_timer(self.main, PEEK_TIMER, ms),
             Do::HoverFace => self.send(&Command::Hover),
+            Do::FocusHover => self.info_pill(),
             Do::Lift(on) => {
                 {
                     let mut scene = self.scene.borrow_mut();
@@ -148,6 +154,24 @@ impl App {
     /// The wider pill of the classic look, or of a hover.
     pub(super) fn info_pill(&mut self) {
         self.end_peek();
+        // Under the mouse the focus pill shows its buttons; never the count or the peek.
+        if let Some((w, h)) = self.focus_layout(true) {
+            let name = self.resting_name();
+            {
+                let mut scene = self.scene.borrow_mut();
+                scene.name = name;
+                scene.host.animate_to(
+                    IslandState::Info,
+                    w,
+                    h,
+                    self.motion.expand,
+                    Ease::Decelerate,
+                    Instant::now(),
+                );
+            }
+            self.kick();
+            return;
+        }
         let width = self.living.notch_width;
         {
             let mut scene = self.scene.borrow_mut();
@@ -171,7 +195,11 @@ impl App {
     pub(super) fn start_peek(&mut self) {
         kill_timer(self.main, PEEK_TIMER);
         // Never over a reminder pill: both draw their words in the same place.
-        if self.expanded || self.alerts.shown() || !self.living.hovering {
+        if self.expanded
+            || self.alerts.shown()
+            || self.living.focus.is_some()
+            || !self.living.hovering
+        {
             return;
         }
         let Some((title, colour)) = self.living.top.clone() else {
@@ -312,7 +340,7 @@ impl App {
     /// The pointer is on the island or has left it while the island moved: Windows says nothing then.
     pub(super) fn check_pointer(&mut self) {
         // A demo holds the island as it is, wherever the pointer happens to be.
-        if self.expanded || !self.living.visible || self.held {
+        if self.expanded || !self.living.visible || self.held || self.living.pinned_pointer {
             return;
         }
         let inside = self.pointer_on_island();
@@ -672,11 +700,15 @@ impl App {
             Duration::ZERO
         };
         self.end_peek();
+        let focus = self.focus_layout(self.living.hovering && !self.expanded);
+        let name = self.resting_name();
         let now = Instant::now();
         {
             let mut scene = self.scene.borrow_mut();
-            scene.name = format!("TaskIsland: {}", scene.info.text);
-            let (state, w, h) = if self.mascot {
+            scene.name = name;
+            let (state, w, h) = if let Some((w, h)) = focus {
+                (IslandState::Info, w, h)
+            } else if self.mascot {
                 scene
                     .face
                     .show_mini(self.sleepy, face_animate, Some(d), self.motion.reduced, now);

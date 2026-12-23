@@ -39,6 +39,7 @@ use crate::options::Options;
 use crate::panel::{Act, DatePopup, MAX_HEIGHT, PanelView, format_day};
 
 mod alert;
+mod focus;
 mod rules;
 mod window;
 
@@ -77,6 +78,9 @@ struct Scene {
     /// The reminder pill, while it shows.
     alert: Option<alert::Pill>,
     pointer: crate::island::alert::Pointer,
+    /// The focus pill, while a session runs; its small face.
+    focus: Option<focus::Pill>,
+    focus_face: FaceRig,
     /// The top task's title and its list colour, while the pill shows it.
     peek: Option<(String, String)>,
     /// The slide of a tucked notch, the peek's crossfade and the small movements of the pill.
@@ -110,13 +114,23 @@ impl Scene {
         )
     }
 
-    /// The button of the reminder pill at a point of the window.
+    /// The pill that has the buttons now: its design width, the buttons, their places and names for screen readers.
+    fn pill_buttons(&self) -> Option<PillButtons<'_>> {
+        match (&self.alert, &self.focus) {
+            (Some(a), _) => Some((a.layout.size.0, &a.buttons, &a.layout.buttons, &a.ids)),
+            (None, Some(f)) if self.host.state() == IslandState::Info => {
+                Some((f.layout.size.0, &f.buttons, &f.layout.buttons, &f.ids))
+            }
+            _ => None,
+        }
+    }
+
+    /// The button of the pill at a point of the window.
     fn pill_button(&self, x: f32, y: f32) -> Option<usize> {
-        let pill = self.alert.as_ref()?;
-        let (k, left, top) = self.pill_place(pill.layout.size.0);
+        let (design, _, places, _) = self.pill_buttons()?;
+        let (k, left, top) = self.pill_place(design);
         let (x, y) = ((x - left) / k, (y - top) / k);
-        pill.layout
-            .buttons
+        places
             .iter()
             .position(|r| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
     }
@@ -139,6 +153,8 @@ impl Scene {
         };
         let peek_in = value(window::PEEK_IN, 0.0);
         let (pill, pointer, peek) = (self.alert.as_ref(), self.pointer, self.peek.as_ref());
+        let focus_pill = self.focus.as_ref();
+        let focus_face = &self.focus_face;
         let panel = &mut self.panel;
         let host_w = self.host.host_size().0 as f32;
         let k = COMPACT_SCALE as f32;
@@ -163,6 +179,25 @@ impl Scene {
                         let at = &pill.layout;
                         crate::island::alert::draw(c, theme, &content, at, pointer, parts.info);
                     });
+                } else if let Some(pill) = focus_pill {
+                    let at = &pill.layout;
+                    let to = place(at.size.0, 0.0, parts);
+                    c.with_transform(to, |c| {
+                        let content = crate::island::focus::Content {
+                            words: &pill.words,
+                            fraction: pill.fraction,
+                            buttons: &pill.buttons,
+                        };
+                        let see = parts.info;
+                        crate::island::focus::draw(c, theme, &content, at, icons, pointer, see);
+                    });
+                    if let Some((x, y)) = at.face {
+                        // The whole rig at 0.3.
+                        let small = Transform2D::scale(0.3, 0.3)
+                            .then(Transform2D::translate(x, y))
+                            .then(to);
+                        focus_face.draw(c, small, parts.info);
+                    }
                 } else {
                     c.with_transform(place(info::SIZE.0, 0.0, parts), |c| {
                         info::draw(c, theme, info, icons, moves, parts.info);
@@ -211,10 +246,21 @@ const WM_ISLAND_CLOSE: u32 = 0x8000 + 0x218;
 const WM_ISLAND_ALERT: u32 = 0x8000 + 0x219;
 /// A button of the reminder pill: `wparam` is its place.
 const WM_ISLAND_BUTTON: u32 = 0x8000 + 0x21a;
+/// Test builds: a script holds the pointer on the island (1) or takes it away (0), without the real mouse.
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
+const WM_ISLAND_TEST_HOVER: u32 = 0x8000 + 0x2f0;
 /// Input changed something in the panel: screen readers are told.
 const WM_PANEL_ACCESS: u32 = 0x8000 + 0x21f;
 /// The panel's tooltip changed.
 const WM_PANEL_TIP: u32 = 0x8000 + 0x214;
+
+/// A pill's design width, its buttons, their places and their names for screen readers.
+type PillButtons<'a> = (
+    f32,
+    &'a [crate::island::alert::Button],
+    &'a [Rect],
+    &'a [WidgetId],
+);
 
 struct View {
     scene: Rc<RefCell<Scene>>,
@@ -254,7 +300,7 @@ impl View {
                 over,
                 pressed: held,
             };
-            if scene.alert.is_some() {
+            if scene.pill_buttons().is_some() {
                 ctx.invalidate();
             }
         }
@@ -426,6 +472,11 @@ impl WindowHandler for View {
             self.post(WM_ISLAND_CLOSE, 0, 0);
             return Some(LRESULT(0));
         }
+        #[cfg(any(debug_assertions, feature = "dev-tools"))]
+        if msg == WM_ISLAND_TEST_HOVER {
+            self.post(msg, wparam.0, 0);
+            return Some(LRESULT(0));
+        }
         (msg == ti_ui::popup::WM_POPUP).then(|| {
             self.post(WM_POPUP_NEWS, wparam.0, 0);
             LRESULT(0)
@@ -464,9 +515,11 @@ impl WindowHandler for View {
                 );
             }
         }
-        if let Some(pill) = scene.alert.as_ref().filter(|_| !scene.expanded) {
-            let (k, left, top) = scene.pill_place(pill.layout.size.0);
-            for ((button, r), id) in pill.buttons.iter().zip(&pill.layout.buttons).zip(&pill.ids) {
+        if let Some((design, buttons, places, ids)) =
+            scene.pill_buttons().filter(|_| !scene.expanded)
+        {
+            let (k, left, top) = scene.pill_place(design);
+            for ((button, r), id) in buttons.iter().zip(places).zip(ids) {
                 let bounds = Rect::new(
                     left + r.left * k,
                     top + r.top * k,
@@ -507,9 +560,8 @@ impl WindowHandler for View {
         };
         let scene = &mut *scene;
         let pill_button = scene
-            .alert
-            .as_ref()
-            .and_then(|p| p.ids.iter().position(|b| *b == id));
+            .pill_buttons()
+            .and_then(|(.., ids)| ids.iter().position(|b| *b == id));
         if let Some(i) = pill_button {
             if action == Action::Click {
                 self.post(WM_ISLAND_BUTTON, i, 0);
@@ -729,7 +781,15 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         WM_ISLAND_AWAY => with_app(App::deactivated),
         WM_ISLAND_CLOSE => with_app(App::collapse),
         WM_ISLAND_ALERT => with_app(App::alerts_asked),
-        WM_ISLAND_BUTTON => with_app(|a| a.alert_button(w.0)),
+        WM_ISLAND_BUTTON => with_app(|a| {
+            if a.alerts.shown() {
+                a.alert_button(w.0);
+            } else {
+                a.focus_button(w.0);
+            }
+        }),
+        #[cfg(any(debug_assertions, feature = "dev-tools"))]
+        WM_ISLAND_TEST_HOVER => with_app(|a| a.test_hover(w.0 != 0)),
         WM_HOTKEY | WM_POWERBROADCAST | WM_DISPLAYCHANGE | WM_TIMECHANGE | WM_SETTINGCHANGE
         | WM_THEMECHANGED | WM_SESSION_CHANGE => {
             if let Some(b) = bridge {
@@ -771,6 +831,9 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
     if crate::options::DEV {
         wanted["debug"] = options.debug();
     }
+    MAIN.set(main.0 as isize);
+    // A reminder found during the start may be a pill: the island is about to be shown.
+    CAN_PILL.set(true);
     let (bridge, start) = Bridge::start(main, &wanted, ask)?;
     BRIDGE.set(Some(bridge));
     match start {
@@ -799,6 +862,12 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         expanded: false,
         inside: false,
         alert: None,
+        focus: None,
+        focus_face: {
+            let mut face = FaceRig::new();
+            face.show(Reaction::Focused, false, None, false, Instant::now());
+            face
+        },
         pointer: crate::island::alert::Pointer::default(),
         peek: None,
         anim: Animator::new(),
@@ -848,7 +917,6 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         frames: (0, Instant::now()),
         drawn: 0,
     };
-    MAIN.set(main.0 as isize);
     APP.set(Some(app));
     if let Some(delay) = APP.with_borrow(|a| {
         a.as_ref().and_then(|a| {
@@ -901,6 +969,7 @@ impl App {
         // After the whole batch: the settings and the panel come with "ready", and the demo needs them.
         if !self.shown && self.ready {
             self.show_first();
+            self.alerts_asked();
             if let Some(demo) = self.options.demo.clone() {
                 self.demo(&demo);
             }
@@ -912,6 +981,7 @@ impl App {
             Event::Ready => self.ready = true,
             Event::Panel(panel) => {
                 let pill = panel.pill.clone();
+                let panel_focus = panel.bars.focus.clone();
                 self.living.top = pill
                     .top_task
                     .clone()
@@ -942,6 +1012,7 @@ impl App {
                         has_overdue: pill.has_overdue,
                     };
                     if !self.expanded
+                        && self.living.focus.is_none()
                         && scene.host.state() != IslandState::Reaction
                         && scene.alert.is_none()
                         && scene.peek.is_none()
@@ -949,6 +1020,7 @@ impl App {
                         scene.name = format!("TaskIsland: {}", scene.info.text);
                     }
                 }
+                self.focus_changed(panel_focus);
                 self.fit_panel();
                 // What just arrived may move: start the frames too.
                 self.kick();
