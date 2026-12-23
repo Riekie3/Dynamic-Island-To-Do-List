@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 16 (R8.1 to R8.5, Gate B)**
+**Next: the screen-dependent part of session 16, then Gate B**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,9 +10,8 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 15 done (R7.5 partly: memory). Next is session 16. Scripts that run unseen (`tools/hidden.ps1`): settings-,
-settings-dialogs-, settings-data-, settings-memory-, tray-, exit-, start-, focus-, place-, quiet-, quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f|p6a|p6b|backupui|update`.
-The hidden screen has no tray and no foreground.
+Sessions 1 to 15 done, session 16 all but the parts needing the real screen: ask the owner, then run `tools/measure.ps1`,
+the pending scripts of `docs/rust/GATE-B.md`, fill the report, commit and stop.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
   borrowed while the brain works. Check with `tools/dialog-check.ps1`.
@@ -64,14 +63,7 @@ The hidden screen has no tray and no foreground.
 | 11 | R5.2 | Mouse | done | app/rules.rs: enter, leave, click, sliver as plain decisions, 5 tests; pictures info, peek match. Real hover and the sliver not watched by eye |
 | 11 | R5.3 | ★ Open and close | partly | ★ re-read. tools/quickopen-check.ps1: 40 quick rounds end at the right size, WM_CLOSE closes the panel only. Frames a second while moving still under 55 at worst (see MIDWAY.md). Toggle-from-tray comes with R6.2 |
 | 11 | R5.4 | ★ Reminder pill | partly | ★ re-read. app/alert.rs + island/alert.rs (3 tests). Old scripts snooze and p5f pass; p5a passes all but the tray balloon (R6.2); p5c needs tray and Settings (R6.2, R7). The queue behind a pill under the mouse has no test of its own. Each pill has its own number, so a button always acts on the pill that is shown |
-| 11 | R5.1 | Reactions | todo | |
-| 11 | R5.2 | Mouse | todo | |
-| 11 | R5.3 | ★ Open and close | todo | |
-| 11 | R5.4 | ★ Reminder pill | todo | |
 | 12 | R5.5 | Focus pill | partly | island/focus.rs + app/focus.rs (2 tests, rules test, scenario). Pictures focus rest, hover, no-mascot match C#. tools/focus-check.ps1 (16 checks, no real mouse) passes; the old focus script is not run: it moves the real mouse and needs TaskIsland in front (owner OK), and tray and Settings. Reminders found at start now get the pill too |
-| 12 | R5.5 | Focus pill | todo | |
-| 12 | R5.6 | ★ Drag to place | todo | |
-| 12 | R5.7 | Quiet at rest | todo | |
 | 12 | R5.6 | ★ Drag to place | partly | ★ re-read. app/drag.rs. tools/place-check.ps1 (9 checks, posted messages): move, cancel, saved after restart, small press is a click. The old dragplace script is not run: it moves the real mouse (owner OK) |
 | 12 | R5.7 | Quiet at rest | done | tools/quiet-check.ps1 on a hidden screen: in 60 s closed with Companion off, 0 pictures, 0 repeating timers, 0 wakes of the brain. Trace lines only with TASKISLAND_TRACE set (not every test run). Efficiency mode is the app's own class in the brain |
 | 13 | R6.1 | ★ Exit and shutdown | done | ★ re-read. `ti_shutdown`; WM_ENDSESSION saves and ends. exit-check: 20 starts and ends in a row, 0 crash entries. Adapted p4a: 20 pass, 3 cannot pass on the hidden screen (no tray, no foreground) |
@@ -83,11 +75,11 @@ The hidden screen has no tray and no foreground.
 | 14 | R7.3 | Lists page and dialogs | done | `tools/settings-dialogs-check.ps1` on the hidden screen: 27 ok, 0 failed (new, rename, delete empty, delete with move; Esc, ✕, Cancel change nothing; a reminder fires while a dialog is open). Dialog pictures looked at (`shots/dialogs`); the C# has no picture mode for dialogs, so none side by side. The save and open file dialogs are tested with R7.4 |
 | 15 | R7.4 | ★ Data page | done | ★ re-read. `tools/settings-data-check.ps1` on the hidden screen: 63 ok, 0 failed (Esc, ✕, Cancel in every question and closed file pickers change nothing; export, back up, merge, restore, clear and Undo work; a file that cannot be written shows the message; the save picker starts in Downloads). Old `backupui`, `p6a`, `p6b` through `old-ui-test.ps1`: 0 failures (debug build) |
 | 15 | R7.5 | About, update check | partly | `update` through `old-ui-test.ps1` on the hidden screen: all passed (local test server, and one request to the real GitHub). The version shown is the program's. Links: the unchanged C# allows only the releases page of this repository for an update, and rie-sources.com plus the GitHub page on About; no button that opens a browser was pressed. Memory (`tools/settings-memory-check.ps1`): **target of 3 MB missed** with all six pages, +3.6 to +5.8 MB after the first closing (+1.8 to +2.6 MB with General only); no steady growth over 15 openings. An aggressive clean-up on closing brought it down from +6.2 to +3.9 MB in the General-only case |
-| 16 | R8.1 | All scripts, pictures and scenarios again | todo | |
-| 16 | R8.2 | Third-party notices | todo | |
-| 16 | R8.3 | Preview installer (build only) | todo | |
-| 16 | R8.4 | Measurements | todo | |
-| 16 | R8.5 | Parity list | todo | |
+| 16 | R8.1 | All scripts, pictures and scenarios again | partly | Unseen part done, see `docs/rust/GATE-B.md`; scripts that need the real screen are pending |
+| 16 | R8.2 | Third-party notices | done | `THIRD-PARTY-NOTICES.txt` |
+| 16 | R8.3 | Preview installer (build only) | done | compiles, 6.0 MB; not run; no C# AppId or folder in it |
+| 16 | R8.4 | Measurements | waiting-for-owner | `tools/measure.ps1` needs the screen for about 40 minutes; sizes done |
+| 16 | R8.5 | Parity list | done | in `docs/rust/GATE-B.md`; no line is missing |
 | 16 | **Gate B** | Report, then stop | todo | |
 
 ## Deviations from the guide or from C#
