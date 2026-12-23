@@ -433,6 +433,36 @@ pub(crate) fn resolve_font_family(dwrite: &IDWriteFactory, primary: PCWSTR) -> P
     w!("Segoe UI")
 }
 
+/// The first of `names` that is installed on this PC (the last one when none is found): the fallback lists of
+/// `theme::TEXT_FONTS`, `DISPLAY_FONTS` and `ICON_FONTS`.
+pub fn installed_font(names: &[&'static str]) -> &'static str {
+    let fallback = names.last().copied().unwrap_or("Segoe UI");
+    let Ok(dwrite) = create_dwrite_factory() else {
+        return fallback;
+    };
+    let mut collection: Option<IDWriteFontCollection> = None;
+    // SAFETY: `collection` is a valid out pointer for the system font collection.
+    if unsafe { dwrite.GetSystemFontCollection(&mut collection, false) }.is_err() {
+        return fallback;
+    }
+    let Some(collection) = collection else {
+        return fallback;
+    };
+    names
+        .iter()
+        .copied()
+        .find(|name| {
+            let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let mut index = 0u32;
+            let mut exists = BOOL::from(false);
+            // SAFETY: `wide` is terminated and lives for the call; the out pointers are on the stack.
+            unsafe { collection.FindFamilyName(PCWSTR(wide.as_ptr()), &mut index, &mut exists) }
+                .is_ok()
+                && exists.as_bool()
+        })
+        .unwrap_or(fallback)
+}
+
 /// Picks `Segoe UI Variable Text` when installed on this Windows version,
 /// otherwise falls back to `Segoe UI` (matching `OutlinedText.cs`).
 pub(crate) fn body_font_family(dwrite: &IDWriteFactory) -> PCWSTR {
@@ -1094,5 +1124,24 @@ mod tests {
         assert_eq!(sel_fwd, sel_rev);
         assert!(sel_fwd[0].width() > 4.0);
         assert!(layout.selection_rects(2, 2).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    #[test]
+    fn the_first_installed_name_wins() {
+        use super::installed_font;
+        assert_eq!(
+            installed_font(&["No Such Font 123", "Segoe UI"]),
+            "Segoe UI"
+        );
+        for list in [
+            &crate::theme::TEXT_FONTS,
+            &crate::theme::DISPLAY_FONTS,
+            &crate::theme::ICON_FONTS,
+        ] {
+            assert!(list.contains(&installed_font(list)));
+        }
     }
 }

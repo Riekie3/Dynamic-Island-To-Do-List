@@ -1,6 +1,12 @@
-//! Theme colours. Placeholders from TaskIsland until step R2.1 puts TaskIsland's own colours here.
+//! Theme colours and fonts. `Theme` is TaskIsland's; `tokens` and `ThemeColors` below belong to the controls copied
+//! from Folder Organizer until the controls are ported (phase 3).
 
 use crate::graphics::Color;
+
+/// The first installed name is used (`FontFamily` lists of `Themes/Controls.xaml`).
+pub const TEXT_FONTS: [&str; 2] = ["Segoe UI Variable Text", "Segoe UI"];
+pub const DISPLAY_FONTS: [&str; 2] = ["Segoe UI Variable Display", "Segoe UI"];
+pub const ICON_FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 
 /// Const helper to build a [`Color`] from straight 8-bit `ARGB` hex components
 /// (matching WPF `#AARRGGBB` / `#RRGGBB` literal order).
@@ -300,5 +306,259 @@ impl ThemeColors {
 
     pub const fn for_light(is_light: bool) -> &'static Self {
         if is_light { &Self::LIGHT } else { &Self::DARK }
+    }
+}
+
+/// TaskIsland's colours: one field per brush of `Themes/Dark.xaml` and `Light.xaml` (XAML key above each field).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Theme {
+    pub light: bool,
+    /// `PillBrush`
+    pub pill: Color,
+    /// `PillHoverBrush`
+    pub pill_hover: Color,
+    /// `SurfaceBrush`
+    pub surface: Color,
+    /// `SurfaceRaisedBrush`
+    pub surface_raised: Color,
+    /// `SurfacePressedBrush`
+    pub surface_pressed: Color,
+    /// `StrokeBrush`
+    pub stroke: Color,
+    /// `TopHighlightBrush`
+    pub top_highlight: Color,
+    /// `TextPrimaryBrush`
+    pub text_primary: Color,
+    /// `TextSecondaryBrush`
+    pub text_secondary: Color,
+    /// `TextTertiaryBrush`
+    pub text_tertiary: Color,
+    /// `AccentBrush`
+    pub accent: Color,
+    /// `AccentHoverBrush`
+    pub accent_hover: Color,
+    /// `AccentPressedBrush`
+    pub accent_pressed: Color,
+    /// `AccentSoftBrush`
+    pub accent_soft: Color,
+    /// `OnAccentBrush`
+    pub on_accent: Color,
+    /// `OverdueBrush`
+    pub overdue: Color,
+    /// `HighDotBrush`
+    pub high_dot: Color,
+    /// `HighBgBrush`
+    pub high_bg: Color,
+    /// `MediumDotBrush`
+    pub medium_dot: Color,
+    /// `MediumBgBrush`
+    pub medium_bg: Color,
+    /// `LowDotBrush`
+    pub low_dot: Color,
+    /// `LowBgBrush`
+    pub low_bg: Color,
+    /// `ShadowOpacity`
+    pub shadow_opacity: f32,
+}
+
+impl Theme {
+    pub const fn dark() -> Self {
+        Self {
+            light: false,
+            pill: rgb(0x00, 0x00, 0x00),
+            pill_hover: rgb(0x12, 0x14, 0x18),
+            surface: rgb(0x15, 0x17, 0x1C),
+            surface_raised: argb(0x0F, 0xFF, 0xFF, 0xFF),
+            surface_pressed: argb(0x1A, 0xFF, 0xFF, 0xFF),
+            stroke: argb(0x17, 0xFF, 0xFF, 0xFF),
+            top_highlight: argb(0x0F, 0xFF, 0xFF, 0xFF),
+            text_primary: rgb(0xF3, 0xF4, 0xF6),
+            text_secondary: rgb(0x9A, 0xA1, 0xAD),
+            text_tertiary: rgb(0x6B, 0x72, 0x80),
+            accent: rgb(0x2F, 0x8C, 0xFF),
+            accent_hover: rgb(0x4C, 0x9D, 0xFF),
+            accent_pressed: rgb(0x1F, 0x75, 0xE0),
+            accent_soft: argb(0x33, 0x2F, 0x8C, 0xFF),
+            on_accent: rgb(0xFF, 0xFF, 0xFF),
+            overdue: rgb(0xFF, 0x6B, 0x6B),
+            high_dot: rgb(0xFF, 0x6B, 0x6B),
+            high_bg: argb(0x24, 0xFF, 0x6B, 0x6B),
+            medium_dot: rgb(0xF5, 0xB8, 0x3D),
+            medium_bg: argb(0x24, 0xF5, 0xB8, 0x3D),
+            low_dot: rgb(0x3D, 0xD6, 0x8C),
+            low_bg: argb(0x24, 0x3D, 0xD6, 0x8C),
+            shadow_opacity: 0.35,
+        }
+    }
+
+    pub const fn light() -> Self {
+        Self {
+            light: true,
+            pill: rgb(0x00, 0x00, 0x00),
+            pill_hover: rgb(0x12, 0x14, 0x18),
+            surface: rgb(0xFA, 0xFB, 0xFC),
+            surface_raised: argb(0x0A, 0x00, 0x00, 0x00),
+            surface_pressed: argb(0x14, 0x00, 0x00, 0x00),
+            stroke: argb(0x14, 0x00, 0x00, 0x00),
+            top_highlight: argb(0x00, 0xFF, 0xFF, 0xFF),
+            text_primary: rgb(0x11, 0x13, 0x18),
+            text_secondary: rgb(0x5A, 0x60, 0x6B),
+            text_tertiary: rgb(0x8A, 0x90, 0x99),
+            accent: rgb(0x0A, 0x6C, 0xF0),
+            accent_hover: rgb(0x2A, 0x80, 0xF5),
+            accent_pressed: rgb(0x08, 0x5B, 0xCB),
+            accent_soft: argb(0x26, 0x0A, 0x6C, 0xF0),
+            on_accent: rgb(0xFF, 0xFF, 0xFF),
+            overdue: rgb(0xD2, 0x2B, 0x2B),
+            high_dot: rgb(0xD2, 0x2B, 0x2B),
+            high_bg: argb(0x1A, 0xD2, 0x2B, 0x2B),
+            medium_dot: rgb(0xA8, 0x6A, 0x00),
+            medium_bg: argb(0x1A, 0xA8, 0x6A, 0x00),
+            low_dot: rgb(0x11, 0x80, 0x3F),
+            low_bg: argb(0x1A, 0x11, 0x80, 0x3F),
+            shadow_opacity: 0.14,
+        }
+    }
+
+    /// The Windows accent colour in place of TaskIsland's blue, with the rules of `Services/Appearance.cs`.
+    pub fn with_accent(mut self, c: Color) -> Self {
+        let soft = c.with_alpha8(0x33);
+        let luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        self.accent = c;
+        self.accent_hover = shift(c, 0.12);
+        self.accent_pressed = shift(c, -0.12);
+        self.accent_soft = soft;
+        self.on_accent = if luminance > 0.6 {
+            rgb(0x10, 0x12, 0x16)
+        } else {
+            rgb(0xFF, 0xFF, 0xFF)
+        };
+        self
+    }
+}
+
+/// Lighter (positive) or darker; cuts off like the C# cast to a byte.
+fn shift(c: Color, amount: f64) -> Color {
+    let ch = |v: f32| {
+        let v = f64::from(v) * 255.0;
+        let v = v.round();
+        let moved = if amount > 0.0 {
+            v + (255.0 - v) * amount
+        } else {
+            v * (1.0 + amount)
+        };
+        moved.clamp(0.0, 255.0) as u8
+    };
+    rgb(ch(c.r), ch(c.g), ch(c.b))
+}
+
+/// The mascot's colours (`Themes/Controls.xaml`): the same in both themes.
+pub mod mascot {
+    use super::{Color, argb, rgb};
+
+    /// `MascotBodyBrush`, top to bottom.
+    pub const BODY: [Color; 2] = [rgb(0x16, 0x18, 0x2A), rgb(0x05, 0x06, 0x0B)];
+    /// `MascotOutlineBrush`, top left to bottom right.
+    pub const OUTLINE: [Color; 2] = [rgb(0x35, 0x50, 0xFF), rgb(0x6B, 0x4D, 0xFF)];
+    /// `MascotGlowRingBrush`
+    pub const GLOW_RING: Color = rgb(0x4A, 0x5B, 0xFF);
+    /// `MascotGlossBrush`
+    pub const GLOSS: Color = argb(0x0D, 0xFF, 0xFF, 0xFF);
+    /// `IslandTextBrush`
+    pub const ISLAND_TEXT: Color = rgb(0xF3, 0xF4, 0xF6);
+    /// `IslandTextSecondaryBrush`
+    pub const ISLAND_TEXT_SECONDARY: Color = rgb(0x9A, 0xA1, 0xAD);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DARK: &str = include_str!("../../../../src/TaskIsland.App/Themes/Dark.xaml");
+    const LIGHT: &str = include_str!("../../../../src/TaskIsland.App/Themes/Light.xaml");
+    const CONTROLS: &str = include_str!("../../../../src/TaskIsland.App/Themes/Controls.xaml");
+
+    fn named(theme: &Theme) -> Vec<(&'static str, Color)> {
+        vec![
+            ("Pill", theme.pill),
+            ("PillHover", theme.pill_hover),
+            ("Surface", theme.surface),
+            ("SurfaceRaised", theme.surface_raised),
+            ("SurfacePressed", theme.surface_pressed),
+            ("Stroke", theme.stroke),
+            ("TopHighlight", theme.top_highlight),
+            ("TextPrimary", theme.text_primary),
+            ("TextSecondary", theme.text_secondary),
+            ("TextTertiary", theme.text_tertiary),
+            ("Accent", theme.accent),
+            ("AccentHover", theme.accent_hover),
+            ("AccentPressed", theme.accent_pressed),
+            ("AccentSoft", theme.accent_soft),
+            ("OnAccent", theme.on_accent),
+            ("Overdue", theme.overdue),
+            ("HighDot", theme.high_dot),
+            ("HighBg", theme.high_bg),
+            ("MediumDot", theme.medium_dot),
+            ("MediumBg", theme.medium_bg),
+            ("LowDot", theme.low_dot),
+            ("LowBg", theme.low_bg),
+        ]
+    }
+
+    fn colour_of<'a>(xaml: &'a str, key: &str) -> Option<&'a str> {
+        let at = xaml.find(&format!("x:Key=\"{key}Brush\" Color=\""))?;
+        xaml[at..].split("Color=\"").nth(1)?.split('"').next()
+    }
+
+    #[test]
+    fn every_colour_of_both_xaml_files_matches() {
+        for (xaml, theme) in [(DARK, Theme::dark()), (LIGHT, Theme::light())] {
+            assert_eq!(
+                xaml.matches("<SolidColorBrush").count(),
+                named(&theme).len()
+            );
+            for (key, colour) in named(&theme) {
+                let text = colour_of(xaml, key).unwrap_or_else(|| panic!("{key} is missing"));
+                assert_eq!(Color::from_hex(text), Some(colour), "{key} {text}");
+            }
+            let opacity = format!("x:Key=\"ShadowOpacity\">{}<", theme.shadow_opacity);
+            assert!(xaml.contains(&opacity), "{opacity}");
+        }
+    }
+
+    #[test]
+    fn the_mascot_colours_match_controls_xaml() {
+        let stops: Vec<Color> = CONTROLS
+            .split("<GradientStop ")
+            .skip(1)
+            .take(4)
+            .filter_map(|p| Color::from_hex(p.split("Color=\"").nth(1)?.split('"').next()?))
+            .collect();
+        assert_eq!(stops, [mascot::BODY, mascot::OUTLINE].concat());
+        for (key, colour) in [
+            ("MascotGlowRing", mascot::GLOW_RING),
+            ("MascotGloss", mascot::GLOSS),
+            ("IslandText", mascot::ISLAND_TEXT),
+            ("IslandTextSecondary", mascot::ISLAND_TEXT_SECONDARY),
+        ] {
+            assert_eq!(
+                colour_of(CONTROLS, key).and_then(Color::from_hex),
+                Some(colour),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_accent_rules_are_the_ones_of_the_app() {
+        let t = Theme::dark().with_accent(rgb(0x00, 0x78, 0xD4));
+        assert_eq!(t.accent_hover, rgb(30, 136, 217));
+        assert_eq!(t.accent_pressed, rgb(0, 105, 186));
+        assert_eq!(t.accent_soft, argb(0x33, 0x00, 0x78, 0xD4));
+        assert_eq!(t.on_accent, rgb(0xFF, 0xFF, 0xFF));
+        assert_eq!(
+            Theme::dark().with_accent(rgb(0xFF, 0xD0, 0x00)).on_accent,
+            rgb(0x10, 0x12, 0x16)
+        );
     }
 }
