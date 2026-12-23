@@ -412,7 +412,9 @@ pub fn cluster_boundaries(text: &str) -> Vec<usize> {
     for length in lengths {
         utf16 += u32::from(length);
         let byte = utf16_to_byte_index(text, utf16);
-        if byte > *boundaries.last().unwrap_or(&0) {
+        // A line break of two characters is one step.
+        let inside_break = text[..byte].ends_with('\r') && text[byte..].starts_with('\n');
+        if byte > *boundaries.last().unwrap_or(&0) && !inside_break {
             boundaries.push(byte);
         }
     }

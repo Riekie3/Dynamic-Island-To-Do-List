@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 6, step R3.4**
+**Next: session 7, step R3.5**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -40,7 +40,7 @@ Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth ove
 | 6 | R3.1 | Buttons and chips | done | controls/button.rs: Button (17 styles), RoundCheck, PriorityChip, draw_ring, Clicked; per-style size/colour tests |
 | 6 | R3.2 | Keyboard focus | done | Tab order with wrap, arrows in radio groups, Show wrapper for hidden widgets, focus moves to a neighbour, ring after keys only; 5 tests |
 | 6 | R3.3 | Text box | done | new edit.rs (rules) + TextBox (QuickAdd, Field); 7 tests with aé👨‍👩‍👧买; the right-click menu pop-up itself comes with R3.7; IME uses the Windows composition window: needs-owner-check |
-| 6 | R3.4 | Notes box | todo | |
+| 6 | R3.4 | Notes box | done | TextBox::area(): wrap, column-keeping Up/Down, Home/End per seen line, 52 to 96 then scroll, CRLF stored; 5 tests |
 | 7 | R3.5 | Scrolling | todo | |
 | 7 | R3.6 | ★ Row list | todo | |
 | 7 | R3.7 | ★ Pop-ups | todo | |

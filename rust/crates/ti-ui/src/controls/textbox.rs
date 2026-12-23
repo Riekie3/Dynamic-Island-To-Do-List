@@ -1,4 +1,4 @@
-//! `TextBox` with the `QuickAddBox` and `FieldBox` styles: caret and selection by mouse and keys, undo and redo,
+//! `TextBox` with the `QuickAddBox` and `FieldBox` styles (and, as an area, the notes box): caret and selection by mouse and keys, undo and redo,
 //! clipboard, length limit. The editing rules are in [`super::edit`]; an input method (IME) shows its unfinished text
 //! in Windows' own composition window at the caret, and keeps Enter to itself until it is done.
 
@@ -7,7 +7,8 @@ use std::cell::Cell;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_A, VK_BACK, VK_C, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_RIGHT, VK_V, VK_X, VK_Y, VK_Z,
+    VK_A, VK_BACK, VK_C, VK_DELETE, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP,
+    VK_V, VK_X, VK_Y, VK_Z,
 };
 
 use super::edit::{Editor, Source};
@@ -22,6 +23,8 @@ use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
 const CARET_BLINK_TIMER_ID: usize = 0x4746_0101;
 const CARET_BLINK_MS: u32 = 530;
 const CARET_WIDTH: f32 = 1.0;
+/// `MinHeight` and `MaxHeight` of the notes box.
+const AREA_HEIGHT: (f32, f32) = (52.0, 96.0);
 
 /// The clipboard, so that tests never touch the real one.
 pub trait Clipboard {
@@ -95,6 +98,9 @@ pub struct TextBox {
     size: (Option<f32>, Option<f32>),
     font: Option<f32>,
     scroll_x: Cell<f32>,
+    scroll_y: Cell<f32>,
+    /// Where Up and Down aim, kept while they are pressed one after the other.
+    column: Option<f32>,
     caret_on: bool,
     dragging: bool,
     enabled: bool,
@@ -116,11 +122,19 @@ impl TextBox {
             size: (None, None),
             font: None,
             scroll_x: Cell::new(0.0),
+            scroll_y: Cell::new(0.0),
+            column: None,
             caret_on: true,
             dragging: false,
             enabled: true,
             bounds: Rect::default(),
         }
+    }
+
+    /// Wrapping, several lines (`AcceptsReturn`): grows from 52 to 96, then scrolls.
+    pub fn area(mut self) -> Self {
+        self.editor.set_multiline();
+        self
     }
 
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
@@ -183,6 +197,8 @@ impl TextBox {
     pub fn set_text(&mut self, text: impl Into<String>) {
         self.editor.set_text(text);
         self.scroll_x.set(0.0);
+        self.scroll_y.set(0.0);
+        self.column = None;
     }
 
     pub fn editor(&self) -> &Editor {
@@ -223,31 +239,33 @@ impl TextBox {
     }
 
     fn style(&self, color: Color) -> TextStyle {
+        let area = self.editor.multiline();
         TextStyle::body(self.font.unwrap_or(self.style.font_size()), color)
             .with_ellipsis(false)
-            .with_vertical_center(true)
+            .with_wrap(area)
+            .with_vertical_center(!area)
     }
 
     fn text_rect(&self) -> Rect {
-        let (x, _) = self.style.inset();
+        let (x, y) = self.style.inset();
+        let y = if self.editor.multiline() { y } else { 0.0 };
         let b = self.bounds;
         Rect::new(
             b.left + x,
-            b.top,
+            b.top + y,
             (b.right - x).max(b.left + x + 1.0),
-            b.bottom,
+            (b.bottom - y).max(b.top + y + 1.0),
         )
     }
 
     fn layout(&self) -> Option<TextLayout> {
-        let height = self.text_rect().height().max(1.0);
-        TextLayout::new(
-            self.editor.text(),
-            100_000.0,
-            height,
-            &self.style(Color::WHITE),
-        )
-        .ok()
+        let inner = self.text_rect();
+        let (width, height) = if self.editor.multiline() {
+            (inner.width(), 100_000.0)
+        } else {
+            (100_000.0, inner.height())
+        };
+        TextLayout::new(self.editor.text(), width, height, &self.style(Color::WHITE)).ok()
     }
 
     /// Scrolls so the caret shows, without leaving a gap after the text; tells the input method where the caret is.
@@ -256,36 +274,98 @@ impl TextBox {
             return;
         };
         let inner = self.text_rect();
-        let room = inner.width() - CARET_WIDTH - 1.0;
         let caret = layout.caret_rect(self.editor.caret());
-        let end = layout.caret_rect(self.editor.text().len()).x;
-        let scroll = self
-            .scroll_x
-            .get()
-            .min((end - room).max(0.0))
-            .max(caret.x - room)
-            .min(caret.x)
-            .max(0.0);
-        self.scroll_x.set(scroll);
+        if self.editor.multiline() {
+            let content = layout.measure().height;
+            let y = self
+                .scroll_y
+                .get()
+                .min((content - inner.height()).max(0.0))
+                .max(caret.y + caret.height - inner.height())
+                .min(caret.y)
+                .max(0.0);
+            self.scroll_y.set(y);
+        } else {
+            let room = inner.width() - CARET_WIDTH - 1.0;
+            let end = layout.caret_rect(self.editor.text().len()).x;
+            let x = self
+                .scroll_x
+                .get()
+                .min((end - room).max(0.0))
+                .max(caret.x - room)
+                .min(caret.x)
+                .max(0.0);
+            self.scroll_x.set(x);
+        }
         if let Some(window) = window {
             window.set_ime_caret_pos(
-                inner.left + caret.x - scroll,
-                inner.top + caret.y + caret.height,
+                inner.left + caret.x - self.scroll_x.get(),
+                inner.top + caret.y + caret.height - self.scroll_y.get(),
             );
         }
     }
 
     pub fn scroll(&self) -> f32 {
-        self.scroll_x.get()
+        if self.editor.multiline() {
+            self.scroll_y.get()
+        } else {
+            self.scroll_x.get()
+        }
     }
 
-    fn position_at(&self, x: f32) -> usize {
+    fn position_at(&self, x: f32, y: f32) -> usize {
         let inner = self.text_rect();
+        let y = if self.editor.multiline() {
+            y - inner.top + self.scroll_y.get()
+        } else {
+            inner.height() / 2.0
+        };
         self.layout().map_or(0, |layout| {
             layout
-                .hit_test_point(x - inner.left + self.scroll_x.get(), inner.height() / 2.0)
+                .hit_test_point(x - inner.left + self.scroll_x.get(), y)
                 .byte_index
         })
+    }
+
+    /// Up or Down by one visible line, aiming at the same column.
+    fn line_step(&mut self, down: bool, extend: bool) {
+        let Some(layout) = self.layout() else {
+            return;
+        };
+        let caret = layout.caret_rect(self.editor.caret());
+        let column = *self.column.get_or_insert(caret.x);
+        let y = if down {
+            caret.y + caret.height * 1.5
+        } else {
+            caret.y - caret.height * 0.5
+        };
+        if y < 0.0 || y > layout.measure().height {
+            return;
+        }
+        let at = layout.hit_test_point(column, y).byte_index;
+        self.editor.move_to(at, extend);
+    }
+
+    /// Home and End go to the ends of the line one sees.
+    fn line_end(&mut self, end: bool, extend: bool) {
+        if !self.editor.multiline() {
+            let at = if end { self.editor.text().len() } else { 0 };
+            self.editor.move_to(at, extend);
+            return;
+        }
+        let Some(layout) = self.layout() else {
+            return;
+        };
+        let caret = layout.caret_rect(self.editor.caret());
+        let x = if end { 100_000.0 } else { 0.0 };
+        let at = layout
+            .hit_test_point(x, caret.y + caret.height / 2.0)
+            .byte_index;
+        self.editor.move_to(at, extend);
+        // The end of a wrapped line is also the start of the next one: stay on this line, before the space.
+        if end && layout.caret_rect(self.editor.caret()).y > caret.y + 1.0 {
+            self.editor.left(false, extend);
+        }
     }
 
     /// After a key, click or edit: the caret shows at once and is in view.
@@ -309,6 +389,11 @@ impl TextBox {
             return response;
         }
         let owner = ctx.window.map(|w| w.hwnd());
+        let area = self.editor.multiline();
+        if area && !m.ctrl && (vk == u32::from(VK_UP.0) || vk == u32::from(VK_DOWN.0)) {
+            self.line_step(vk == u32::from(VK_DOWN.0), m.shift);
+            return self.settle(ctx.window, false);
+        }
         // AltGr arrives as Ctrl+Alt and types a character, so it is no shortcut.
         let shortcut = m.ctrl && !m.alt;
         let is = |key: u16| vk == u32::from(key);
@@ -331,12 +416,20 @@ impl TextBox {
         } else if is(VK_RIGHT.0) {
             self.editor.right(m.ctrl, m.shift);
             false
-        } else if is(VK_HOME.0) {
-            self.editor.move_to(0, m.shift);
+        } else if is(VK_HOME.0) || is(VK_END.0) {
+            if m.ctrl {
+                let at = if is(VK_END.0) {
+                    self.editor.text().len()
+                } else {
+                    0
+                };
+                self.editor.move_to(at, m.shift);
+            } else {
+                self.line_end(is(VK_END.0), m.shift);
+            }
             false
-        } else if is(VK_END.0) {
-            self.editor.move_to(self.editor.text().len(), m.shift);
-            false
+        } else if area && !m.ctrl && is(VK_RETURN.0) {
+            self.editor.insert("\n", Source::Other)
         } else if is(VK_BACK.0) {
             self.editor.backspace(m.ctrl)
         } else if is(VK_DELETE.0) {
@@ -344,6 +437,7 @@ impl TextBox {
         } else {
             return EventResponse::IGNORED;
         };
+        self.column = None;
         self.settle(ctx.window, changed)
     }
 }
@@ -362,14 +456,29 @@ impl Widget for TextBox {
     }
 
     fn measure(&mut self, constraints: Constraints) -> Size {
-        let line = measure_text("Ag", 100.0, 100.0, &self.style(Color::WHITE)).height;
         let width = self.size.0.unwrap_or(if constraints.max_width.is_finite() {
             constraints.max_width
         } else {
             200.0
         });
-        let height = self.size.1.unwrap_or(line + self.style.inset().1 * 2.0);
-        constraints.constrain(Size::new(width, height))
+        let (x, y) = self.style.inset();
+        let area = self.editor.multiline();
+        let text = if area && !self.editor.text().is_empty() {
+            self.editor.text()
+        } else {
+            "Ag"
+        };
+        let room = (width - x * 2.0).max(1.0);
+        let style = self.style(Color::WHITE);
+        let mut height = measure_text(text, room, 100_000.0, &style).height + y * 2.0;
+        // A break at the very end has an empty line after it.
+        if text.ends_with('\n') {
+            height += measure_text("Ag", room, 100.0, &style).height;
+        }
+        if area {
+            height = height.clamp(AREA_HEIGHT.0, AREA_HEIGHT.1);
+        }
+        constraints.constrain(Size::new(width, self.size.1.unwrap_or(height)))
     }
 
     fn arrange(&mut self, bounds: Rect) {
@@ -407,12 +516,14 @@ impl Widget for TextBox {
                 ctx.canvas.draw_rounded_rect(edge, 9.5, theme.accent, 1.0);
             }
         }
-        self.follow_caret(None);
+        if !self.editor.multiline() {
+            self.follow_caret(None);
+        }
         let Some(layout) = self.layout() else {
             return;
         };
         let inner = self.text_rect();
-        let scroll = self.scroll_x.get();
+        let (scroll_x, scroll_y) = (self.scroll_x.get(), self.scroll_y.get());
         let (lo, hi) = self.editor.selection();
         let selected = if focused && lo < hi {
             layout.selection_rects(lo, hi)
@@ -435,7 +546,7 @@ impl Widget for TextBox {
         let show_caret = focused && self.caret_on;
         let clip = Rect::new(inner.left, inner.top, inner.right + 1.0, inner.bottom);
         ctx.canvas.with_clip_rect(clip, |canvas| {
-            let shift = Transform2D::translate(inner.left - scroll, inner.top);
+            let shift = Transform2D::translate(inner.left - scroll_x, inner.top - scroll_y);
             canvas.with_transform(shift, |canvas| {
                 for r in &selected {
                     canvas.fill_rect(*r, accent.with_alpha(0.4));
@@ -469,11 +580,13 @@ impl Widget for TextBox {
             Event::MouseDown {
                 button: MouseButton::Left,
                 x,
+                y,
                 modifiers,
                 ..
             } => {
-                let at = self.position_at(x);
+                let at = self.position_at(x, y);
                 self.editor.move_to(at, modifiers.shift);
+                self.column = None;
                 self.dragging = true;
                 self.settle(ctx.window, false)
                     .with_focus(self.id)
@@ -482,19 +595,21 @@ impl Widget for TextBox {
             Event::MouseDoubleClick {
                 button: MouseButton::Left,
                 x,
+                y,
                 ..
             } => {
-                let at = self.position_at(x);
+                let at = self.position_at(x, y);
                 self.editor.select_word(at);
                 self.settle(ctx.window, false).with_focus(self.id)
             }
             Event::MouseDown {
                 button: MouseButton::Right,
                 x,
+                y,
                 ..
             } => {
                 // A right click keeps a selection it lands in.
-                let at = self.position_at(x);
+                let at = self.position_at(x, y);
                 let (lo, hi) = self.editor.selection();
                 if at < lo || at > hi {
                     self.editor.move_to(at, false);
@@ -503,8 +618,8 @@ impl Widget for TextBox {
                 response.clicked = self.menu;
                 response
             }
-            Event::MouseMove { x, .. } if self.dragging => {
-                let at = self.position_at(x);
+            Event::MouseMove { x, y } if self.dragging => {
+                let at = self.position_at(x, y);
                 self.editor.move_to(at, true);
                 self.settle(ctx.window, false)
             }
@@ -515,7 +630,18 @@ impl Widget for TextBox {
                 self.dragging = false;
                 EventResponse::REPAINT.with_release_capture()
             }
+            Event::MouseWheel { delta, .. } if self.editor.multiline() => {
+                let content = self.layout().map_or(0.0, |l| l.measure().height);
+                let most = (content - self.text_rect().height()).max(0.0);
+                if most == 0.0 {
+                    return EventResponse::IGNORED;
+                }
+                let y = self.scroll_y.get() - delta as f32 / 120.0 * 48.0;
+                self.scroll_y.set(y.clamp(0.0, most));
+                EventResponse::REPAINT
+            }
             Event::Char(c) if !c.is_control() => {
+                self.column = None;
                 let mut buffer = [0; 4];
                 let changed = self
                     .editor

@@ -4,7 +4,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_A, VK_BACK, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_V, VK_X, VK_Y, VK_Z,
+    VK_A, VK_BACK, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_UP, VK_V, VK_X, VK_Y,
+    VK_Z,
 };
 
 use super::*;
@@ -218,4 +219,114 @@ fn the_owner_takes_its_keys_and_hears_of_changes() {
     assert_eq!(rig.host.take_clicked(), [Clicked(ActionId(9))]);
     rig.key(VK_LEFT.0, false, false);
     assert!(rig.host.take_clicked().is_empty(), "moving is no change");
+}
+
+fn area(text: &str) -> Rig {
+    let mut rig = Rig::new(text, |f| f.area());
+    rig.host.layout(Rect::from_xywh(0.0, 0.0, 200.0, 96.0));
+    rig
+}
+
+fn height_of(text: &str) -> f32 {
+    let mut field = TextBox::new(BoxStyle::Field, "Notes", text).area();
+    let constraints = Constraints {
+        max_width: 200.0,
+        ..Constraints::UNBOUNDED
+    };
+    field.measure(constraints).height
+}
+
+fn caret_of(rig: &Rig) -> usize {
+    rig.field().editor().caret()
+}
+
+#[test]
+fn the_area_grows_from_52_to_96() {
+    assert_eq!(height_of(""), 52.0);
+    assert_eq!(height_of("one"), 52.0);
+    let three = height_of("one\r\ntwo\r\nthree");
+    assert!(three > 52.0 && three < 96.0, "{three}");
+    assert!(height_of("one\r\ntwo\r\n") > height_of("one\r\ntwo"));
+    assert_eq!(height_of(&"line\r\n".repeat(20)), 96.0);
+    assert!(height_of(&"a long note that has to wrap ".repeat(4)) > 52.0);
+}
+
+#[test]
+fn line_breaks_are_stored_as_crlf() {
+    let mut rig = area("a");
+    rig.key(VK_RETURN.0, false, false);
+    rig.type_text("b");
+    *rig.clip.0.borrow_mut() = "\nc\r\nd\re".into();
+    rig.key(VK_V.0, true, false);
+    assert_eq!(rig.text(), "a\r\nb\r\nc\r\nd\r\ne");
+    // One Backspace takes a whole break.
+    rig.key(VK_BACK.0, false, false);
+    rig.key(VK_BACK.0, false, false);
+    assert_eq!(rig.text(), "a\r\nb\r\nc\r\nd");
+}
+
+#[test]
+fn up_and_down_keep_the_column_and_home_and_end_keep_the_line() {
+    let text = "abcdefgh\r\nab\r\nabcdefgh";
+    let mut rig = area(text);
+    rig.key(VK_HOME.0, true, false);
+    for _ in 0..6 {
+        rig.key(VK_RIGHT.0, false, false);
+    }
+    rig.key(VK_DOWN.0, false, false);
+    assert_eq!(
+        caret_of(&rig),
+        "abcdefgh\r\nab".len(),
+        "the short line ends first"
+    );
+    rig.key(VK_DOWN.0, false, false);
+    assert_eq!(
+        caret_of(&rig),
+        "abcdefgh\r\nab\r\nabcdef".len(),
+        "the column is back"
+    );
+    rig.key(VK_UP.0, false, false);
+    rig.key(VK_HOME.0, false, false);
+    assert_eq!(caret_of(&rig), "abcdefgh\r\n".len());
+    rig.key(VK_END.0, false, false);
+    assert_eq!(caret_of(&rig), "abcdefgh\r\nab".len());
+    rig.key(VK_END.0, true, false);
+    assert_eq!(caret_of(&rig), text.len());
+}
+
+#[test]
+fn end_stays_on_a_wrapped_line_and_the_caret_is_scrolled_to() {
+    let text = "a long note that has to wrap ".repeat(12);
+    let mut rig = area(&text);
+    rig.key(VK_HOME.0, true, false);
+    assert_eq!(rig.field().scroll(), 0.0);
+    rig.key(VK_END.0, false, false);
+    let end = caret_of(&rig);
+    assert!(end > 5 && end < 60, "{end}");
+    rig.key(VK_HOME.0, false, false);
+    assert_eq!(caret_of(&rig), 0, "still the first line");
+    rig.key(VK_END.0, true, false);
+    assert!(rig.field().scroll() > 50.0);
+    rig.send(Event::MouseWheel {
+        delta: 12_000,
+        x: 10.0,
+        y: 10.0,
+    });
+    assert_eq!(rig.field().scroll(), 0.0);
+}
+
+#[test]
+fn ctrl_enter_and_escape_go_to_the_owner() {
+    let mut rig = Rig::new("a", |f| {
+        f.area()
+            .on_preview_key(VK_RETURN.0, true, ActionId(5))
+            .on_preview_key(0x1B, false, ActionId(6))
+    });
+    rig.key(VK_RETURN.0, true, false);
+    rig.key(0x1B, false, false);
+    assert_eq!(
+        rig.host.take_clicked(),
+        [Clicked(ActionId(5)), Clicked(ActionId(6))]
+    );
+    assert_eq!(rig.text(), "a");
 }
