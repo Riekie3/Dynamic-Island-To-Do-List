@@ -3,7 +3,6 @@
 pub mod access;
 pub mod anim;
 pub mod controls;
-pub mod dialogs;
 pub mod geometry;
 pub mod graphics;
 pub mod menu;

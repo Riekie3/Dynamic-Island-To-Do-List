@@ -1,7 +1,7 @@
 //! The content of the Info pill (`InfoCount` in `IslandWindow.xaml`): ring, count and chevron, on a 420 x 36 design.
 
-use ti_ui::geometry::PathData;
-use ti_ui::graphics::{Brush, Canvas, Rect};
+use ti_ui::controls::draw_ring;
+use ti_ui::graphics::{Canvas, Rect};
 use ti_ui::text::{TextAlign, TextStyle, measure_text};
 use ti_ui::theme::{Theme, argb, mascot};
 
@@ -12,32 +12,6 @@ pub struct Info {
     pub text: String,
     pub fraction: f64,
     pub has_overdue: bool,
-}
-
-/// The ring of `ProgressRing.cs`: a track, and an arc clockwise from the top.
-fn ring(canvas: &mut Canvas<'_>, theme: &Theme, centre: (f32, f32), fraction: f64) {
-    let (cx, cy) = centre;
-    let r = (20.0 - 2.0) / 2.0;
-    canvas.draw_ellipse(cx, cy, r, r, 2.0, argb(0x33, 0xFF, 0xFF, 0xFF));
-    let f = fraction.clamp(0.0, 1.0) as f32;
-    if f <= 0.0 {
-        return;
-    }
-    if f >= 0.999 {
-        canvas.draw_ellipse(cx, cy, r, r, 2.0, theme.accent);
-        return;
-    }
-    let a = f * std::f32::consts::TAU;
-    let large = u8::from(f > 0.5);
-    let arc = format!(
-        "M{cx},{} A{r},{r} 0 {large} 1 {},{}",
-        cy - r,
-        cx + r * a.sin(),
-        cy - r * a.cos(),
-    );
-    if let Ok(path) = PathData::parse(&arc) {
-        canvas.stroke_path(&path, &Brush::Solid(theme.accent), 2.0, true);
-    }
 }
 
 /// Draws in design units; `icons` is the installed icon font.
@@ -67,7 +41,9 @@ pub fn draw(
     let x = ((SIZE.0 - width) / 2.0).round();
     canvas.with_opacity_layer(opacity, everywhere, |c| {
         let top = (SIZE.1 - 20.0) / 2.0;
-        ring(c, theme, (x + 10.0, top + 10.0), info.fraction);
+        let track = argb(0x33, 0xFF, 0xFF, 0xFF);
+        let centre = (x + 10.0, top + 10.0);
+        draw_ring(c, centre, 20.0, 2.0, info.fraction, track, theme.accent);
         c.draw_text("\u{E73E}", Rect::from_xywh(x, top, 20.0, 20.0), &check);
         if info.has_overdue {
             c.fill_ellipse(x + 19.0, top + 2.0, 3.0, 3.0, theme.overdue);

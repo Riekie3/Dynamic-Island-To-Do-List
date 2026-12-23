@@ -21,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::geometry::{PathData, icons};
 use crate::graphics::{Brush, Canvas, Color, GradientStop, OffscreenSurface, Rect, Transform2D};
 use crate::text::{TextStyle, measure_text};
-use crate::theme::ThemeColors;
+use crate::theme::Theme;
 use crate::window::{
     CursorKind, LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions,
 };
@@ -277,7 +277,7 @@ pub struct GlassMenuPanel {
     level: usize,
     items: Vec<GlassMenuItem>,
     layout: MenuPanelLayout,
-    theme: ThemeColors,
+    theme: Theme,
     highlighted: Option<usize>,
     open_submenu_row: Option<usize>,
     arrow_path: PathData,
@@ -288,7 +288,7 @@ impl GlassMenuPanel {
     pub fn new(
         level: usize,
         items: Vec<GlassMenuItem>,
-        theme: ThemeColors,
+        theme: Theme,
         initial_highlight: Option<usize>,
     ) -> Self {
         Self::with_session(
@@ -303,7 +303,7 @@ impl GlassMenuPanel {
     fn with_session(
         level: usize,
         items: Vec<GlassMenuItem>,
-        theme: ThemeColors,
+        theme: Theme,
         initial_highlight: Option<usize>,
         session: Rc<RefCell<MenuSession>>,
     ) -> Self {
@@ -332,7 +332,7 @@ impl GlassMenuPanel {
     /// and pixel tests).
     pub fn render_offscreen(
         items: Vec<GlassMenuItem>,
-        theme: ThemeColors,
+        theme: Theme,
         highlighted: Option<usize>,
         dpi: u32,
     ) -> Option<OffscreenSurface> {
@@ -424,7 +424,7 @@ impl GlassMenuPanel {
         // Soft multi-ring drop shadow approximating Controls.xaml DropShadowEffect
         // (BlurRadius=28, ShadowDepth=8, Opacity=0.4, Color=ChromeShadowColor).
         let p = self.layout.panel_rect;
-        let c = self.theme.chrome_shadow_color;
+        let c = self.theme.surface.with_alpha(0.0);
         for (spread, dy, alpha) in [
             (10.0f32, 9.0f32, 0.08f32),
             (6.0, 7.0, 0.12),
@@ -447,8 +447,8 @@ impl WindowHandler for GlassMenuPanel {
         self.paint_shadow(canvas);
         let panel = self.layout.panel_rect;
         let bg_stops = [
-            GradientStop::new(0.0, self.theme.chrome_menu_start),
-            GradientStop::new(1.0, self.theme.chrome_menu_end),
+            GradientStop::new(0.0, self.theme.surface),
+            GradientStop::new(1.0, self.theme.surface),
         ];
         canvas.fill_rounded_rect_brush(
             panel,
@@ -459,7 +459,7 @@ impl WindowHandler for GlassMenuPanel {
                 stops: &bg_stops,
             },
         );
-        canvas.draw_rounded_rect(panel, PANEL_RADIUS, self.theme.chrome_menu_border, 1.0);
+        canvas.draw_rounded_rect(panel, PANEL_RADIUS, self.theme.stroke, 1.0);
 
         let check_x_offset = if self.layout.has_check_col {
             CHECK_COL_WIDTH + CHECK_COL_GAP
@@ -474,7 +474,7 @@ impl WindowHandler for GlassMenuPanel {
                     let y = (rect.top + rect.bottom) * 0.5;
                     canvas.fill_rect(
                         Rect::from_xywh(rect.left + 10.0, y, (rect.width() - 20.0).max(0.0), 1.0),
-                        self.theme.chrome_divider,
+                        self.theme.stroke,
                     );
                 }
                 GlassMenuItem::Action {
@@ -487,10 +487,10 @@ impl WindowHandler for GlassMenuPanel {
                     let highlighted = *enabled
                         && (self.highlighted == Some(idx) || self.open_submenu_row == Some(idx));
                     if highlighted {
-                        canvas.fill_rounded_rect(rect, ROW_RADIUS, self.theme.chrome_menu_hover);
+                        canvas.fill_rounded_rect(rect, ROW_RADIUS, self.theme.surface_raised);
                     }
                     let alpha = if *enabled { 1.0 } else { 0.45 };
-                    let ink = self.theme.chrome_text.with_alpha(alpha);
+                    let ink = self.theme.text_primary.with_alpha(alpha);
                     if let Some(picture) = picture {
                         let picture_rect = Rect::from_xywh(
                             rect.left + ROW_PAD_X + (CHECK_COL_WIDTH - PICTURE_WIDTH) * 0.5,
@@ -522,10 +522,10 @@ impl WindowHandler for GlassMenuPanel {
                     let highlighted = *enabled
                         && (self.highlighted == Some(idx) || self.open_submenu_row == Some(idx));
                     if highlighted {
-                        canvas.fill_rounded_rect(rect, ROW_RADIUS, self.theme.chrome_menu_hover);
+                        canvas.fill_rounded_rect(rect, ROW_RADIUS, self.theme.surface_raised);
                     }
                     let alpha = if *enabled { 1.0 } else { 0.45 };
-                    let ink = self.theme.chrome_text.with_alpha(alpha);
+                    let ink = self.theme.text_primary.with_alpha(alpha);
                     let text_left = rect.left + ROW_PAD_X + check_x_offset;
                     let text_right = rect.right - ROW_PAD_X - ARROW_COL_WIDTH;
                     let style = TextStyle::body(FONT_SIZE, ink).with_vertical_center(true);
@@ -719,7 +719,7 @@ pub fn show_glass_menu(
     screen_x: i32,
     screen_y: i32,
     items: &[GlassMenuItem],
-    theme: ThemeColors,
+    theme: Theme,
 ) -> Option<u32> {
     if items.is_empty() {
         return None;
@@ -907,7 +907,7 @@ mod tests {
         let panel = GlassMenuPanel::with_session(
             0,
             items.clone(),
-            ThemeColors::DARK,
+            Theme::dark(),
             None,
             Rc::clone(&session),
         );
@@ -942,9 +942,9 @@ mod tests {
         assert!(session.borrow().closed);
 
         // Offscreen rendering works in both dark and light themes with visible panel pixels.
-        let dark = GlassMenuPanel::render_offscreen(items.clone(), ThemeColors::DARK, Some(0), 96)
+        let dark = GlassMenuPanel::render_offscreen(items.clone(), Theme::dark(), Some(0), 96)
             .expect("render dark menu");
-        let light = GlassMenuPanel::render_offscreen(items, ThemeColors::LIGHT, Some(0), 96)
+        let light = GlassMenuPanel::render_offscreen(items, Theme::light(), Some(0), 96)
             .expect("render light menu");
         assert!(dark.pixels().iter().any(|&b| b != 0));
         assert!(light.pixels().iter().any(|&b| b != 0));

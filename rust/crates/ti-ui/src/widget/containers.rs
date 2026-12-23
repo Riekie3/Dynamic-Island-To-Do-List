@@ -4,7 +4,7 @@
 use std::any::Any;
 
 use crate::graphics::{Color, Rect, Transform2D};
-use crate::theme::ThemeColors;
+use crate::theme::Theme;
 use crate::window::{CursorKind, MouseButton};
 
 use super::{
@@ -968,32 +968,22 @@ impl Widget for Grid {
 /// Visual style preset or custom colours for [`Border`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BorderStyle {
-    /// Custom fixed fill and border colours.
     Custom {
         background: Option<Color>,
         border: Option<Color>,
     },
-    /// `GlassCard` border from `Controls.xaml` (`ChromeCard`, `ChromeCardBorder`).
-    SettingsCard,
-    /// `SegmentedBar` container from `Controls.xaml` (`ChromeInput`, `ChromeControlBorder`).
-    SegmentedBar,
-    /// Sidebar panel fill (`ChromeSidebar`).
-    Sidebar,
-    /// List row surface (`ChromeRow`, no border).
-    Row,
-    /// List row card (`ChromeRow` + `ChromeCardBorder`, e.g. About publisher card).
-    RowCard,
+    /// A card over the panel: `SurfaceBrush` with a `StrokeBrush` border.
+    Card,
+    /// `SurfaceRaisedBrush`, as the quick add box and the bars.
+    Raised,
 }
 
 impl BorderStyle {
-    fn resolve(self, theme: &ThemeColors) -> (Option<Color>, Option<Color>) {
+    fn resolve(self, theme: &Theme) -> (Option<Color>, Option<Color>) {
         match self {
             Self::Custom { background, border } => (background, border),
-            Self::SettingsCard => (Some(theme.chrome_card), Some(theme.chrome_card_border)),
-            Self::SegmentedBar => (Some(theme.chrome_input), Some(theme.chrome_control_border)),
-            Self::Sidebar => (Some(theme.chrome_sidebar), None),
-            Self::Row => (Some(theme.chrome_row), None),
-            Self::RowCard => (Some(theme.chrome_row), Some(theme.chrome_card_border)),
+            Self::Card => (Some(theme.surface), Some(theme.stroke)),
+            Self::Raised => (Some(theme.surface_raised), None),
         }
     }
 }
@@ -1051,26 +1041,6 @@ impl Border {
             child: None,
             bounds: Rect::default(),
         }
-    }
-
-    /// Settings card style matching `Controls.xaml`'s `GlassCard` border
-    /// (`CornerRadius=18`, `Padding=20,16`, `BorderThickness=1`).
-    pub fn settings_card(child: Box<dyn Widget>) -> Self {
-        Self::new(child)
-            .with_style(BorderStyle::SettingsCard)
-            .with_border_width(1.0)
-            .with_corner_radius(18.0)
-            .with_padding(Edges::xy(20.0, 16.0))
-    }
-
-    /// Segmented bar container matching `Controls.xaml`'s `SegmentedBar`
-    /// (`CornerRadius=15`, `Padding=3`, `BorderThickness=1`).
-    pub fn segmented_bar(child: Box<dyn Widget>) -> Self {
-        Self::new(child)
-            .with_style(BorderStyle::SegmentedBar)
-            .with_border_width(1.0)
-            .with_corner_radius(15.0)
-            .with_padding(Edges::all(3.0))
     }
 
     pub fn with_style(mut self, style: BorderStyle) -> Self {
@@ -1446,7 +1416,7 @@ impl Widget for ScrollView {
         let scroll_y = self.scroll_y;
         let child = &self.child;
         let theme = ctx.theme;
-        let is_light = ctx.is_light;
+        let keyboard = ctx.keyboard;
         let focused = ctx.focused;
         let hovered = ctx.hovered;
         let window_focused = ctx.window_focused;
@@ -1455,7 +1425,7 @@ impl Widget for ScrollView {
                 let mut child_ctx = PaintCtx {
                     canvas,
                     theme,
-                    is_light,
+                    keyboard,
                     focused,
                     hovered,
                     window_focused,
@@ -1465,11 +1435,8 @@ impl Widget for ScrollView {
         });
 
         if let Some(thumb) = self.thumb_rect() {
-            let color = if self.thumb_hovered || self.dragging_thumb {
-                ctx.theme.chrome_control_border
-            } else {
-                ctx.theme.chrome_track
-            };
+            let t = ctx.theme.text_tertiary;
+            let color = Color::new(t.r, t.g, t.b, 0.6);
             ctx.canvas.fill_rounded_rect(thumb, 4.0, color);
         }
     }

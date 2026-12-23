@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::graphics::{Brush, Canvas, GradientStop, Rect};
 use crate::text::{TextStyle, measure_text};
-use crate::theme::ThemeColors;
+use crate::theme::Theme;
 use crate::widget::TOOLTIP_TIMER_ID;
 use crate::window::{LayeredWindow, WindowContext, WindowHandler, WindowOptions};
 
@@ -27,13 +27,13 @@ const MARGIN_BOTTOM: f32 = 12.0;
 /// How far below the pointer the panel starts, so the pointer never covers it.
 const POINTER_GAP: f32 = 20.0;
 
-fn style(theme: &ThemeColors) -> TextStyle {
-    TextStyle::body(12.5, theme.chrome_text).with_wrap(true)
+fn style(theme: &Theme) -> TextStyle {
+    TextStyle::body(12.5, theme.text_primary).with_wrap(true)
 }
 
 /// The panel size for `text`, wrapped at `max_text_width`, in DIPs.
 pub fn tooltip_size(text: &str, max_text_width: f32) -> (f32, f32) {
-    let metrics = measure_text(text, max_text_width, 200.0, &style(&ThemeColors::DARK));
+    let metrics = measure_text(text, max_text_width, 200.0, &style(&Theme::dark()));
     (
         (metrics.width.ceil() + PAD_X * 2.0).max(28.0),
         (metrics.height.ceil() + PAD_Y * 2.0).max(24.0),
@@ -41,14 +41,14 @@ pub fn tooltip_size(text: &str, max_text_width: f32) -> (f32, f32) {
 }
 
 /// Paints the tooltip panel with `text` into `rect`.
-pub fn paint_tooltip(canvas: &mut Canvas<'_>, theme: &ThemeColors, text: &str, rect: Rect) {
+pub fn paint_tooltip(canvas: &mut Canvas<'_>, theme: &Theme, text: &str, rect: Rect) {
     // Soft drop shadow (BlurRadius 14, ShadowDepth 3, Opacity 0.35 in Controls.xaml).
     let shadow = Rect::from_xywh(rect.left, rect.top + 3.0, rect.width(), rect.height());
-    canvas.fill_rounded_rect(shadow, RADIUS, theme.chrome_shadow_color.with_alpha(0.28));
+    canvas.fill_rounded_rect(shadow, RADIUS, theme.surface.with_alpha(0.0));
 
     let stops = [
-        GradientStop::new(0.0, theme.chrome_menu_start),
-        GradientStop::new(1.0, theme.chrome_menu_end),
+        GradientStop::new(0.0, theme.surface),
+        GradientStop::new(1.0, theme.surface),
     ];
     let background = Brush::LinearGradient {
         start: (rect.left, rect.top),
@@ -64,7 +64,7 @@ pub fn paint_tooltip(canvas: &mut Canvas<'_>, theme: &ThemeColors, text: &str, r
             rect.bottom - 0.5,
         ),
         RADIUS,
-        theme.chrome_menu_border,
+        theme.stroke,
         1.0,
     );
     canvas.draw_text(
@@ -94,7 +94,7 @@ fn place(x: i32, y: i32, width: i32, height: i32, gap: i32, area: PixelRect) -> 
 
 struct TipPanel {
     text: String,
-    theme: ThemeColors,
+    theme: Theme,
     rect: Rect,
 }
 
@@ -141,7 +141,7 @@ impl HoverTip {
     }
 
     /// Shows the tooltip if `id` is its timer. Returns whether it was.
-    pub fn timer(&mut self, ctx: &WindowContext, id: usize, theme: &ThemeColors) -> bool {
+    pub fn timer(&mut self, ctx: &WindowContext, id: usize, theme: &Theme) -> bool {
         if id != TOOLTIP_TIMER_ID {
             return false;
         }
@@ -157,7 +157,7 @@ impl HoverTip {
     }
 }
 
-fn open(ctx: &WindowContext, text: String, theme: &ThemeColors) -> Option<LayeredWindow> {
+fn open(ctx: &WindowContext, text: String, theme: &Theme) -> Option<LayeredWindow> {
     let (x, y) = ctx.cursor_pos_screen();
     let (_, screen, scale) = monitor_for_rect(PixelRect::new(x, y, 1, 1));
     let (panel_w, panel_h) = tooltip_size(&text, HOVER_MAX_TEXT_WIDTH);
@@ -233,15 +233,15 @@ mod tests {
                 let mut seen = Vec::new();
                 tip.set(ctx, Some("Work"));
                 seen.push(tip.is_visible());
-                assert!(!tip.timer(ctx, TOOLTIP_TIMER_ID + 1, &ThemeColors::DARK));
-                assert!(tip.timer(ctx, TOOLTIP_TIMER_ID, &ThemeColors::DARK));
+                assert!(!tip.timer(ctx, TOOLTIP_TIMER_ID + 1, &Theme::dark()));
+                assert!(tip.timer(ctx, TOOLTIP_TIMER_ID, &Theme::dark()));
                 seen.push(tip.is_visible());
                 tip.dismiss(ctx);
                 // Still on the same spot, so it stays away.
                 tip.set(ctx, Some("Work"));
                 seen.push(tip.is_visible());
                 tip.set(ctx, Some("Games"));
-                tip.timer(ctx, TOOLTIP_TIMER_ID, &ThemeColors::LIGHT);
+                tip.timer(ctx, TOOLTIP_TIMER_ID, &Theme::light());
                 seen.push(tip.is_visible());
                 tip.set(ctx, None);
                 seen.push(tip.is_visible());

@@ -16,7 +16,7 @@ pub(crate) use host::TOOLTIP_TIMER_ID;
 pub use host::WidgetHost;
 
 use crate::graphics::{Canvas, Rect};
-use crate::theme::ThemeColors;
+use crate::theme::Theme;
 use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
 
 /// Unique identifier assigned to every widget instance in a tree.
@@ -221,6 +221,14 @@ pub enum TrackSize {
     Star(f32),
 }
 
+/// What a widget does, as a number its window understands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ActionId(pub u32);
+
+/// A click (or Space or Enter) on a widget with this action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clicked(pub ActionId);
+
 /// Input event dispatched through the widget tree.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
@@ -275,6 +283,8 @@ pub struct EventResponse {
     pub release_focus: bool,
     pub capture_pointer: Option<WidgetId>,
     pub release_capture: bool,
+    /// A button was pressed; the host keeps it for the window to read.
+    pub clicked: Option<ActionId>,
 }
 
 impl EventResponse {
@@ -285,6 +295,7 @@ impl EventResponse {
         release_focus: false,
         capture_pointer: None,
         release_capture: false,
+        clicked: None,
     };
 
     pub const HANDLED: Self = Self {
@@ -327,6 +338,7 @@ impl EventResponse {
             release_focus: self.release_focus || other.release_focus,
             capture_pointer: other.capture_pointer.or(self.capture_pointer),
             release_capture: self.release_capture || other.release_capture,
+            clicked: other.clicked.or(self.clicked),
         }
     }
 }
@@ -334,11 +346,12 @@ impl EventResponse {
 /// Shared state passed to [`Widget::paint`].
 pub struct PaintCtx<'a, 'c> {
     pub canvas: &'a mut Canvas<'c>,
-    pub theme: &'a ThemeColors,
-    pub is_light: bool,
+    pub theme: &'a Theme,
     pub focused: Option<WidgetId>,
     pub hovered: Option<WidgetId>,
     pub window_focused: bool,
+    /// The keyboard was used last: the focus ring shows.
+    pub keyboard: bool,
 }
 
 impl PaintCtx<'_, '_> {
@@ -349,13 +362,44 @@ impl PaintCtx<'_, '_> {
     pub fn is_hovered(&self, id: WidgetId) -> bool {
         self.hovered == Some(id)
     }
+
+    /// `FocusVisualStyle` shows after keyboard use only.
+    pub fn focus_ring(&self, id: WidgetId) -> bool {
+        self.keyboard && self.is_focused(id)
+    }
+
+    /// Draws `f` as one picture at `opacity` (WPF `Opacity` on an element).
+    pub fn with_opacity(
+        &mut self,
+        opacity: f32,
+        bounds: Rect,
+        f: impl FnOnce(&mut PaintCtx<'_, '_>),
+    ) {
+        let Self {
+            canvas,
+            theme,
+            focused,
+            hovered,
+            window_focused,
+            keyboard,
+        } = self;
+        canvas.with_opacity_layer(opacity, bounds, |canvas| {
+            f(&mut PaintCtx {
+                canvas,
+                theme,
+                focused: *focused,
+                hovered: *hovered,
+                window_focused: *window_focused,
+                keyboard: *keyboard,
+            });
+        });
+    }
 }
 
 /// Shared state passed to [`Widget::on_event`].
 pub struct EventCtx<'a> {
     pub window: Option<&'a WindowContext>,
-    pub theme: &'a ThemeColors,
-    pub is_light: bool,
+    pub theme: &'a Theme,
     pub focused: Option<WidgetId>,
     pub hovered: Option<WidgetId>,
     pub captured: Option<WidgetId>,
@@ -388,6 +432,11 @@ pub trait Widget: Any {
 
     fn focusable(&self) -> bool {
         false
+    }
+
+    /// The radio group: arrow keys move between the focusable widgets of one.
+    fn group(&self) -> Option<u32> {
+        None
     }
 
     fn hit_test(&self, x: f32, y: f32) -> Option<WidgetId> {

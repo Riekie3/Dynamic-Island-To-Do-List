@@ -4,11 +4,13 @@
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
 
 use crate::graphics::{Canvas, Rect};
-use crate::theme::ThemeColors;
+use crate::theme::Theme;
 use crate::tooltip::{paint_tooltip, tooltip_size};
 use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
 
-use super::{Constraints, Event, EventCtx, EventResponse, PaintCtx, Size, Widget, WidgetId};
+use super::{
+    Clicked, Constraints, Event, EventCtx, EventResponse, PaintCtx, Size, Widget, WidgetId,
+};
 
 /// Timer ID used by [`WidgetHost`] for hover tooltip appearance.
 pub const TOOLTIP_TIMER_ID: usize = 0x4746_0100;
@@ -26,6 +28,8 @@ pub struct WidgetHost {
     tooltip_text: Option<String>,
     tooltip_anchor: (f32, f32),
     tooltip_visible: bool,
+    clicked: Vec<Clicked>,
+    keyboard: bool,
 }
 
 impl WidgetHost {
@@ -40,7 +44,19 @@ impl WidgetHost {
             tooltip_text: None,
             tooltip_anchor: (0.0, 0.0),
             tooltip_visible: false,
+            clicked: Vec::new(),
+            keyboard: false,
         }
+    }
+
+    /// The clicks since the last call, oldest first.
+    pub fn take_clicked(&mut self) -> Vec<Clicked> {
+        std::mem::take(&mut self.clicked)
+    }
+
+    /// The keyboard was used last (focus rings show).
+    pub fn keyboard(&self) -> bool {
+        self.keyboard
     }
 
     pub fn root(&self) -> &dyn Widget {
@@ -85,14 +101,14 @@ impl WidgetHost {
     }
 
     /// Paints the widget tree and any visible hover tooltip on top.
-    pub fn paint(&self, canvas: &mut Canvas<'_>, theme: &ThemeColors, is_light: bool) {
+    pub fn paint(&self, canvas: &mut Canvas<'_>, theme: &Theme) {
         let mut ctx = PaintCtx {
             canvas,
             theme,
-            is_light,
             focused: self.focused,
             hovered: self.hovered,
             window_focused: self.window_focused,
+            keyboard: self.keyboard,
         };
         self.root.paint(&mut ctx);
 
@@ -104,7 +120,7 @@ impl WidgetHost {
         }
     }
 
-    fn paint_tooltip(&self, canvas: &mut Canvas<'_>, theme: &ThemeColors, text: &str) {
+    fn paint_tooltip(&self, canvas: &mut Canvas<'_>, theme: &Theme, text: &str) {
         let max_text_w = (self.viewport.width() - 36.0).clamp(80.0, 280.0);
         let (w, h) = tooltip_size(text, max_text_w);
 
@@ -124,15 +140,14 @@ impl WidgetHost {
         &mut self,
         target: Option<WidgetId>,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> bool {
         if self.focused == target {
             return false;
         }
         let old = self.focused;
         self.focused = target;
-        let mut ctx = self.event_ctx(window, theme, is_light);
+        let mut ctx = self.event_ctx(window, theme);
         if let Some(prev) = old {
             let _ = self.root.dispatch_to(prev, &Event::FocusLost, &mut ctx);
         }
@@ -147,8 +162,7 @@ impl WidgetHost {
         &mut self,
         reverse: bool,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> bool {
         let mut order = Vec::new();
         self.root.collect_focusable(&mut order);
@@ -170,7 +184,7 @@ impl WidgetHost {
             None if reverse => order[order.len() - 1],
             None => order[0],
         };
-        self.set_focus(Some(next), window, theme, is_light)
+        self.set_focus(Some(next), window, theme)
     }
 
     /// Notifies the host that OS window focus entered or left the host window.
@@ -178,8 +192,7 @@ impl WidgetHost {
         &mut self,
         focused: bool,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> bool {
         if self.window_focused == focused {
             return false;
@@ -191,7 +204,7 @@ impl WidgetHost {
             } else {
                 Event::FocusLost
             };
-            let mut ctx = self.event_ctx(window, theme, is_light);
+            let mut ctx = self.event_ctx(window, theme);
             let _ = self.root.dispatch_to(id, &ev, &mut ctx);
         }
         true
@@ -203,16 +216,15 @@ impl WidgetHost {
         &mut self,
         event: Event,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> bool {
         let mut needs_repaint = false;
 
         match event {
             Event::MouseMove { x, y } => {
-                needs_repaint |= self.update_hover_and_tooltip(x, y, window, theme, is_light);
-                let resp = self.route_pointer(&event, window, theme, is_light);
-                needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                needs_repaint |= self.update_hover_and_tooltip(x, y, window, theme);
+                let resp = self.route_pointer(&event, window, theme);
+                needs_repaint |= self.apply_response(resp, window, theme);
             }
             Event::MouseLeave => {
                 if self.tooltip_visible || self.tooltip_text.is_some() {
@@ -224,9 +236,9 @@ impl WidgetHost {
                     needs_repaint = true;
                 }
                 if let Some(prev) = self.hovered.take() {
-                    let mut ctx = self.event_ctx(window, theme, is_light);
+                    let mut ctx = self.event_ctx(window, theme);
                     if let Some(resp) = self.root.dispatch_to(prev, &Event::MouseLeave, &mut ctx) {
-                        let _ = self.apply_response(resp, window, theme, is_light);
+                        let _ = self.apply_response(resp, window, theme);
                     }
                     needs_repaint = true;
                 }
@@ -240,10 +252,10 @@ impl WidgetHost {
                     win.kill_timer(TOOLTIP_TIMER_ID);
                 }
                 let hit = self.root.hit_test(x, y);
-                let resp = self.route_pointer(&event, window, theme, is_light);
+                let resp = self.route_pointer(&event, window, theme);
                 let explicit_focus = resp.request_focus;
                 let release_focus = resp.release_focus;
-                needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                needs_repaint |= self.apply_response(resp, window, theme);
 
                 // If the widget didn't explicitly request/release focus, clicking
                 // non-focusable space clears focus from any previously focused control.
@@ -253,39 +265,39 @@ impl WidgetHost {
                     if let Some(hit_id) = hit
                         && focusables.contains(&hit_id)
                     {
-                        needs_repaint |= self.set_focus(Some(hit_id), window, theme, is_light);
+                        needs_repaint |= self.set_focus(Some(hit_id), window, theme);
                     } else if self.focused.is_some() {
-                        needs_repaint |= self.set_focus(None, window, theme, is_light);
+                        needs_repaint |= self.set_focus(None, window, theme);
                     }
                 }
             }
             Event::MouseUp { .. } => {
-                let resp = self.route_pointer(&event, window, theme, is_light);
-                needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                let resp = self.route_pointer(&event, window, theme);
+                needs_repaint |= self.apply_response(resp, window, theme);
             }
             Event::MouseWheel { .. } => {
-                let mut ctx = self.event_ctx(window, theme, is_light);
+                let mut ctx = self.event_ctx(window, theme);
                 let resp = self.root.on_event(&event, &mut ctx);
-                needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                needs_repaint |= self.apply_response(resp, window, theme);
             }
             Event::KeyDown { vk, modifiers } => {
                 let mut handled = false;
                 if let Some(target) = self.focused {
-                    let mut ctx = self.event_ctx(window, theme, is_light);
+                    let mut ctx = self.event_ctx(window, theme);
                     if let Some(resp) = self.root.dispatch_to(target, &event, &mut ctx) {
                         handled = resp.handled;
-                        needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                        needs_repaint |= self.apply_response(resp, window, theme);
                     }
                 }
                 if !handled && vk == VK_TAB.0 as u32 {
-                    needs_repaint |= self.cycle_focus(modifiers.shift, window, theme, is_light);
+                    needs_repaint |= self.cycle_focus(modifiers.shift, window, theme);
                 }
             }
             Event::KeyUp { .. } | Event::Char(_) => {
                 if let Some(target) = self.focused {
-                    let mut ctx = self.event_ctx(window, theme, is_light);
+                    let mut ctx = self.event_ctx(window, theme);
                     if let Some(resp) = self.root.dispatch_to(target, &event, &mut ctx) {
-                        needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                        needs_repaint |= self.apply_response(resp, window, theme);
                     }
                 }
             }
@@ -299,9 +311,9 @@ impl WidgetHost {
                         needs_repaint = true;
                     }
                 } else if let Some(target) = self.focused {
-                    let mut ctx = self.event_ctx(window, theme, is_light);
+                    let mut ctx = self.event_ctx(window, theme);
                     if let Some(resp) = self.root.dispatch_to(target, &event, &mut ctx) {
-                        needs_repaint |= self.apply_response(resp, window, theme, is_light);
+                        needs_repaint |= self.apply_response(resp, window, theme);
                     }
                 }
             }
@@ -318,8 +330,7 @@ impl WidgetHost {
         button: MouseButton,
         x: f32,
         y: f32,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) {
         let ev = Event::MouseDown {
             button,
@@ -327,7 +338,7 @@ impl WidgetHost {
             y,
             modifiers: ctx.modifiers(),
         };
-        if self.handle_event(ev, Some(ctx), theme, is_light) {
+        if self.handle_event(ev, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
@@ -338,8 +349,7 @@ impl WidgetHost {
         button: MouseButton,
         x: f32,
         y: f32,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) {
         let ev = Event::MouseDoubleClick {
             button,
@@ -347,7 +357,7 @@ impl WidgetHost {
             y,
             modifiers: ctx.modifiers(),
         };
-        if self.handle_event(ev, Some(ctx), theme, is_light) {
+        if self.handle_event(ev, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
@@ -358,8 +368,7 @@ impl WidgetHost {
         button: MouseButton,
         x: f32,
         y: f32,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) {
         let ev = Event::MouseUp {
             button,
@@ -367,26 +376,19 @@ impl WidgetHost {
             y,
             modifiers: ctx.modifiers(),
         };
-        if self.handle_event(ev, Some(ctx), theme, is_light) {
+        if self.handle_event(ev, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
 
-    pub fn on_mouse_move(
-        &mut self,
-        ctx: &WindowContext,
-        x: f32,
-        y: f32,
-        theme: &ThemeColors,
-        is_light: bool,
-    ) {
-        if self.handle_event(Event::MouseMove { x, y }, Some(ctx), theme, is_light) {
+    pub fn on_mouse_move(&mut self, ctx: &WindowContext, x: f32, y: f32, theme: &Theme) {
+        if self.handle_event(Event::MouseMove { x, y }, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
 
-    pub fn on_mouse_leave(&mut self, ctx: &WindowContext, theme: &ThemeColors, is_light: bool) {
-        if self.handle_event(Event::MouseLeave, Some(ctx), theme, is_light) {
+    pub fn on_mouse_leave(&mut self, ctx: &WindowContext, theme: &Theme) {
+        if self.handle_event(Event::MouseLeave, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
@@ -397,51 +399,33 @@ impl WidgetHost {
         delta: i32,
         x: f32,
         y: f32,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) {
-        if self.handle_event(
-            Event::MouseWheel { delta, x, y },
-            Some(ctx),
-            theme,
-            is_light,
-        ) {
+        if self.handle_event(Event::MouseWheel { delta, x, y }, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
 
-    pub fn on_key_down(
-        &mut self,
-        ctx: &WindowContext,
-        vk: u32,
-        theme: &ThemeColors,
-        is_light: bool,
-    ) {
-        let _ = self.on_key_down_handled(ctx, vk, theme, is_light);
+    pub fn on_key_down(&mut self, ctx: &WindowContext, vk: u32, theme: &Theme) {
+        let _ = self.on_key_down_handled(ctx, vk, theme);
     }
 
     /// Dispatches a `KeyDown` event and returns `true` when the focused widget
     /// (or `Tab` focus cycling) handled it.
-    pub fn on_key_down_handled(
-        &mut self,
-        ctx: &WindowContext,
-        vk: u32,
-        theme: &ThemeColors,
-        is_light: bool,
-    ) -> bool {
+    pub fn on_key_down_handled(&mut self, ctx: &WindowContext, vk: u32, theme: &Theme) -> bool {
         let modifiers = Modifiers::current();
         let ev = Event::KeyDown { vk, modifiers };
         let mut handled = false;
         let mut needs_repaint = false;
         if let Some(target) = self.focused {
-            let mut ectx = self.event_ctx(Some(ctx), theme, is_light);
+            let mut ectx = self.event_ctx(Some(ctx), theme);
             if let Some(resp) = self.root.dispatch_to(target, &ev, &mut ectx) {
                 handled = resp.handled;
-                needs_repaint |= self.apply_response(resp, Some(ctx), theme, is_light);
+                needs_repaint |= self.apply_response(resp, Some(ctx), theme);
             }
         }
         if !handled && vk == VK_TAB.0 as u32 {
-            needs_repaint |= self.cycle_focus(modifiers.shift, Some(ctx), theme, is_light);
+            needs_repaint |= self.cycle_focus(modifiers.shift, Some(ctx), theme);
             handled = true;
         }
         if needs_repaint {
@@ -450,30 +434,24 @@ impl WidgetHost {
         handled
     }
 
-    pub fn on_key_up(&mut self, ctx: &WindowContext, vk: u32, theme: &ThemeColors, is_light: bool) {
+    pub fn on_key_up(&mut self, ctx: &WindowContext, vk: u32, theme: &Theme) {
         let ev = Event::KeyUp {
             vk,
             modifiers: Modifiers::current(),
         };
-        if self.handle_event(ev, Some(ctx), theme, is_light) {
+        if self.handle_event(ev, Some(ctx), theme) {
             ctx.invalidate();
         }
     }
 
-    pub fn on_char(&mut self, ctx: &WindowContext, ch: char, theme: &ThemeColors, is_light: bool) {
-        if self.handle_event(Event::Char(ch), Some(ctx), theme, is_light) {
+    pub fn on_char(&mut self, ctx: &WindowContext, ch: char, theme: &Theme) {
+        if self.handle_event(Event::Char(ch), Some(ctx), theme) {
             ctx.invalidate();
         }
     }
 
-    pub fn on_timer(
-        &mut self,
-        ctx: &WindowContext,
-        id: usize,
-        theme: &ThemeColors,
-        is_light: bool,
-    ) {
-        if self.handle_event(Event::Timer(id), Some(ctx), theme, is_light) {
+    pub fn on_timer(&mut self, ctx: &WindowContext, id: usize, theme: &Theme) {
+        if self.handle_event(Event::Timer(id), Some(ctx), theme) {
             ctx.invalidate();
         }
     }
@@ -482,10 +460,9 @@ impl WidgetHost {
         &mut self,
         event: &Event,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> EventResponse {
-        let mut ctx = self.event_ctx(window, theme, is_light);
+        let mut ctx = self.event_ctx(window, theme);
         if let Some(cap) = self.captured {
             self.root
                 .dispatch_to(cap, event, &mut ctx)
@@ -500,8 +477,7 @@ impl WidgetHost {
         x: f32,
         y: f32,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> bool {
         let mut repaint = false;
         let next_hover = if self.captured.is_some() {
@@ -511,7 +487,7 @@ impl WidgetHost {
         };
         if next_hover != self.hovered {
             if let Some(prev) = self.hovered {
-                let mut ctx = self.event_ctx(window, theme, is_light);
+                let mut ctx = self.event_ctx(window, theme);
                 if let Some(resp) = self.root.dispatch_to(prev, &Event::MouseLeave, &mut ctx) {
                     let _ = resp.needs_repaint;
                 }
@@ -547,9 +523,11 @@ impl WidgetHost {
         &mut self,
         resp: EventResponse,
         window: Option<&WindowContext>,
-        theme: &ThemeColors,
-        is_light: bool,
+        theme: &Theme,
     ) -> bool {
+        if let Some(action) = resp.clicked {
+            self.clicked.push(Clicked(action));
+        }
         let mut repaint = resp.needs_repaint;
         if resp.release_capture {
             if self.captured.take().is_some()
@@ -564,23 +542,17 @@ impl WidgetHost {
             }
         }
         if resp.release_focus {
-            repaint |= self.set_focus(None, window, theme, is_light);
+            repaint |= self.set_focus(None, window, theme);
         } else if let Some(id) = resp.request_focus {
-            repaint |= self.set_focus(Some(id), window, theme, is_light);
+            repaint |= self.set_focus(Some(id), window, theme);
         }
         repaint
     }
 
-    fn event_ctx<'a>(
-        &self,
-        window: Option<&'a WindowContext>,
-        theme: &'a ThemeColors,
-        is_light: bool,
-    ) -> EventCtx<'a> {
+    fn event_ctx<'a>(&self, window: Option<&'a WindowContext>, theme: &'a Theme) -> EventCtx<'a> {
         EventCtx {
             window,
             theme,
-            is_light,
             focused: self.focused,
             hovered: self.hovered,
             captured: self.captured,
@@ -654,9 +626,9 @@ mod tests {
 
         fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
             let color = if ctx.is_focused(self.id) {
-                ctx.theme.chrome_accent
+                ctx.theme.accent
             } else {
-                ctx.theme.chrome_control
+                ctx.theme.stroke
             };
             ctx.canvas.fill_rect(self.bounds, color);
         }
@@ -794,7 +766,7 @@ mod tests {
         let first_id = first.id();
         let second_id = second.id();
 
-        let root = Border::settings_card(Box::new(
+        let root = Border::new(Box::new(
             Stack::vertical()
                 .with_spacing(10.0)
                 .child(Box::new(first))
@@ -810,20 +782,18 @@ mod tests {
                 modifiers: Modifiers::default(),
             },
             None,
-            &ThemeColors::DARK,
-            false,
+            &Theme::dark(),
         );
         assert_eq!(host.focused(), Some(first_id));
 
-        host.handle_event(Event::Char('A'), None, &ThemeColors::DARK, false);
+        host.handle_event(Event::Char('A'), None, &Theme::dark());
         host.handle_event(
             Event::KeyDown {
                 vk: VK_TAB.0 as u32,
                 modifiers: Modifiers::default(),
             },
             None,
-            &ThemeColors::DARK,
-            false,
+            &Theme::dark(),
         );
         assert_eq!(host.focused(), Some(second_id));
 
@@ -837,8 +807,7 @@ mod tests {
                 },
             },
             None,
-            &ThemeColors::DARK,
-            false,
+            &Theme::dark(),
         );
         assert_eq!(host.focused(), Some(first_id));
         assert_eq!(
@@ -854,26 +823,16 @@ mod tests {
         );
 
         // Hovering first + tooltip timer reveals the tooltip and paints cleanly.
-        host.handle_event(
-            Event::MouseMove { x: 40.0, y: 25.0 },
-            None,
-            &ThemeColors::DARK,
-            false,
-        );
+        host.handle_event(Event::MouseMove { x: 40.0, y: 25.0 }, None, &Theme::dark());
         assert_eq!(host.tooltip_text(), Some("First tip"));
         assert!(!host.tooltip_visible());
-        assert!(host.handle_event(
-            Event::Timer(TOOLTIP_TIMER_ID),
-            None,
-            &ThemeColors::DARK,
-            false,
-        ));
+        assert!(host.handle_event(Event::Timer(TOOLTIP_TIMER_ID), None, &Theme::dark(),));
         assert!(host.tooltip_visible());
 
         let mut surface = OffscreenSurface::new(200, 120).unwrap();
         surface
             .paint(96, |canvas| {
-                host.paint(canvas, &ThemeColors::DARK, false);
+                host.paint(canvas, &Theme::dark());
             })
             .unwrap();
         assert!(surface.pixels().as_chunks::<4>().0.iter().any(|p| p[3] > 0));
@@ -902,8 +861,7 @@ mod tests {
                 y: 50.0,
             },
             None,
-            &ThemeColors::LIGHT,
-            true,
+            &Theme::light(),
         );
         let sv = host.root().as_any().downcast_ref::<ScrollView>().unwrap();
         assert!((sv.scroll_y() - 140.0).abs() < 0.01);
@@ -917,8 +875,7 @@ mod tests {
                 modifiers: Modifiers::default(),
             },
             None,
-            &ThemeColors::LIGHT,
-            true,
+            &Theme::light(),
         );
         assert_eq!(*log.borrow(), vec!["bottom:down", "bottom:focus+"]);
 
@@ -933,14 +890,12 @@ mod tests {
                 modifiers: Modifiers::default(),
             },
             None,
-            &ThemeColors::LIGHT,
-            true,
+            &Theme::light(),
         );
         host.handle_event(
             Event::MouseMove { x: thumb_x, y: 5.0 },
             None,
-            &ThemeColors::LIGHT,
-            true,
+            &Theme::light(),
         );
         host.handle_event(
             Event::MouseUp {
@@ -950,8 +905,7 @@ mod tests {
                 modifiers: Modifiers::default(),
             },
             None,
-            &ThemeColors::LIGHT,
-            true,
+            &Theme::light(),
         );
         let sv = host.root().as_any().downcast_ref::<ScrollView>().unwrap();
         assert_eq!(sv.scroll_y(), 0.0);
@@ -962,7 +916,7 @@ mod tests {
         surface
             .paint(96, |canvas| {
                 canvas.fill_rect(Rect::from_xywh(0.0, 0.0, 140.0, 100.0), Color::TRANSPARENT);
-                host.paint(canvas, &ThemeColors::LIGHT, true);
+                host.paint(canvas, &Theme::light());
             })
             .unwrap();
         assert!(surface.pixels().as_chunks::<4>().0.iter().any(|p| p[3] > 0));
