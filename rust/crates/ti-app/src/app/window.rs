@@ -45,6 +45,8 @@ pub struct Living {
     pub click_outside: bool,
     pub auto_collapse_s: u32,
     pub notch_width: f64,
+    /// The saved place (`HorizontalOffset`, `TopMargin`).
+    pub offsets: (i32, i32),
     /// When the panel last closed by itself because the user clicked elsewhere.
     pub closed_outside: Option<Instant>,
     /// The window has the size of the open panel.

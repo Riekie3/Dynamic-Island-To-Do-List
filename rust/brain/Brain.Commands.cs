@@ -178,6 +178,7 @@ public sealed partial class Brain
                 break;
             case "suppress": _director.SetSuppressed(Parse<Suppression>(Text("reason")), On()); break;
             case "request_face": _director.Request(Parse<Core.Mascot.Reaction>(Text("name"))); break;
+            case "keep_face": _director.Keep(Parse<Core.Mascot.Reaction>(Text("name"))); break;
             // The mouse on the island (IslandWindow.xaml.cs: OnHostMouseEnter, Expand).
             case "hover": if (_director.Current is null) _director.RequestHover(); break;
             case "interaction": _director.NoteInteraction(); break;
@@ -192,6 +193,11 @@ public sealed partial class Brain
             case "cancel_transient": _vm.CancelTransientUi(); break;
             case "panel_opened": _vm.PanelOpened(); break;
             case "save_position": SavePosition(Int("offset"), Int("top")); break;
+            // While the island is dragged: the place follows, nothing is saved.
+            case "preview_position":
+                _settings.HorizontalOffset = Int("offset");
+                _settings.TopMargin = Int("top");
+                break;
             case "alert_action": _window.RunAlertAction(Int("alert"), Int("index")); break;
             case "alert_handed_over": _window.HandOverAlert(Int("alert")); break;
             case "notify_clicked": _tray.Clicked(); break;

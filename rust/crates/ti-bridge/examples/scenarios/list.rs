@@ -811,6 +811,8 @@ fn lists(c: &mut Ctx) {
         "snap sticks to an edge",
         snap.is_some_and(|v| v["ok"] == true && v["edge"] != "None"),
     );
+    c.send(Command::PreviewPosition { offset: 25, top: 8 });
+    c.send(Command::KeepFace { name: "Excited" });
     c.send(Command::SavePosition {
         offset: 40,
         top: 12,

@@ -39,6 +39,7 @@ use crate::options::Options;
 use crate::panel::{Act, DatePopup, MAX_HEIGHT, PanelView, format_day};
 
 mod alert;
+mod drag;
 mod focus;
 mod rules;
 mod window;
@@ -78,6 +79,9 @@ struct Scene {
     /// The reminder pill, while it shows.
     alert: Option<alert::Pill>,
     pointer: crate::island::alert::Pointer,
+    /// Where the button went down on the resting island (screen pixels), and whether the island is being carried.
+    press: Option<(i32, i32)>,
+    placing: bool,
     /// The focus pill, while a session runs; its small face.
     focus: Option<focus::Pill>,
     focus_face: FaceRig,
@@ -249,6 +253,12 @@ const WM_ISLAND_BUTTON: u32 = 0x8000 + 0x21a;
 /// Test builds: a script holds the pointer on the island (1) or takes it away (0), without the real mouse.
 #[cfg(any(debug_assertions, feature = "dev-tools"))]
 const WM_ISLAND_TEST_HOVER: u32 = 0x8000 + 0x2f0;
+/// The resting island is picked up, carried (`wparam`, `lparam`: how far, in pixels) and put down (`wparam` 0: cancelled).
+const WM_ISLAND_PICKED: u32 = 0x8000 + 0x21b;
+const WM_ISLAND_CARRIED: u32 = 0x8000 + 0x21c;
+const WM_ISLAND_PUT: u32 = 0x8000 + 0x21d;
+/// A press that moves less than this is a click (screen pixels).
+const DRAG_FROM: i32 = 6;
 /// Input changed something in the panel: screen readers are told.
 const WM_PANEL_ACCESS: u32 = 0x8000 + 0x21f;
 /// The panel's tooltip changed.
@@ -280,7 +290,8 @@ impl View {
         let Ok(mut scene) = self.scene.try_borrow_mut() else {
             return;
         };
-        if scene.expanded {
+        // While it is carried the mouse belongs to the drag.
+        if scene.expanded || scene.placing {
             return;
         }
         let inside = at.is_some_and(|(x, y)| scene.on_island(x, y));
@@ -304,6 +315,72 @@ impl View {
                 ctx.invalidate();
             }
         }
+    }
+
+    /// The screen pixel under a point of the window.
+    fn on_screen(&self, ctx: &WindowContext, x: f32, y: f32) -> (i32, i32) {
+        let at = desktop::window_rect(ctx.hwnd());
+        let scale = self.scene.try_borrow().map_or(1.0, |s| s.scale);
+        (
+            at.left + (x * scale).round() as i32,
+            at.top + (y * scale).round() as i32,
+        )
+    }
+
+    /// A press on the resting island, not on a button of its pill, may become a drag.
+    fn press(&mut self, ctx: &WindowContext, x: f32, y: f32) {
+        let at = self.on_screen(ctx, x, y);
+        let Ok(mut scene) = self.scene.try_borrow_mut() else {
+            return;
+        };
+        scene.press = None;
+        if !scene.expanded
+            && scene.alert.is_none()
+            && scene.tuck() == (0.0, 0.0)
+            && scene.on_island(x, y)
+            && scene.pill_button(x, y).is_none()
+        {
+            // The mouse is held from the press on, so a quick flick that leaves the pill still drags.
+            scene.press = Some(at);
+            drop(scene);
+            ctx.set_capture();
+        }
+    }
+
+    /// True while the island is being carried: the move is the drag's.
+    fn carry(&mut self, ctx: &WindowContext, x: f32, y: f32) -> bool {
+        let at = self.on_screen(ctx, x, y);
+        let Ok(mut scene) = self.scene.try_borrow_mut() else {
+            return false;
+        };
+        let Some(from) = scene.press else {
+            return false;
+        };
+        let (dx, dy) = (at.0 - from.0, at.1 - from.1);
+        if !scene.placing {
+            if dx * dx + dy * dy < DRAG_FROM * DRAG_FROM || scene.expanded || scene.alert.is_some()
+            {
+                return false;
+            }
+            scene.placing = true;
+            self.post(WM_ISLAND_PICKED, 0, 0);
+        }
+        self.post(WM_ISLAND_CARRIED, dx as usize, dy as isize);
+        true
+    }
+
+    /// The button came up, or the mouse was taken away. `Some(true)` when that ended a drag, `Some(false)` when the
+    /// island had only been pressed.
+    fn put(&mut self, keep: bool) -> Option<bool> {
+        let Ok(mut scene) = self.scene.try_borrow_mut() else {
+            return None;
+        };
+        scene.press.take()?;
+        if !std::mem::take(&mut scene.placing) {
+            return Some(false);
+        }
+        self.post(WM_ISLAND_PUT, usize::from(keep), 0);
+        Some(true)
     }
 
     fn open(&self) -> bool {
@@ -357,11 +434,15 @@ impl WindowHandler for View {
     }
 
     fn mouse_move(&mut self, ctx: &WindowContext, x: f32, y: f32) {
+        if self.carry(ctx, x, y) {
+            return;
+        }
         self.island_mouse(ctx, Some((x, y)), None);
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseMove { x, y });
     }
 
     fn capture_changed(&mut self, ctx: &WindowContext) {
+        self.put(false);
         // Something else took the mouse: the drag is over.
         if let Ok(mut scene) = self.scene.try_borrow_mut()
             && scene.panel.dragging()
@@ -379,6 +460,7 @@ impl WindowHandler for View {
     fn mouse_down(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
         if button == MouseButton::Left {
             self.island_mouse(ctx, Some((x, y)), Some(true));
+            self.press(ctx, x, y);
         }
         let modifiers = ctx.modifiers();
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseDown {
@@ -391,6 +473,14 @@ impl WindowHandler for View {
 
     fn mouse_up(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
         if button == MouseButton::Left && !self.open() {
+            let pressed = self.put(true);
+            if pressed.is_some() {
+                ctx.release_capture();
+            }
+            // A drag is not a click.
+            if pressed == Some(true) {
+                return;
+            }
             self.island_mouse(ctx, Some((x, y)), Some(false));
             if let Ok(scene) = self.scene.try_borrow()
                 && scene.on_island(x, y)
@@ -598,6 +688,7 @@ struct App {
     alerts: alert::Alerts,
     window_width: f64,
     sleepy: bool,
+    drag: Option<drag::Drag>,
     expanded: bool,
     /// A `--demo` holds the island: the brain's faces are left out.
     held: bool,
@@ -779,6 +870,9 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         WM_ISLAND_ENTER => with_app(App::mouse_entered),
         WM_ISLAND_LEAVE => with_app(App::mouse_left),
         WM_ISLAND_AWAY => with_app(App::deactivated),
+        WM_ISLAND_PICKED => with_app(App::drag_begin),
+        WM_ISLAND_CARRIED => with_app(|a| a.drag_move(w.0 as i32, l.0 as i32)),
+        WM_ISLAND_PUT => with_app(|a| a.drag_end(w.0 != 0)),
         WM_ISLAND_CLOSE => with_app(App::collapse),
         WM_ISLAND_ALERT => with_app(App::alerts_asked),
         WM_ISLAND_BUTTON => with_app(|a| {
@@ -863,6 +957,8 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         inside: false,
         alert: None,
         focus: None,
+        press: None,
+        placing: false,
         focus_face: {
             let mut face = FaceRig::new();
             face.show(Reaction::Focused, false, None, false, Instant::now());
@@ -908,6 +1004,7 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         alerts: alert::Alerts::default(),
         window_width: HOST_WIDTH,
         sleepy: false,
+        drag: None,
         expanded: false,
         held: false,
         placement: None,
@@ -1169,6 +1266,11 @@ impl App {
         let living = &mut self.living;
         living.notch_width = number("NotchWidth").unwrap_or(living.notch_width);
         living.peek_on_hover = flag("PeekOnHover", true);
+        let whole = |key: &str| number(key).map(|n| n as i32);
+        living.offsets = (
+            whole("HorizontalOffset").unwrap_or(living.offsets.0),
+            whole("TopMargin").unwrap_or(living.offsets.1),
+        );
         living.always_show = flag("AlwaysShowNotch", true);
         living.click_outside = flag("CollapseOnClickOutside", true);
         living.auto_collapse_s = number("AutoCollapseSeconds").unwrap_or(0.0).max(0.0) as u32;

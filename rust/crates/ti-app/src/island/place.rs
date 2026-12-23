@@ -22,6 +22,8 @@ pub struct Placement {
     pub bottom_anchored: bool,
     /// The middle of the small island inside the window, in DIPs.
     pub compact_centre: f64,
+    /// The top left corner of the resting pill on its monitor, in DIPs.
+    pub pill: (f64, f64),
     /// The width of that monitor, in DIPs.
     pub monitor_width: f64,
 }
@@ -51,6 +53,10 @@ impl Placement {
             },
             bottom_anchored: reply["bottom_anchored"].as_bool()?,
             compact_centre: reply["compact_centre"].as_f64()?,
+            pill: (
+                reply["pill"]["left"].as_f64()?,
+                reply["pill"]["top"].as_f64()?,
+            ),
             monitor_width: reply["monitor"]["width"].as_f64()? / reply["scale"].as_f64()?,
         })
     }
@@ -85,7 +91,7 @@ mod tests {
             "window": { "left": 771, "top": 0, "width": 678, "height": 96 },
             "bottom_anchored": false, "compact_centre": 226.0,
             "monitor": { "left": 0, "top": 0, "width": 2220, "height": 1440 },
-            "pill": { "edge": "Top" },
+            "pill": { "left": 370.0, "top": 0.0, "edge": "Top" },
         });
         let p = Placement::from_reply(&reply).unwrap();
         assert_eq!(p.window, PixelRect::new(771, 0, 678, 96));

@@ -69,6 +69,7 @@ Sessions 1 to 11 done. Next is session 12 (R5.5 to R5.7). Scripts can run unseen
 | 12 | R5.5 | Focus pill | todo | |
 | 12 | R5.6 | ★ Drag to place | todo | |
 | 12 | R5.7 | Quiet at rest | todo | |
+| 12 | R5.6 | ★ Drag to place | partly | ★ re-read. app/drag.rs. tools/place-check.ps1 (9 checks, posted messages): move, cancel, saved after restart, small press is a click. The old dragplace script is not run: it moves the real mouse (owner OK) |
 | 13 | R6.1 | ★ Exit and shutdown | todo | |
 | 13 | R6.2 | Tray | todo | |
 | 13 | R6.3 | Start errors, hotkey, start with Windows | todo | |

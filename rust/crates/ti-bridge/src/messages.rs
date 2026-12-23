@@ -193,6 +193,13 @@ pub enum Command<'a> {
         name: &'a str,
     },
     TogglePause,
+    KeepFace {
+        name: &'a str,
+    },
+    PreviewPosition {
+        offset: i32,
+        top: i32,
+    },
     SettingsOpen,
     SettingsClose,
     /// One row of a settings page, by the name of the C# property.
