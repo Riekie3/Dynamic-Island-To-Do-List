@@ -38,6 +38,24 @@ impl Reaction {
         Self::Sad,
     ];
 
+    /// `ReactionRules.Describe`: what a screen reader hears.
+    pub fn describe(self) -> &'static str {
+        match self {
+            Self::Neutral => "TaskIsland",
+            Self::Happy => "TaskIsland: task completed",
+            Self::Laughing => "TaskIsland: laughing",
+            Self::Wink => "TaskIsland: hello",
+            Self::Surprised => "TaskIsland: important alert",
+            Self::Curious => "TaskIsland: curious",
+            Self::Sleepy => "TaskIsland: sleeping",
+            Self::Thinking => "TaskIsland: working",
+            Self::Love => "TaskIsland: well done",
+            Self::Excited => "TaskIsland: all done",
+            Self::Focused => "TaskIsland: focused",
+            Self::Sad => "TaskIsland: something went wrong",
+        }
+    }
+
     /// The name the brain and the `--demo face:` option use; upper and lower case are the same.
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL

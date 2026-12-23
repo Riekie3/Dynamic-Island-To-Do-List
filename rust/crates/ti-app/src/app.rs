@@ -9,15 +9,17 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
+use ti_ui::access::{AccessNode, Action, Role, Tree};
 use ti_ui::anim::{Ease, FRAME_TIMER_MS, Motion};
-use ti_ui::graphics::{Canvas, Color, Transform2D};
+use ti_ui::graphics::{Canvas, Color, Rect, Transform2D};
 use ti_ui::theme::{ICON_FONTS, Theme};
-use ti_ui::window::{LayeredWindow, WindowHandler, WindowOptions};
+use ti_ui::widget::WidgetId;
+use ti_ui::window::{LayeredWindow, WindowContext, WindowHandler, WindowOptions};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG, PostMessageW,
     PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage, WM_DISPLAYCHANGE, WM_HOTKEY,
     WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_POPUP,
@@ -45,6 +47,9 @@ struct Scene {
     info: Info,
     theme: Theme,
     icons: &'static str,
+    /// What a screen reader calls the island.
+    name: String,
+    scale: f32,
 }
 
 impl Scene {
@@ -78,12 +83,52 @@ impl Scene {
     }
 }
 
-struct View(Rc<RefCell<Scene>>);
+/// A screen reader pressed the island.
+const WM_ISLAND_CLICK: u32 = 0x8000 + 0x210;
+
+struct View {
+    scene: Rc<RefCell<Scene>>,
+    main: HWND,
+    id: WidgetId,
+}
 
 impl WindowHandler for View {
     fn paint(&mut self, canvas: &mut Canvas<'_>) {
-        if let Ok(mut scene) = self.0.try_borrow_mut() {
+        if let Ok(mut scene) = self.scene.try_borrow_mut() {
             scene.paint(canvas);
+        }
+    }
+
+    fn accessibility(&mut self) -> Option<Tree> {
+        let scene = self.scene.try_borrow().ok()?;
+        let island = scene.host.island_rect();
+        let mut node = AccessNode::new(
+            self.id,
+            Role::Button,
+            scene.name.clone(),
+            Rect::new(island.left, island.top, island.right, island.bottom),
+        );
+        // The open panel is a place with things in it, not a button.
+        if scene.host.state() == IslandState::Panel {
+            node.role = Role::Group;
+        }
+        Some(Tree {
+            name: "TaskIsland".into(),
+            nodes: vec![node],
+            scale: scene.scale,
+        })
+    }
+
+    fn access_action(
+        &mut self,
+        _ctx: &WindowContext,
+        id: WidgetId,
+        action: Action,
+        _value: Option<String>,
+    ) {
+        if id == self.id && action == Action::Click {
+            // SAFETY: posting to our own window.
+            let _ = unsafe { PostMessageW(Some(self.main), WM_ISLAND_CLICK, WPARAM(0), LPARAM(0)) };
         }
     }
 }
@@ -161,6 +206,7 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_TIMER if w.0 == ANIM_TIMER => with_app(App::frame),
         WM_TIMER if w.0 == SNAP_TIMER => with_app(App::snap),
         WM_TIMER if w.0 == CYCLE_TIMER => with_app(App::cycle),
+        WM_ISLAND_CLICK => with_app(App::click),
         WM_HOTKEY | WM_POWERBROADCAST | WM_DISPLAYCHANGE | WM_TIMECHANGE | WM_SETTINGCHANGE
         | WM_SESSION_CHANGE => {
             if let Some(b) = bridge {
@@ -279,6 +325,8 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         info: Info::default(),
         theme: Theme::dark(),
         icons: ti_ui::text::installed_font(&ICON_FONTS),
+        name: "TaskIsland".into(),
+        scale: 1.0,
     };
     scene
         .face
@@ -290,8 +338,13 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
             class: Some("TaskIsland.Island"),
             ..WindowOptions::new("TaskIsland", 0, 0, HOST_WIDTH as f32, 64.0)
         },
-        View(scene.clone()),
+        View {
+            scene: scene.clone(),
+            main,
+            id: WidgetId::next(),
+        },
     )?);
+    window.enable_access();
     place::apply_island_styles(window.hwnd());
 
     let app = App {
@@ -370,11 +423,17 @@ impl App {
             Event::Ready => self.ready = true,
             Event::Panel(panel) => {
                 let pill = panel.pill;
-                self.scene.borrow_mut().info = Info {
-                    text: pill.text,
-                    fraction: pill.fraction,
-                    has_overdue: pill.has_overdue,
-                };
+                {
+                    let mut scene = self.scene.borrow_mut();
+                    scene.info = Info {
+                        text: pill.text,
+                        fraction: pill.fraction,
+                        has_overdue: pill.has_overdue,
+                    };
+                    if !self.expanded && scene.host.state() != IslandState::Reaction {
+                        scene.name = format!("TaskIsland: {}", scene.info.text);
+                    }
+                }
                 self.redraw();
             }
             Event::Settings { values } => self.settings(&values),
@@ -482,6 +541,7 @@ impl App {
         self.placement = Some(placement);
         {
             let mut scene = self.scene.borrow_mut();
+            scene.scale = placement.scale as f32;
             let host = &mut scene.host;
             host.set_host_width(f64::from(placement.window.width) / placement.scale);
             host.set_host_height(f64::from(placement.window.height) / placement.scale);
@@ -516,6 +576,7 @@ impl App {
         let now = Instant::now();
         {
             let mut scene = self.scene.borrow_mut();
+            scene.name = format!("TaskIsland: {}", scene.info.text);
             let (state, w, h) = if self.mascot {
                 scene
                     .face
@@ -534,6 +595,7 @@ impl App {
         {
             let mut scene = self.scene.borrow_mut();
             let from_mini = scene.host.state() == IslandState::Mini;
+            scene.name = reaction.describe().into();
             if scene.host.state() != IslandState::Reaction {
                 scene.host.animate_to(
                     IslandState::Reaction,
@@ -554,6 +616,10 @@ impl App {
 
     fn info_pill(&mut self) {
         let width = self.notch_width;
+        {
+            let mut scene = self.scene.borrow_mut();
+            scene.name = format!("TaskIsland: {}", scene.info.text);
+        }
         self.scene.borrow_mut().host.animate_to(
             IslandState::Info,
             width,
@@ -568,6 +634,7 @@ impl App {
     /// Opens the (still empty) panel: the window grows first, then the island.
     fn expand(&mut self) {
         self.expanded = true;
+        self.scene.borrow_mut().name = "TaskIsland: to-do panel".into();
         place::set_no_activate(self.window.hwnd(), false);
         self.place();
         self.scene.borrow_mut().host.animate_to(
@@ -590,6 +657,13 @@ impl App {
         self.rest(true);
         if !self.scene.borrow().host.is_animating() {
             self.shrink();
+        }
+    }
+
+    /// A click on the resting island (the mouse comes with phase 5).
+    fn click(&mut self) {
+        if !self.expanded {
+            self.expand();
         }
     }
 
@@ -618,6 +692,9 @@ impl App {
 
     fn redraw(&self) {
         self.window.invalidate();
+        if !self.scene.borrow().host.is_animating() {
+            self.window.update_access();
+        }
     }
 
     fn frame(&mut self) {
@@ -640,6 +717,7 @@ impl App {
         }
         let _ = self.window.redraw_now();
         if finished {
+            self.window.update_access();
             let (count, since) = std::mem::replace(&mut self.frames, (0, now));
             if crate::options::DEV {
                 let ms = now.duration_since(since).as_millis();

@@ -26,6 +26,15 @@ pub struct WidgetId(u64);
 static NEXT_WIDGET_ID: AtomicU64 = AtomicU64::new(1);
 
 impl WidgetId {
+    /// The number, for screen readers.
+    pub fn value(self) -> u64 {
+        self.0
+    }
+
+    pub(crate) fn from_value(value: u64) -> Self {
+        Self(value)
+    }
+
     /// Allocates a fresh unique widget ID.
     pub fn next() -> Self {
         Self(NEXT_WIDGET_ID.fetch_add(1, Ordering::Relaxed))
@@ -369,6 +378,9 @@ pub trait Widget: Any {
     fn arrange(&mut self, bounds: Rect);
     fn bounds(&self) -> Rect;
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>);
+
+    /// Describes this widget (and what is in it) to screen readers.
+    fn access(&self, _out: &mut Vec<crate::access::AccessNode>) {}
 
     fn enabled(&self) -> bool {
         true

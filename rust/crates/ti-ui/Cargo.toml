@@ -6,6 +6,8 @@ publish.workspace = true
 
 [dependencies]
 ti-win = { path = "../ti-win" }
+accesskit = "0.25"
+accesskit_windows = "0.35"
 windows-core.workspace = true
 windows = { workspace = true, features = [
     "Foundation_Numerics",

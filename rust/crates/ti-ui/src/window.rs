@@ -19,6 +19,8 @@
 //! procedure rules that must also apply to such nested messages belong in a
 //! [`MessageFilter`], which runs before the state is borrowed.
 
+use crate::access::{self, Access, Action, Tree};
+use crate::widget::WidgetId;
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -48,11 +50,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
     SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, ULW_ALPHA,
     UnregisterClassW, UpdateLayeredWindow, WA_INACTIVE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE,
-    WM_CAPTURECHANGED, WM_CHAR, WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER, WM_XBUTTONDOWN,
-    WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED, WS_POPUP, XBUTTON1, XBUTTON2,
+    WM_CAPTURECHANGED, WM_CHAR, WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT, WM_KEYDOWN, WM_KEYUP,
+    WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_PAINT,
+    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_TIMER,
+    WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED, WS_POPUP, XBUTTON1, XBUTTON2,
 };
 use windows::core::{Error, PCWSTR, Result};
 
@@ -281,6 +283,21 @@ pub trait WindowHandler: std::any::Any {
     /// Paints the window. The canvas has already been cleared to transparent
     /// black and is drawn in DIP coordinates for the window's DPI.
     fn paint(&mut self, canvas: &mut Canvas<'_>);
+
+    /// What screen readers find in the window; `None` for a window that has nothing to say.
+    fn accessibility(&mut self) -> Option<Tree> {
+        None
+    }
+
+    /// A screen reader asked for something: do what a click or a key would.
+    fn access_action(
+        &mut self,
+        _ctx: &WindowContext,
+        _id: WidgetId,
+        _action: Action,
+        _value: Option<String>,
+    ) {
+    }
 
     /// Called when the window's DPI changed, after the surface was resized to
     /// the system's suggested rectangle. `ctx.dpi()` already reports `dpi`.
@@ -583,6 +600,8 @@ impl Drop for Surface {
 struct WindowCell {
     filter: Option<MessageFilter>,
     state: RefCell<WindowState>,
+    /// Apart from the state: screen readers ask while a handler may be running.
+    access: RefCell<Option<Access>>,
     /// Set by `WM_NCDESTROY` while the state was borrowed: the borrower frees
     /// the cell once its callback returns.
     destroyed: Cell<bool>,
@@ -731,6 +750,60 @@ fn with_state<R>(hwnd: HWND, f: impl FnOnce(&mut WindowState) -> R) -> Option<R>
     Some(result)
 }
 
+/// Runs `f` on the window's screen-reader adapter; `None` while it is in use or the window is gone.
+fn with_access_cell<R>(hwnd: HWND, f: impl FnOnce(&mut Option<Access>) -> R) -> Option<R> {
+    let pointer = window_cell(hwnd);
+    if pointer.is_null() {
+        return None;
+    }
+    // SAFETY: shared access to the live cell; mutation goes through the RefCell. `f` sends no messages.
+    let cell = unsafe { &*pointer };
+    let mut access = cell.access.try_borrow_mut().ok()?;
+    Some(f(&mut access))
+}
+
+fn access_tree(hwnd: HWND) -> Option<Tree> {
+    with_state(hwnd, |state| state.handler.accessibility()).flatten()
+}
+
+/// The messages of screen readers, handled before the handler sees anything. `Some` ends the message.
+fn access_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+    match msg {
+        WM_GETOBJECT => {
+            with_access_cell(hwnd, |cell| cell.is_some()).filter(|on| *on)?;
+            let tree = access_tree(hwnd);
+            let answer = with_access_cell(hwnd, |cell| {
+                cell.as_mut()
+                    .and_then(|a| a.get_object(wparam, lparam, tree))
+            })
+            .flatten()?;
+            // Outside the borrow: this can send another WM_GETOBJECT.
+            Some(access::result(answer))
+        }
+        WM_SETFOCUS | WM_KILLFOCUS => {
+            let events = with_access_cell(hwnd, |cell| {
+                cell.as_mut().and_then(|a| a.focus(msg == WM_SETFOCUS))
+            });
+            if let Some(events) = events.flatten() {
+                events.raise();
+            }
+            None
+        }
+        access::WM_ACCESS_ACTION => {
+            let asked =
+                with_access_cell(hwnd, |cell| cell.as_ref().map(Access::take_actions)).flatten()?;
+            for (id, action, value) in asked {
+                with_state(hwnd, |state| {
+                    let ctx = WindowContext::new(hwnd, state.dpi);
+                    state.handler.access_action(&ctx, id, action, value);
+                });
+            }
+            Some(LRESULT(0))
+        }
+        _ => None,
+    }
+}
+
 fn filter_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
     let pointer = window_cell(hwnd);
     if pointer.is_null() {
@@ -847,6 +920,7 @@ impl LayeredWindow {
                 framed,
             }),
             destroyed: Cell::new(false),
+            access: RefCell::new(None),
             repaint_pending: Cell::new(false),
         });
         let state_ptr = Box::into_raw(cell);
@@ -975,6 +1049,25 @@ impl LayeredWindow {
             })
         })
         .flatten()
+    }
+
+    /// Makes the window readable by screen readers. Call it before the window is shown.
+    pub fn enable_access(&self) {
+        let access = Access::new(self.hwnd);
+        with_access_cell(self.hwnd, |cell| *cell = Some(access));
+    }
+
+    /// Tells screen readers what changed; nothing when nothing did.
+    pub fn update_access(&self) {
+        let Some(tree) = access_tree(self.hwnd) else {
+            return;
+        };
+        let events = with_access_cell(self.hwnd, |cell| {
+            cell.as_mut().and_then(|a| a.changed(tree))
+        });
+        if let Some(events) = events.flatten() {
+            events.raise();
+        }
     }
 
     /// Marks the whole window for repaint; the paint runs on the next
@@ -1215,6 +1308,10 @@ unsafe extern "system" fn window_proc(
 
     // The stateless filter sees every message, including re-entrant ones.
     if let Some(result) = filter_message(hwnd, msg, wparam, lparam) {
+        return result;
+    }
+
+    if let Some(result) = access_message(hwnd, msg, wparam, lparam) {
         return result;
     }
 

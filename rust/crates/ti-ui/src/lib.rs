@@ -1,5 +1,6 @@
 //! Drawing, windows, widgets, animation, theme and screen-reader support.
 
+pub mod access;
 pub mod anim;
 pub mod controls;
 pub mod dialogs;
