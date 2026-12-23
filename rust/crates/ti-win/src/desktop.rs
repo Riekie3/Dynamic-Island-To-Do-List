@@ -2,15 +2,56 @@
 //! needs no `unsafe`.
 
 use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
-    MB_ICONERROR, MB_OK, MessageBoxW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowPos,
+    IsIconic, MB_ICONERROR, MB_OK, MessageBoxW, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
 };
-use windows::core::{HSTRING, PCWSTR, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
 use crate::PixelRect;
+
+/// A dark title bar (`DWMWA_USE_IMMERSIVE_DARK_MODE`) for a window of this program.
+pub fn set_dark_title(hwnd: HWND, dark: bool) {
+    let value = BOOL::from(dark);
+    // SAFETY: the attribute takes a BOOL that lives for the call.
+    let _ = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&raw const value).cast(),
+            4,
+        )
+    };
+}
+
+/// Where the inside of a window starts, in screen pixels.
+pub fn client_origin(hwnd: HWND) -> (i32, i32) {
+    let mut at = POINT::default();
+    // SAFETY: `at` is a valid point; an unknown window leaves it at (0, 0).
+    let _ = unsafe { ClientToScreen(hwnd, &mut at) };
+    (at.x, at.y)
+}
+
+/// A minimised window comes back.
+pub fn restore(hwnd: HWND) {
+    // SAFETY: a window of this program; no pointers.
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+    }
+}
+
+/// Either Windows key is held.
+pub fn windows_key_down() -> bool {
+    // SAFETY: reads this thread's keyboard state.
+    unsafe { GetKeyState(i32::from(VK_LWIN.0)) < 0 || GetKeyState(i32::from(VK_RWIN.0)) < 0 }
+}
 
 /// Where the mouse pointer is, in screen pixels.
 pub fn pointer() -> (i32, i32) {

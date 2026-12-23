@@ -46,6 +46,7 @@ mod alert;
 mod drag;
 mod focus;
 mod rules;
+mod settings;
 mod tray;
 mod window;
 
@@ -702,6 +703,9 @@ struct App {
     sleepy: bool,
     drag: Option<drag::Drag>,
     tray: tray::Tray,
+    settings: Option<settings::Open>,
+    /// The text of the undo bar, which the Settings window shows too.
+    undo: Option<String>,
     exiting: bool,
     exit_code: i32,
     expanded: bool,
@@ -986,6 +990,7 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         }
         WM_TIMER if w.0 == ANIM_TIMER => with_app(App::frame),
         WM_TIMER if w.0 == SNAP_TIMER => with_app(App::snap),
+        crate::settings::WM_SETTINGS => with_app(|a| a.settings_news(w.0, l.0)),
         WM_PANEL_ACTS => with_app(App::panel_acts),
         WM_PANEL_ACCESS => with_app(|a| a.window.update_access()),
         WM_POPUP_NEWS => with_app(App::popup_news),
@@ -1176,6 +1181,8 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         sleepy: false,
         drag: None,
         tray: tray::Tray::default(),
+        settings: None,
+        undo: None,
         exiting: false,
         exit_code: 0,
         expanded: false,
@@ -1193,6 +1200,7 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
             a.options
                 .snap
                 .as_ref()
+                .or(a.options.snap_settings.as_ref())
                 .map(|_| a.options.snap_delay_ms.unwrap_or(2200))
         })
     }) {
@@ -1246,6 +1254,10 @@ impl App {
             if let Some(demo) = self.options.demo.clone() {
                 self.demo(&demo);
             }
+            if self.options.settings.is_some() || self.options.snap_settings.is_some() {
+                let page = self.options.settings.clone().unwrap_or_default();
+                self.open_settings(&page);
+            }
         }
     }
 
@@ -1255,6 +1267,10 @@ impl App {
             Event::Panel(panel) => {
                 let pill = panel.pill.clone();
                 let panel_focus = panel.bars.focus.clone();
+                self.undo = panel.bars.undo.as_ref().map(|u| u.text.clone());
+                if let Some(open) = &self.settings {
+                    open.window.set_undo(self.undo.as_deref());
+                }
                 self.tray.count.clone_from(&pill.text);
                 self.tray.all_done = pill.all_done;
                 self.tray.update.clone_from(&pill.update);
@@ -1440,6 +1456,8 @@ impl App {
                     self.log(&format!("could not open the data folder: {error}"));
                 }
             }
+            Event::SettingsPage(page) => self.settings_page(*page),
+            Event::OpenSettings { page } => self.open_settings(&page),
             _ => {}
         }
     }
@@ -1501,6 +1519,9 @@ impl App {
             theme = theme.with_accent(Color::from_rgb8(r, g, b));
         }
         self.scene.borrow_mut().theme = theme;
+        if let Some(open) = &self.settings {
+            open.window.set_theme(theme);
+        }
         self.redraw();
     }
 
@@ -1960,11 +1981,17 @@ impl App {
 
     fn snap(&mut self) {
         kill_timer(self.main, SNAP_TIMER);
-        let Some(path) = self.options.snap.clone() else {
+        let settings = self.options.snap_settings.clone();
+        let Some(path) = settings.clone().or_else(|| self.options.snap.clone()) else {
             return;
         };
-        let _ = self.window.redraw_now();
-        match self.window.pixels() {
+        let pixels = if settings.is_some() {
+            self.settings.as_ref().and_then(|open| open.window.pixels())
+        } else {
+            let _ = self.window.redraw_now();
+            self.window.pixels()
+        };
+        match pixels {
             Some((width, height, pixels)) => {
                 if let Err(error) =
                     crate::snap::save(std::path::Path::new(&path), width, height, pixels)

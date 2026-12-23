@@ -46,16 +46,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA,
     GetClientRect, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HICON, HTCLIENT, HTTRANSPARENT,
-    IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_NO, KillTimer, LoadCursorW, RegisterClassExW, SW_HIDE,
-    SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WA_INACTIVE, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT,
-    WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE,
-    WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_POPUP, XBUTTON1, XBUTTON2,
+    IDC_ARROW, IDC_HAND, IDC_IBEAM, IDC_NO, KillTimer, LoadCursorW, MINMAXINFO, RegisterClassExW,
+    SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, ULW_ALPHA, UnregisterClassW, UpdateLayeredWindow, WA_INACTIVE, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_ACTIVATE, WM_CAPTURECHANGED, WM_CHAR, WM_DPICHANGED, WM_ERASEBKGND,
+    WM_GETMINMAXINFO, WM_GETOBJECT, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDBLCLK,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_SETCURSOR, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WM_XBUTTONDOWN,
+    WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED, WS_POPUP, XBUTTON1, XBUTTON2,
 };
 use windows::core::{Error, PCWSTR, Result};
 
@@ -290,6 +290,11 @@ pub trait WindowHandler: std::any::Any {
     /// black and is drawn in DIP coordinates for the window's DPI.
     fn paint(&mut self, canvas: &mut Canvas<'_>);
 
+    /// The smallest size of the whole window in DIPs, for a window the user can resize.
+    fn min_size(&self) -> Option<(f32, f32)> {
+        None
+    }
+
     /// What screen readers find in the window; `None` for a window that has nothing to say.
     fn accessibility(&mut self) -> Option<Tree> {
         None
@@ -457,7 +462,10 @@ impl LayeredSource {
         };
         // SAFETY: pairs with GetDC above.
         unsafe { ReleaseDC(Some(hwnd), dc) };
-        copied
+        // There are screens with nothing to copy onto (a desktop that is not shown). The picture stays in the
+        // surface and the next paint copies it, so the window is not given up for this.
+        let _ = copied;
+        Ok(())
     }
 }
 
@@ -1367,6 +1375,26 @@ unsafe extern "system" fn window_proc(
 
     match msg {
         WM_ERASEBKGND => LRESULT(1),
+        WM_GETMINMAXINFO => {
+            let mut smallest = None;
+            with_state(hwnd, |state| {
+                smallest = state.handler.min_size().map(|(w, h)| {
+                    let scale = state.dpi.max(96) as f32 / 96.0;
+                    ((w * scale).round() as i32, (h * scale).round() as i32)
+                });
+            });
+            let Some((x, y)) = smallest else {
+                // SAFETY: the same message, for the default sizes.
+                return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+            };
+            // SAFETY: for this message `lparam` points to the MINMAXINFO Windows is asking about.
+            unsafe {
+                if let Some(info) = (lparam.0 as *mut MINMAXINFO).as_mut() {
+                    info.ptMinTrackSize = POINT { x, y };
+                }
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             let mut paint = PAINTSTRUCT::default();
             // SAFETY: `paint` is a valid PAINTSTRUCT for this window; the

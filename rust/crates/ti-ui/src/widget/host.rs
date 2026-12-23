@@ -111,7 +111,7 @@ impl WidgetHost {
         let modifiers = Modifiers::default();
         match action {
             // A widget that takes the keyboard is pressed by it, so it works scrolled out of sight too.
-            Action::Click if self.focus_order().iter().any(|s| s.id == id) => {
+            Action::Click | Action::Expand if self.focus_order().iter().any(|s| s.id == id) => {
                 self.set_focus(Some(id), window, theme);
                 let space = Event::KeyDown {
                     vk: u32::from(VK_SPACE.0),

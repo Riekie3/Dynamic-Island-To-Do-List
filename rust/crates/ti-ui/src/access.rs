@@ -32,6 +32,10 @@ pub struct AccessNode {
     pub help: String,
     pub value: Option<String>,
     pub toggled: Option<bool>,
+    /// The chosen one of a set (a tab of a window, a segment).
+    pub selected: Option<bool>,
+    /// A slider: its value, its least, its most and one step.
+    pub range: Option<[f64; 4]>,
     pub bounds: Rect,
     pub enabled: bool,
     pub focused: bool,
@@ -46,6 +50,8 @@ impl AccessNode {
             help: String::new(),
             value: None,
             toggled: None,
+            selected: None,
+            range: None,
             bounds,
             enabled: true,
             focused: false,
@@ -89,6 +95,15 @@ impl Tree {
             if let Some(on) = n.toggled {
                 node.set_toggled(Toggled::from(on));
             }
+            if let Some(on) = n.selected {
+                node.set_selected(on);
+            }
+            if let Some([value, min, max, step]) = n.range {
+                node.set_numeric_value(value);
+                node.set_min_numeric_value(min);
+                node.set_max_numeric_value(max);
+                node.set_numeric_value_step(step);
+            }
             let pixel = |v: f32| f64::from(v * self.scale);
             node.set_bounds(accesskit::Rect {
                 x0: pixel(n.bounds.left),
@@ -98,12 +113,17 @@ impl Tree {
             });
             if !n.enabled {
                 node.set_disabled();
-            } else if matches!(n.role, Role::TextInput) {
+            } else if matches!(n.role, Role::TextInput | Role::Slider) {
                 node.add_action(Action::Focus);
                 node.add_action(Action::SetValue);
             } else if !matches!(n.role, Role::Label | Role::Group) {
                 node.add_action(Action::Focus);
                 node.add_action(Action::Click);
+                // A drop-down is opened through expand and collapse, as the WPF one is.
+                if n.role == Role::ComboBox {
+                    node.set_expanded(false);
+                    node.add_action(Action::Expand);
+                }
             }
             if n.focused {
                 focus = NodeId(n.id.value());
@@ -134,6 +154,7 @@ impl ActionHandler for Actions {
     fn do_action(&mut self, request: ActionRequest) {
         let value = match request.data {
             Some(ActionData::Value(text)) => Some(text.to_string()),
+            Some(ActionData::NumericValue(n)) => Some(n.to_string()),
             _ => None,
         };
         let asked = (

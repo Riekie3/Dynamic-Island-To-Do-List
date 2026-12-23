@@ -199,8 +199,8 @@ impl App {
             EXPAND => self.open_from_outside(),
             SHOW => self.set_user_hidden(!self.living.user_hidden),
             PAUSE => self.set_paused(!self.living.paused),
-            // The window itself comes with phase 7.
-            SETTINGS | UPDATE => self.send(&Command::SettingsOpen),
+            SETTINGS => self.open_settings(""),
+            UPDATE => self.open_settings("about"),
             EXIT => self.exit(0),
             _ => {}
         }

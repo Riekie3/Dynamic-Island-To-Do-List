@@ -27,6 +27,8 @@ pub struct MenuEntry {
     pub action: ActionId,
     pub label: String,
     pub enabled: bool,
+    /// The choice in force, drawn in the accent colour (a drop-down's selected item).
+    pub current: bool,
     /// What a screen reader hears, when that is not the label.
     pub name: Option<String>,
 }
@@ -38,11 +40,17 @@ impl MenuEntry {
             label: label.into(),
             name: None,
             enabled: true,
+            current: false,
         }
     }
 
     pub fn named(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
+        self
+    }
+
+    pub fn current_if(mut self, on: bool) -> Self {
+        self.current = on;
         self
     }
 
@@ -214,7 +222,11 @@ impl Widget for MenuList {
                 ctx.canvas
                     .fill_rounded_rect(row, 6.0, ctx.theme.surface_raised);
             }
-            let color = ctx.theme.text_primary;
+            let color = if entry.current {
+                ctx.theme.accent
+            } else {
+                ctx.theme.text_primary
+            };
             let color = if entry.enabled {
                 color
             } else {

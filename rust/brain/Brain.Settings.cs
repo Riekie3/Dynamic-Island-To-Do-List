@@ -44,6 +44,10 @@ public sealed partial class Brain
         _settingsVm = null;
         _settingsOpen = false;
         _lastPage = "";
+        // As SettingsLauncher does after its window: the memory goes back now, while nothing else happens.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 
     private void SendSettingsPage()

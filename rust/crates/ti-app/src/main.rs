@@ -19,6 +19,7 @@ mod options;
 // Parts of the panel come with later steps.
 #[allow(dead_code)]
 mod panel;
+mod settings;
 mod snap;
 mod tray_art;
 

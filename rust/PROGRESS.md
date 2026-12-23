@@ -76,8 +76,8 @@ quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f` the same way. The
 | 13 | R6.2 | Tray | needs-owner-check | tray-check 23 of 23; adapted p4b 38 of 39 (see Deviations). Icon beside the C# drawing: the same. The real tray icon and its notification have not been seen: the hidden screen has no taskbar |
 | 13 | R6.3 | Start errors, hotkey, start with Windows | done | Adapted p4c all pass (without "Open data folder"), p4f all pass (Alt+F4 skipped), start-check 11 of 11 with the DLL missing. The real Run value was unchanged (p4a) |
 | 13 | R6.4 | ★ Messages for recovery and full screen | needs-owner-check | ★ re-read. Messages, lock and unlock, TaskbarCreated: tray-check and p4b. Sleep, second monitor, full screen, p4d and p4e: see below |
-| 14 | R7.1 | Window and controls | todo | |
-| 14 | R7.2 | General, Appearance, Behaviour | todo | |
+| 14 | R7.1 | Window and controls | done | General Dark and Light compared with C#: same layout and colours; the C# button labels and card edges match. No Mica (see Deviations) |
+| 14 | R7.2 | General, Appearance, Behaviour | done | `tools/settings-check.ps1` on the hidden screen: 78 ok, 0 failed (table below). Pictures of Appearance, Behaviour, About compared |
 | 14 | R7.3 | Lists page and dialogs | todo | |
 | 15 | R7.4 | ★ Data page | todo | |
 | 15 | R7.5 | About and update check | todo | |
@@ -97,7 +97,9 @@ quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f` the same way. The
   that in C# too.
 - R6: the island is the window in front when a full-screen check finds nothing: "full screen ended" is then ignored, as
   `FullScreenDetector.IsOwn` does in C#.
-- R6.1-R6.2 and R6.3-R6.4 are one commit each.
+- R6.1-R6.2 and R6.3-R6.4 are one commit each. R7.1-R7.2 too.
+- R7.1: the Settings window has no Mica backdrop. It uses the solid colour the C# falls back to when Mica is not there.
+- R7.1: the drop-downs are popup menus (`MenuList`), not a combo box widget. To assistive tools they are still combo boxes.
 - Review: Windows' light/dark setting and accent colour are followed while the program runs, as the C# app does. No step
   of the guide mentions it; built with the review fixes (`App.WindowsPreferenceChanged` in `brain/Compat.cs`).
 - Review: near the end of the list or the chip row a drag scrolls 600 and 400 DIPs a second. C# moves 12 and 8 each time
@@ -129,6 +131,20 @@ To try, when you have the test build open (not the installed TaskIsland):
 - R6.4: with a second monitor, choose it, unplug and plug it back: the island moves and returns, the choice is kept.
 - R6.4: with "hide in full screen" on, play a full-screen video: the island goes, and comes back afterwards.
 - Old scripts p4d and p4e (real mouse, full screen): only with your OK while the PC is free.
+
+## R7.2: each row of Settings
+
+`tools/settings-check.ps1` changes each row through UI Automation, reads the database, restarts and reads the window again.
+
+| Page | Rows | Acts at once | Still there after a restart |
+|---|---|---|---|
+| General | Start with Windows; Open expanded; Collapse on click outside; Collapse with Esc; Always show the notch | yes (5/5) | yes (5/5) |
+| Appearance | Theme; Accent; Row size; Lists at the top; Notch width; Horizontal; Vertical; Opacity; Mascot; Face pops up; Companion; Animations; Follow Windows | yes (13/13) | yes (13/13) |
+| Behaviour | Display; Full screen; Collapse by itself; After sleep; Hover; Slide out; Focus length; Weekly note; Remind before; Widen on reminder; Reminder width; Red border; Reminders | yes (13/13) | yes (13/13) |
+| Lists | Default list; The notch counts | yes (2/2) | yes (2/2) |
+
+Not tested: the shortcut box (needs real key presses; R8.1), resizing without flicker and a second "Settings…" from the
+tray bringing the window to the front (need the visible screen).
 
 ## Ideas for later
 
