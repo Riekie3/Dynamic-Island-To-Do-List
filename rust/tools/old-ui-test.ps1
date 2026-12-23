@@ -66,7 +66,8 @@ function Tray-Menu([string]$item) {
         [void][Ti.Old]::GetMenuStringW($menu, $i, $s, 200, 0x400)
         if ($s.Length) { "$s" }
     })
-    $at = [array]::IndexOf($names, $item)
+    $at = -1
+    foreach ($i in 0..($names.Count - 1)) { if ($names[$i] -like $item) { $at = $i; break } }
     if ($at -lt 0) { Post 0x100 0x1B 1; return $false }
     foreach ($i in 0..$at) { Post 0x100 0x28 1; Start-Sleep -Milliseconds 120 }
     Post 0x100 0x0D 1
@@ -83,13 +84,16 @@ $text = $text.Replace('$sp = $PSScriptRoot', "`$sp = '$($old.Path)'")
 # The script's own versions of the two are renamed so that the ones swapped in below stay in force.
 $text = $text.Replace('function Tray-Menu(', 'function Old-Tray-Menu(').Replace('function Seg(', 'function Old-Seg(')
 $text = $text.Replace('. "$sp\uia.ps1"', ". `"`$sp\uia.ps1`"`r`n$swap")
-if ($Name -notlike 'p4*') { $text = $text.Replace('Tray 0x203', 'Open-Panel') }
+# p5c and p5d use the tray menu to reach Settings and Hide: they get the real messages, as the p4 scripts do.
+$real = $Name -like 'p4*' -or $Name -in 'p5c', 'p5d'
+if (-not $real) { $text = $text.Replace('Tray 0x203', 'Open-Panel') }
 # No Settings window yet: the lines that open its Appearance page are left out.
 $text = $text -replace "(?m)^\(Find-TI 'Appearance' 'RadioButton'\).*$", ''
-if ($Name -like 'p4*') {
+if ($real) {
     # Their own helpers give way to the ones above, which follow the helpers of uia.ps1.
     $text = $text -replace '(?m)^function (Tray|Tray-Menu|Island-Hwnd|Island-Visible)\b', 'function Old-$1'
     $text = $text.Replace("function Log {", "$p4`r`nfunction Log {")
+    if ($Name -eq 'p5d') { $text = $text.Replace('$root = "$env:TEMP', "$p4`r`n`$root = `"`$env:TEMP") }
     $text = $text.Replace('"$exe`" --startup', '"$exe`" --startup').Replace('D:\Rie\Claude\TaskIsland\src\TaskIsland.App\bin\Debug\net10.0-windows\TaskIsland.exe', $exe.Path)
     $text = $text.Replace('Get-Process TaskIsland ', 'Get-Process TaskIslandRust ')
     # p4a: the shortcut is posted, not typed; Exit is picked in the panel's own menu.

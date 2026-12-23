@@ -1,0 +1,32 @@
+TaskIsland (Rust preview) is MIT licensed (see LICENSE). It contains these third-party components. Each keeps its own licence.
+
+Inside TaskIslandRust.exe (Rust crates; "MIT OR Apache-2.0" means either may be chosen, here MIT):
+- windows, windows-core and the other windows-* crates - Microsoft, MIT OR Apache-2.0 - https://github.com/microsoft/windows-rs
+- accesskit, accesskit_consumer, accesskit_windows - The AccessKit authors, MIT OR Apache-2.0 - https://github.com/AccessKit/accesskit
+  (accesskit_consumer and accesskit_windows contain code derived from Chromium, BSD-3-Clause)
+- serde, serde_core, serde_json - MIT OR Apache-2.0 - https://github.com/serde-rs
+- hashbrown - MIT OR Apache-2.0 - https://github.com/rust-lang/hashbrown
+- foldhash - Zlib - https://github.com/orlp/foldhash
+- memchr - Unlicense OR MIT - https://github.com/BurntSushi/memchr
+- itoa - MIT OR Apache-2.0 - https://github.com/dtolnay/itoa
+- zmij - MIT - https://github.com/dtolnay/zmij
+- uuid - Apache-2.0 OR MIT - https://github.com/uuid-rs/uuid
+- static_assertions - MIT OR Apache-2.0 - https://github.com/nvzqz/static-assertions-rs
+- The Rust standard library - MIT OR Apache-2.0 - https://github.com/rust-lang/rust
+
+Inside TaskIsland.Brain.dll (the C# logic, compiled ahead of time):
+- .NET runtime and libraries, including the Native AOT runtime - Microsoft / .NET Foundation, MIT - https://github.com/dotnet/runtime
+- CommunityToolkit.Mvvm - Microsoft / .NET Foundation, MIT - https://github.com/CommunityToolkit/dotnet
+- Microsoft.Data.Sqlite - Microsoft, MIT - https://github.com/dotnet/efcore
+- SQLitePCLRaw (bundle_e_sqlite3, core, provider) - Eric Sink, Apache-2.0 - https://github.com/ericsink/SQLitePCL.raw
+
+e_sqlite3.dll:
+- SQLite, built by SQLitePCLRaw - public domain - https://sqlite.org/copyright.html
+
+Licence texts:
+- MIT: https://opensource.org/license/mit
+- Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
+- BSD-3-Clause: https://opensource.org/license/bsd-3-clause
+- Zlib: https://opensource.org/license/zlib
+
+The installer is made with Inno Setup (https://jrsoftware.org/isinfo.php).

@@ -144,7 +144,9 @@ public sealed partial class Brain
             _reminders = new ReminderService(_tasks, settings, _clock);
             _recovery = new RecoveryCoordinator(_window, settings, _director, _reminders, _vm, _backup, _store, _tray, positioner, _focus);
             _applier = new SettingsApplier(settings, _store, _window, _recovery, _reminders, _director, _motion, _vm);
+#if DEBUG
             if (debug.PopSeconds is { } pop) _director.PopIntervalOverride = TimeSpan.FromSeconds(pop);
+#endif
             HookIsland();
             _director.Start();
             _tray.EnsureVisible(force: false);

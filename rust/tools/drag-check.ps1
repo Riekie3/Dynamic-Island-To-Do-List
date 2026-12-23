@@ -118,6 +118,8 @@ try {
     Stop-App
     python -I (Join-Path $seeds 'seed_today.py') $db | Out-Null
     Sql "insert or replace into Settings(SettingKey,SettingValue) values('CollapseOnClickOutside','false')" | Out-Null
+    # The made-up tasks are late by now: without this a reminder covers the island at start.
+    Sql "insert or replace into Settings(SettingKey,SettingValue) values('RemindersEnabled','false')" | Out-Null
     Start-App
     Press 'Office Work'
     $start = Order

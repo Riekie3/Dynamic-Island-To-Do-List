@@ -61,6 +61,8 @@ try {
     python -I (Join-Path $seeds 'seed_today.py') $db | Out-Null
     python -I (Join-Path $seeds 'seed_steps.py') $db | Out-Null
     Sql "insert or replace into Settings(SettingKey,SettingValue) values('CollapseOnClickOutside','false')" | Out-Null
+    # The made-up tasks are late by now: without this a reminder covers the island at start.
+    Sql "insert or replace into Settings(SettingKey,SettingValue) values('RemindersEnabled','false')" | Out-Null
     Start-App
 
     Check 'All shows the open tasks' ((Rows) -like '*Pay rent*' -and (Rows) -like '*Plan holiday*') (Rows)

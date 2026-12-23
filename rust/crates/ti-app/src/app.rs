@@ -1960,7 +1960,8 @@ impl App {
             self.info_pill();
             self.living.hovering = true;
             self.start_peek();
-        } else if lower == "edit" {
+        } else if lower == "edit" || lower == "calendar" {
+            // C# also opens the date pop-up for "calendar"; --snap shows it in neither program, and it is not opened here.
             self.expand();
             self.then(|app| {
                 let first = app.scene.borrow().panel.first_row();

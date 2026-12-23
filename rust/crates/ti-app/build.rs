@@ -46,6 +46,13 @@ BEGIN
 END
 "#
     );
+    // The Visual C++ runtime goes into the program: a clean Windows does not have VCRUNTIME140.dll, and the installer
+    // ships three files only. The other C runtime parts are part of Windows 10 and 11.
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/NODEFAULTLIB:vcruntime.lib");
+        println!("cargo:rustc-link-arg-bins=/DEFAULTLIB:libvcruntime.lib");
+    }
+
     let file = out.join("app.rc");
     fs::write(&file, rc).expect("writing app.rc");
     embed_resource::compile(&file, embed_resource::NONE)
