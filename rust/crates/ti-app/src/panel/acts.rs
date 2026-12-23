@@ -8,7 +8,9 @@ use std::borrow::Cow;
 
 use ti_bridge::Command;
 use ti_ui::controls::EditCommand;
-use ti_ui::widget::ActionId;
+use ti_ui::graphics::Rect;
+use ti_ui::popup::Date;
+use ti_ui::widget::{ActionId, WidgetId};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -30,6 +32,13 @@ pub enum Act {
     QuickAdd,
     /// Cut, copy or paste in the add box.
     Edit(EditCommand),
+    /// The due-date pop-up under this rectangle of the panel.
+    Calendar(Rect, Option<Date>),
+    /// A day of the calendar was pressed.
+    PickDay,
+    /// The menu of a box in the edit form of a row.
+    RowMenu(i64, WidgetId),
+    RowEdit(i64, WidgetId, EditCommand),
 }
 
 impl Act {

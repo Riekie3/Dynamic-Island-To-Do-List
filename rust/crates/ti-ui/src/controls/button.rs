@@ -305,6 +305,8 @@ pub struct Button {
     tooltip: Option<String>,
     size: (Option<f32>, Option<f32>),
     font: Option<f32>,
+    /// `FontWeight="Normal"` on a style that is semibold.
+    regular: bool,
     soft: Color,
     strong: Color,
     selected: bool,
@@ -329,6 +331,7 @@ impl Button {
             tooltip: None,
             size: (None, None),
             font: None,
+            regular: false,
             soft: CLEAR,
             strong: CLEAR,
             selected: false,
@@ -344,6 +347,11 @@ impl Button {
     /// Keeps the id of the button this one replaces, so the keyboard stays on it.
     pub fn with_id(mut self, id: WidgetId) -> Self {
         self.id = id;
+        self
+    }
+
+    pub fn regular(mut self) -> Self {
+        self.regular = true;
         self
     }
 
@@ -474,7 +482,8 @@ impl Button {
     fn text_style(&self, color: Color) -> TextStyle {
         let m = metrics(self.style);
         // A selected segment is semi-bold.
-        let bold = m.semi_bold || (self.style == ButtonStyle::Segment && self.selected);
+        let bold =
+            (m.semi_bold && !self.regular) || (self.style == ButtonStyle::Segment && self.selected);
         TextStyle::body(self.font.unwrap_or(m.font), color)
             .with_semi_bold(bold)
             .with_vertical_center(true)

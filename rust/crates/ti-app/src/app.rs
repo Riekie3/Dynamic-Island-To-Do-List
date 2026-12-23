@@ -12,7 +12,7 @@ use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
 use ti_ui::access::{AccessNode, Action, Role, Tree};
 use ti_ui::anim::{Ease, FRAME_TIMER_MS, Motion};
 use ti_ui::graphics::{Canvas, Color, Rect, Transform2D};
-use ti_ui::popup::{Kind, MenuList, PopupEvent, Popups, Side, Spec, Surface};
+use ti_ui::popup::{Date, Kind, MenuList, PopupEvent, Popups, Side, Spec, Surface};
 use ti_ui::theme::{ICON_FONTS, Theme};
 use ti_ui::widget::{Event as Input, WidgetId};
 use ti_ui::window::{LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions};
@@ -34,7 +34,7 @@ use crate::island::host::{COMPACT_SCALE, Content, HOST_WIDTH, IslandHost, Island
 use crate::island::info::{self, Info};
 use crate::island::place::{self, Placement};
 use crate::options::Options;
-use crate::panel::{Act, MAX_HEIGHT, PanelView};
+use crate::panel::{Act, DatePopup, MAX_HEIGHT, PanelView, format_day};
 
 const WM_SESSION_CHANGE: u32 = 0x02B1;
 const ANIM_TIMER: usize = 1;
@@ -891,7 +891,12 @@ impl App {
             })
             .min(MAX_HEIGHT);
         let mut scene = self.scene.borrow_mut();
+        let theme = scene.theme;
         scene.panel_height = scene.panel.layout(limit);
+        // Scrolling a row into view moves things; lay out once more.
+        if scene.panel.place_focus(&theme) {
+            scene.panel_height = scene.panel.layout(limit);
+        }
         f64::from(scene.panel_height)
     }
 
@@ -941,6 +946,27 @@ impl App {
             Act::Edit(command) => {
                 let owner = Some(self.window.hwnd());
                 let after = self.scene.borrow_mut().panel.edit(command, owner);
+                if let Some(after) = after {
+                    self.act(after);
+                }
+                self.redraw();
+            }
+            Act::Calendar(button, date) => self.open_calendar(button, date),
+            Act::PickDay => {}
+            Act::RowMenu(row, target) => {
+                let owner = Some(self.window.hwnd());
+                let menu = self.scene.borrow_mut().panel.row_menu(row, target, owner);
+                if let Some(menu) = menu {
+                    self.open_context(menu);
+                }
+            }
+            Act::RowEdit(row, target, command) => {
+                let owner = Some(self.window.hwnd());
+                let after = self
+                    .scene
+                    .borrow_mut()
+                    .panel
+                    .row_edit(row, target, command, owner);
                 if let Some(after) = after {
                     self.act(after);
                 }
@@ -1022,12 +1048,52 @@ impl App {
         });
     }
 
+    fn open_calendar(&mut self, button: ti_ui::graphics::Rect, date: Option<Date>) {
+        let (content, origin, scale) = {
+            let mut scene = self.scene.borrow_mut();
+            let height = scene.panel_height;
+            let origin = scene.host.panel_origin(height);
+            (scene.panel.date_popup(date), origin, scene.scale)
+        };
+        let (left, top) = self.screen(button.left + origin.0, button.top + origin.1);
+        let size = (
+            (button.width() * scale).round() as i32,
+            (button.height() * scale).round() as i32,
+        );
+        self.open_popup(Spec {
+            content: Box::new(content),
+            anchor: PixelRect::new(left, top, size.0, size.1),
+            side: Side::Below {
+                gap: (4.0 * scale).round() as i32,
+            },
+            surface: Surface::CARD,
+            kind: Kind::Panel,
+            width: None,
+        });
+    }
+
     fn popup_news(&mut self) {
         for event in self.popups.events() {
             if let PopupEvent::Clicked(action) = event {
                 let act = self.scene.borrow().panel.act_of(action);
-                if let Some(act) = act {
-                    self.act(act);
+                let day = self
+                    .popups
+                    .with_content::<DatePopup, _>(|d| d.calendar.chosen());
+                match act {
+                    Some(Act::PickDay) => {
+                        if let Some(date) = day.flatten() {
+                            let date = format_day(date);
+                            self.bridge
+                                .send(&Command::SetEditDate { date: Some(&date) });
+                        }
+                    }
+                    Some(act) => self.act(act),
+                    None => {}
+                }
+                // A date closes its pop-up.
+                if day.is_some() {
+                    self.popups.close();
+                    self.drain();
                 }
             }
         }
@@ -1217,6 +1283,14 @@ impl App {
             self.react(reaction);
         } else if lower == "info" || lower == "peek" {
             self.info_pill();
+        } else if lower == "edit" {
+            self.expand();
+            self.drain();
+            let first = self.scene.borrow().panel.first_row();
+            if let Some(id) = first {
+                self.bridge.send(&Command::BeginEdit { id });
+                self.drain();
+            }
         } else if lower == "panel" {
             self.expand();
             if let Some(text) = self.options.typed.clone() {

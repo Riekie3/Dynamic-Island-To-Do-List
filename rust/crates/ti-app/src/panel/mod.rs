@@ -2,6 +2,7 @@
 //! what the user does comes out as [`Act`]s.
 
 pub mod acts;
+mod form;
 mod quick;
 mod root;
 mod rows;
@@ -25,8 +26,11 @@ pub use acts::Act;
 pub use root::{MAX_HEIGHT, WIDTH};
 
 use acts::{Actions, Part, entry};
+use form::{Want, Wanted};
 use root::Root;
 use rows::{ListArea, Motions, RowMotion, TaskRow};
+
+pub use form::{DatePopup, format_day};
 
 use crate::island::expressions::Reaction;
 use crate::island::face::FaceRig;
@@ -56,6 +60,7 @@ struct Timing {
 
 pub struct PanelView {
     motions: Motions,
+    wanted: Wanted,
     moving: HashMap<i64, (Move, Instant)>,
     timing: Timing,
     host: WidgetHost,
@@ -80,7 +85,8 @@ impl PanelView {
     pub fn new() -> Self {
         let mut actions = Actions::default();
         let motions = Motions::default();
-        let list = ListArea::new(actions.clone(), motions.clone());
+        let wanted = Wanted::default();
+        let list = ListArea::new(actions.clone(), motions.clone(), wanted.clone());
         let root = Root::new(&mut actions, more_menu(), list);
         let mut face = FaceRig::new();
         face.show(Reaction::Neutral, false, None, false, Instant::now());
@@ -92,6 +98,7 @@ impl PanelView {
             face,
             drop_down: false,
             motions,
+            wanted,
             moving: HashMap::new(),
             timing: Timing::default(),
         }
@@ -184,6 +191,8 @@ impl PanelView {
             self.build_switcher(theme);
         }
         self.build_quick();
+        let editing = self.editing();
+        self.root().list.list.pin(editing);
         let rows = std::mem::take(&mut self.data.rows);
         let (empty, reorder) = (
             self.data.empty.clone().unwrap_or_default(),
@@ -347,13 +356,99 @@ impl PanelView {
             max_height: limit,
             ..Constraints::UNBOUNDED
         });
-        self.host.layout(ti_ui::graphics::Rect::from_xywh(
-            0.0,
-            0.0,
-            WIDTH,
-            size.height,
-        ));
+        let all = ti_ui::graphics::Rect::from_xywh(0.0, 0.0, WIDTH, size.height);
+        self.host.layout(all);
         size.height
+    }
+
+    /// Dev only, for pictures.
+    pub fn first_row(&self) -> Option<i64> {
+        self.data.rows.first().map(|r| r.id)
+    }
+
+    /// The row whose edit form is open.
+    fn editing(&self) -> Option<i64> {
+        self.data
+            .rows
+            .iter()
+            .find(|r| r.edit.is_some())
+            .map(|r| r.id)
+    }
+
+    fn task_row(&mut self, id: i64) -> Option<&mut TaskRow> {
+        self.root()
+            .list
+            .list
+            .row_mut(id)?
+            .as_any_mut()
+            .downcast_mut()
+    }
+
+    /// After a layout: the keyboard goes where the form asked, and that row comes into view.
+    pub fn place_focus(&mut self, theme: &Theme) -> bool {
+        let Some(row) = self.editing() else {
+            return false;
+        };
+        let Some(want) = self.wanted.get() else {
+            return false;
+        };
+        self.root().list.list.scroll_into_view(row);
+        let Some(form) = self.task_row(row).and_then(|r| r.form.as_mut()) else {
+            return false;
+        };
+        let target = form.want(want);
+        if want == Want::Title {
+            form.title.select_all();
+        }
+        self.wanted.set(None);
+        self.host.set_focus(Some(target), None, theme);
+        true
+    }
+
+    /// The menu of a box in an edit form.
+    pub fn row_menu(
+        &mut self,
+        row: i64,
+        target: WidgetId,
+        owner: Option<HWND>,
+    ) -> Option<ti_ui::popup::MenuList> {
+        self.actions.forget(Part::Popup);
+        let ids = [EditCommand::Cut, EditCommand::Copy, EditCommand::Paste]
+            .map(|c| self.actions.add(Part::Popup, Act::RowEdit(row, target, c)));
+        self.task_row(row)?.form.as_mut()?.menu(target, owner, ids)
+    }
+
+    pub fn row_edit(
+        &mut self,
+        row: i64,
+        target: WidgetId,
+        command: EditCommand,
+        owner: Option<HWND>,
+    ) -> Option<Act> {
+        self.task_row(row)?
+            .form
+            .as_mut()?
+            .edit(target, command, owner)
+    }
+
+    /// The content of the due-date pop-up.
+    pub fn date_popup(&mut self, date: Option<ti_ui::popup::Date>) -> DatePopup {
+        self.actions.forget(Part::Popup);
+        let (year, month, day) = ti_win::locale::today();
+        let today = ti_ui::popup::Date::new(year, month, day);
+        let actions = &self.actions;
+        let set = |date: ti_ui::popup::Date| {
+            let day = format_day(date);
+            Act::send(&Command::SetEditDate { date: Some(&day) })
+        };
+        let ids = [
+            set(today),
+            set(today.add_days(1)),
+            Act::send(&Command::ClearDue),
+            Act::PickDay,
+        ]
+        .map(|act| actions.add(Part::Popup, act));
+        DatePopup::new(today, date, ids)
     }
 
     /// Paints at the panel's own origin.

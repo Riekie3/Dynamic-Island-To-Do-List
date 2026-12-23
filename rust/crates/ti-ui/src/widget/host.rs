@@ -2,7 +2,7 @@
 //! keyboard Tab cycling, and tooltip timing.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_A, VK_DELETE, VK_DOWN, VK_LEFT, VK_RIGHT, VK_TAB, VK_UP,
+    VK_A, VK_DELETE, VK_DOWN, VK_LEFT, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP,
 };
 
 use crate::access::Action;
@@ -110,6 +110,15 @@ impl WidgetHost {
         );
         let modifiers = Modifiers::default();
         match action {
+            // A widget that takes the keyboard is pressed by it, so it works scrolled out of sight too.
+            Action::Click if self.focus_order().iter().any(|s| s.id == id) => {
+                self.set_focus(Some(id), window, theme);
+                let space = Event::KeyDown {
+                    vk: u32::from(VK_SPACE.0),
+                    modifiers,
+                };
+                self.handle_event(space, window, theme);
+            }
             Action::Click => {
                 let button = MouseButton::Left;
                 let events = [

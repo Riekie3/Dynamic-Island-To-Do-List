@@ -3,6 +3,7 @@
 use windows::Win32::Globalization::{
     GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK, LOCALE_SMONTHNAME1, LOCALE_SSHORTESTDAYNAME1,
 };
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::core::PCWSTR;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +31,17 @@ pub fn calendar_names() -> CalendarNames {
         days: std::array::from_fn(|i| info(LOCALE_SSHORTESTDAYNAME1 + ((i as u32 + 6) % 7))),
         months: std::array::from_fn(|i| info(LOCALE_SMONTHNAME1 + i as u32)),
     }
+}
+
+/// The local date: year, month, day.
+pub fn today() -> (i32, u32, u32) {
+    // SAFETY: the call only returns a structure.
+    let now = unsafe { GetLocalTime() };
+    (
+        i32::from(now.wYear),
+        u32::from(now.wMonth),
+        u32::from(now.wDay),
+    )
 }
 
 #[cfg(test)]

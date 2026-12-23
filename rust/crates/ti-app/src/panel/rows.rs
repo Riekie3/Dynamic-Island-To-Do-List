@@ -20,6 +20,7 @@ use ti_ui::widget::{
 use ti_ui::window::{CursorKind, MouseButton};
 
 use super::acts::{Act, Actions, Part, entry};
+use super::form::{Form, Want, Wanted};
 
 const VK_F2: u32 = 0x71;
 const VK_DELETE: u32 = 0x2E;
@@ -65,6 +66,7 @@ pub struct Source {
     pub can_reorder: bool,
     pub actions: Actions,
     pub motions: Motions,
+    pub wanted: Wanted,
 }
 
 impl RowSource<i64> for Source {
@@ -74,6 +76,7 @@ impl RowSource<i64> for Source {
 
     fn build(&mut self, key: i64) -> Box<dyn Widget> {
         let mut row = TaskRow::new(key, self.actions.clone(), self.motions.clone());
+        row.wanted = self.wanted.clone();
         if let Some(data) = self.data.get(&key) {
             row.update(data, self.compact, self.can_reorder);
         }
@@ -230,6 +233,8 @@ pub struct TaskRow {
     steps: Vec<StepPart>,
     actions: Actions,
     motions: Motions,
+    pub form: Option<Box<Form>>,
+    wanted: Wanted,
     on_check: ti_ui::widget::ActionId,
     on_edit: ti_ui::widget::ActionId,
     on_delete: ti_ui::widget::ActionId,
@@ -268,6 +273,8 @@ impl TaskRow {
             steps: Vec::new(),
             actions,
             motions,
+            form: None,
+            wanted: Wanted::default(),
             on_check,
             on_edit,
             on_delete,
@@ -320,6 +327,18 @@ impl TaskRow {
                 button = button.with_id(kept);
             }
             self.toggle = Some(button);
+        }
+        match &data.edit {
+            Some(edit) => {
+                if self.form.is_none() {
+                    self.wanted.set(Some(Want::Title));
+                }
+                let form = self.form.get_or_insert_with(|| {
+                    Box::new(Form::new(id, self.actions.clone(), self.wanted.clone()))
+                });
+                form.update(edit, data.done);
+            }
+            None => self.form = None,
         }
         let shown = if data.expanded {
             data.steps.as_slice()
@@ -501,6 +520,9 @@ impl Drop for TaskRow {
 
 impl Composite for TaskRow {
     fn parts(&self) -> Vec<&dyn Widget> {
+        if let Some(form) = &self.form {
+            return form.parts();
+        }
         let mut parts: Vec<&dyn Widget> = vec![&self.check];
         if let Some(toggle) = &self.toggle {
             parts.push(toggle);
@@ -511,6 +533,9 @@ impl Composite for TaskRow {
     }
 
     fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
+        if let Some(form) = &mut self.form {
+            return form.parts_mut();
+        }
         let mut parts: Vec<&mut dyn Widget> = vec![&mut self.check];
         if let Some(toggle) = &mut self.toggle {
             parts.push(toggle);
@@ -537,6 +562,11 @@ impl Widget for TaskRow {
 
     fn measure(&mut self, constraints: Constraints) -> Size {
         let width = constraints.max_width;
+        if let Some(form) = &mut self.form {
+            // Card padding 10 and 6, the form's own margin 4 right and 2 above and below.
+            let height = form.layout(0.0, 0.0, width - 20.0);
+            return Size::new(width, self.heading() + height + 20.0 + 4.0);
+        }
         self.layout_texts(width);
         let smallest = if self.compact { 38.0 } else { 52.0 };
         // The hidden buttons keep their place, so a row is never lower than they are.
@@ -555,6 +585,10 @@ impl Widget for TaskRow {
             bounds.bottom - 4.0,
         );
         self.card = card;
+        if let Some(form) = &mut self.form {
+            form.layout(card.left + 10.0, card.top + 10.0, card.width() - 20.0);
+            return;
+        }
         let middle = (card.top + card.bottom) / 2.0;
         self.check
             .arrange(Rect::from_xywh(card.left + 10.0, middle - 10.0, 20.0, 20.0));
@@ -626,8 +660,19 @@ impl Widget for TaskRow {
                 let style = text(11.0, theme.text_tertiary).with_semi_bold(true);
                 canvas.draw_text(&self.data.heading, at, &style);
             }
-            if hot {
+            if hot || self.form.is_some() {
                 canvas.fill_rounded_rect(self.card, 12.0, theme.surface_raised);
+            }
+            if let Some(form) = &self.form {
+                form.paint(&mut PaintCtx {
+                    canvas,
+                    theme,
+                    focused: *focused,
+                    hovered: *hovered,
+                    window_focused: *window_focused,
+                    keyboard: *keyboard,
+                });
+                return;
             }
             self.paint_texts(canvas, theme, motion);
             let mut inner = PaintCtx {
@@ -684,6 +729,10 @@ impl Widget for TaskRow {
                 at,
             ));
         }
+        if self.form.is_some() {
+            self.access_parts(out);
+            return;
+        }
         let (x, y) = self.title.at;
         let title = Rect::new(x, y, self.card.right, y + self.title.height);
         out.push(AccessNode::new(
@@ -714,6 +763,9 @@ impl Widget for TaskRow {
     }
 
     fn on_event(&mut self, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {
+        if self.form.is_some() {
+            return self.form_event(event, ctx);
+        }
         if let Event::MouseUp {
             button: MouseButton::Right,
             x,
@@ -740,7 +792,22 @@ impl Widget for TaskRow {
         event: &Event,
         ctx: &mut EventCtx<'_>,
     ) -> Option<EventResponse> {
-        let response = self.dispatch_parts(target, event, ctx)?;
+        if let Some(form) = &mut self.form
+            && form.parts().iter().any(|p| p.id() == target)
+            && let Some(response) = form.preview_key(target, event)
+        {
+            return Some(response);
+        }
+        let mut response = self.dispatch_parts(target, event, ctx)?;
+        if let Some(form) = &mut self.form {
+            form.after(&response);
+            if !response.handled
+                && let Some(escape) = form.escape(event)
+            {
+                response = escape;
+            }
+            return Some(response);
+        }
         let Event::KeyDown { vk, modifiers } = *event else {
             return Some(response);
         };
@@ -777,6 +844,34 @@ impl Widget for TaskRow {
     }
 }
 
+impl TaskRow {
+    /// Pointer events of the open form.
+    fn form_event(&mut self, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {
+        let mut response = self.event_parts(event, ctx);
+        let Some(form) = &mut self.form else {
+            return response;
+        };
+        // A right click in a box: its cut, copy and paste.
+        if let Event::MouseUp {
+            button: MouseButton::Right,
+            x,
+            y,
+            ..
+        } = *event
+            && response.clicked.is_some_and(|c| form.is_menu(c))
+            && let Some(target) = form.box_at(x, y)
+        {
+            let menu = self
+                .actions
+                .add(Part::Popup, Act::RowMenu(form.row(), target));
+            response.clicked = Some(menu);
+            return response;
+        }
+        form.after(&response);
+        response
+    }
+}
+
 /// 7. Empty state: `Margin="0,22,0,24"`, a 44 px circle and two lines.
 const EMPTY: f32 = 137.0;
 
@@ -788,10 +883,11 @@ pub struct ListArea {
 }
 
 impl ListArea {
-    pub fn new(actions: Actions, motions: Motions) -> Self {
+    pub fn new(actions: Actions, motions: Motions, wanted: Wanted) -> Self {
         let source = Source {
             actions,
             motions,
+            wanted,
             ..Source::default()
         };
         Self {
