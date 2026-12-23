@@ -275,6 +275,13 @@ fn windows() -> windows::core::Result<(HWND, HWND)> {
 
 /// `scenarios <name> <folder>` runs one scenario here; anything else runs each in a process of its own.
 pub fn main(scenarios: &[Scenario]) {
+    // As the app's manifest: without this Windows reports a smaller, unscaled screen.
+    // SAFETY: called once, before any window exists.
+    let _ = unsafe {
+        windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+            windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+        )
+    };
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() == 2 {
         let (name, run) = scenarios

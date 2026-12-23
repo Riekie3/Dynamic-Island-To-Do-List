@@ -1,6 +1,7 @@
-//! The island: its shape, its shadow and its face.
+//! The island: its shape, shadow, face, and where its window goes.
 
 pub mod expressions;
 pub mod face;
 pub mod host;
+pub mod place;
 mod shadow;

@@ -24,6 +24,7 @@ pub const SCENARIOS: &[Scenario] = &[
     ("_settings_again", settings_again),
     ("data", data),
     ("_parity", parity),
+    ("_place", place),
 ];
 
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
@@ -1214,4 +1215,23 @@ fn parity(c: &mut Ctx) {
     c.check("the DLL answered", lines.len() > 250);
     let text: String = lines.iter().map(|l| format!("{l}\r\n")).collect();
     c.check("the answers are written", std::fs::write(out, text).is_ok());
+}
+
+/// For `tools\compare-place.ps1`: saves the position in `TASKISLAND_PLACE` ("offset,top") and asks where the island goes.
+fn place(c: &mut Ctx) {
+    let wanted = std::env::var("TASKISLAND_PLACE").unwrap_or_default();
+    let mut parts = wanted.split(',').filter_map(|p| p.parse::<i32>().ok());
+    let (Some(offset), Some(top)) = (parts.next(), parts.next()) else {
+        c.check("TASKISLAND_PLACE is offset,top", false);
+        return;
+    };
+    c.start_with(serde_json::json!({ "startup": true, "debug": {} }));
+    c.send(Command::SavePosition { offset, top });
+    let reply = c.b().query(&Question::Place {
+        expanded: false,
+        open_up: false,
+    });
+    let ok = reply.is_some_and(|r| r["ok"] == true && r["compact_centre"].is_number());
+    c.check("the brain places the island", ok);
+    c.run_for(Duration::from_millis(1500));
 }

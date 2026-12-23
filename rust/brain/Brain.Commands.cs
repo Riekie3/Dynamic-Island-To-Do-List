@@ -239,6 +239,8 @@ public sealed partial class Brain
                         ["scale"] = placement.Monitor.Scale,
                         ["window"] = Rect(window.Left, window.Top, window.Width, window.Height),
                         ["monitor"] = Rect(monitor.Left, monitor.Top, monitor.Width, monitor.Height),
+                        ["bottom_anchored"] = placement.Window.BottomAnchored,
+                        ["compact_centre"] = placement.Window.CompactCentreDip,
                         ["pill"] = new JsonObject
                         {
                             ["left"] = placement.Pill.LeftDip, ["top"] = placement.Pill.TopDip,
