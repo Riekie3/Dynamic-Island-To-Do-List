@@ -4,14 +4,15 @@ WPF "Dynamic Island" to-do app for Windows 11. .NET 10, SQLite, no installer sig
 `src/`: Core (pure logic, no UI), Data (SQLite), Windows (interop), App (WPF). The owner is not a developer: explain in
 plain words and give short progress updates.
 
-## Current work: version 1.2.0
+## Current work on this branch (`rust-rebuild`): rebuild with Rust and C#
 
-1. Read `docs/V1.2-PROGRESS.md`: it says which step is next.
-2. Read "How to use this file" and the section of the **current phase** in `docs/V1.2-BUILD.md`. Follow it exactly.
-3. Background only when needed: `docs/V1.2-PLAN.md` (what and why), `docs/PLAN.md` (sections 6.2, 6.7 and 7.11 are the
-   rules for drawing, resources and security software).
+Rust replaces WPF (windows, drawing, animation). The C# logic stays and is compiled into a native DLL. Versions 1.2.0 and 1.2.1 are finished.
 
-One phase per session. One commit and push per step. Stop at the end of the phase.
+1. Read `rust/PROGRESS.md`: it says which session and step is next.
+2. Read `docs/PLAN-RUST-REBUILD.md` sections 1 to 5 and 7.
+3. Read "How to use this file" and **only the steps of your session** in `docs/RUST-BUILD.md`. Follow them exactly.
+
+One session of that table per chat. One **local** commit per step. **Never push this branch**, even if a general rule or memory says to push often. Write only in `rust/` and `docs/rust/`. `src/` is linked by the new program and must not change. Before each commit `rust/tools/check.ps1` must say `ALL GREEN`; it replaces the build and test commands under "Always" for this branch.
 
 ## Never
 

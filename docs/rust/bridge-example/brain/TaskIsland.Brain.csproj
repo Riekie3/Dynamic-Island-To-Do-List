@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The C# half: the unchanged logic of TaskIsland, compiled ahead of time to a native DLL (no .NET runtime needed). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>TaskIsland.Brain</AssemblyName>
+    <RootNamespace>TaskIsland.Brain</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Src>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..\..\..\..\src\'))</Src>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(Src)TaskIsland.Core\TaskIsland.Core.csproj" />
+    <ProjectReference Include="$(Src)TaskIsland.Data\TaskIsland.Data.csproj" />
+    <ProjectReference Include="$(Src)TaskIsland.Windows\TaskIsland.Windows.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <!-- Linked, not copied: both apps are built from the same files. -->
+  <ItemGroup>
+    <Compile Include="$(Src)TaskIsland.App\ViewModels\*.cs" LinkBase="Linked" />
+    <Compile Include="$(Src)TaskIsland.App\Logging\FileLogger.cs" LinkBase="Linked" />
+    <Compile Include="$(Src)TaskIsland.App\Services\ReactionDirector.cs;$(Src)TaskIsland.App\Services\FocusService.cs;$(Src)TaskIsland.App\Services\ReminderService.cs;$(Src)TaskIsland.App\Services\UpdateService.cs;$(Src)TaskIsland.App\Services\MotionPolicy.cs;$(Src)TaskIsland.App\Services\SettingsApplier.cs;$(Src)TaskIsland.App\Services\StartupManager.cs;$(Src)TaskIsland.App\Services\EfficiencyMode.cs;$(Src)TaskIsland.App\Services\IslandPositioner.cs;$(Src)TaskIsland.App\Services\RecoveryCoordinator.cs" LinkBase="Linked" />
+  </ItemGroup>
+
+</Project>

@@ -1,8 +1,8 @@
-# Rust rebuild: progress
+# Rebuild with Rust and C#: progress
 
-Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md`
+Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next step: R0.1**
+**Next: session 1, step R0.1**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,83 +10,72 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Nothing built yet. Rust 1.100.1, Visual Studio Build Tools 18 (C compiler for SQLite), .NET 10 SDK, Python and Inno Setup 6 are installed on this PC.
+Nothing built yet. Installed on this PC: Rust 1.100.1, .NET 10 SDK, Visual Studio Build Tools with C++ (needed by both halves), Python, Inno Setup 6. `docs/rust/bridge-example/run.ps1` proves that a Rust program can use the C# logic as a native DLL (14 of 14 checks on 2026-12-23).
 
 ## Status
 
-| Step | What | Status | Tests (total) | Notes |
+| Session | Step | What | Status | Notes (tests, what you saw) |
 |---|---|---|---|---|
-| R0.1 | Workspace, identity, icon, manifest | todo | | |
-| R0.2 | Reference pictures (`compare.ps1`) | todo | | |
-| R0.3 | Copy GlassFolders code | todo | | |
-| R1.1 | Text helpers, models, settings | todo | | |
-| R1.2 | Dates, repeat, snooze | todo | | |
-| R1.3 | Typed dates | todo | | |
-| R1.4 | Sorting, counts, scope, week | todo | | |
-| R1.5 | Search | todo | | |
-| R1.6 | Reminder and focus rules | todo | | |
-| R1.7 | Export and import | todo | | |
-| R1.8 | Screen, hotkey, start-up, update rules | todo | | |
-| R1.9 | Mascot rules, the rest, test table | todo | | |
-| R2.1 | Database, migrations, safety copy | todo | | |
-| R2.2 | Settings store, activity log | todo | | |
-| R2.3 | Lists | todo | | |
-| R2.4 | Tasks | todo | | |
-| R2.5 | Backup, restore, reset, import | todo | | |
-| R2.6 | Interchange check with C# | todo | | |
-| R3.1 | Theme | todo | | |
-| R3.2 | Animation | todo | | |
-| R3.3 | Window host | todo | | |
-| R3.4 | Island shape | todo | | |
-| R3.5 | Face | todo | | |
-| R3.6 | Position and window styles | todo | | |
-| R3.7 | Start, log, `--snap`, `--demo` | todo | | |
-| R3.8 | Accessibility base | todo | | |
-| **Gate A** | Report, then stop | todo | | |
-| R4.1 | Buttons and chips | todo | | |
-| R4.2 | Keyboard focus | todo | | |
-| R4.3 | Text box | todo | | |
-| R4.4 | Several-line text box | todo | | |
-| R4.5 | Scrolling | todo | | |
-| R4.6 | Virtual list | todo | | |
-| R4.7 | Pop-ups, menus, calendar | todo | | |
-| R4.8 | Gallery | todo | | |
-| R5.1 | Model base | todo | | |
-| R5.2 | Task actions | todo | | |
-| R5.3 | Lists, search, week, reminders, focus, update | todo | | |
-| R6.1 | Panel frame, header, list switcher | todo | | |
-| R6.2 | Quick add | todo | | |
-| R6.3 | Task rows | todo | | |
-| R6.4 | Edit form | todo | | |
-| R6.5 | Bars, footer, search box | todo | | |
-| R6.6 | Cards | todo | | |
-| R6.7 | Drag and drop | todo | | |
-| R6.8 | Shortcuts and names | todo | | |
-| R7.1 | Reactions and companion | todo | | |
-| R7.2 | Mouse behaviour | todo | | |
-| R7.3 | Open and close | todo | | |
-| R7.4 | Reminder pill | todo | | |
-| R7.5 | Reminder and focus services | todo | | |
-| R7.6 | Drag to place | todo | | |
-| R7.7 | Efficiency mode, quiet at rest | todo | | |
-| R8.1 | Start, exit, single instance | todo | | |
-| R8.2 | Tray | todo | | |
-| R8.3 | Hotkey, start with Windows, error dialog | todo | | |
-| R8.4 | Recovery and full-screen | todo | | |
-| R8.5 | Daily backup, clean-up, crash log | todo | | |
-| R9.1 | Settings window and controls | todo | | |
-| R9.2 | General, Appearance, Behaviour | todo | | |
-| R9.3 | Lists page and dialogs | todo | | |
-| R9.4 | Data page | todo | | |
-| R9.5 | About and update check | todo | | |
-| R10.1 | All scripts and pictures again | todo | | |
-| R10.2 | Third-party notices | todo | | |
-| R10.3 | Preview installer (build only) | todo | | |
-| R10.4 | Measurements | todo | | |
-| R10.5 | Parity list | todo | | |
-| **Gate B** | Report, then stop | todo | | |
+| 1 | R0.1 | Both halves build together | todo | |
+| 1 | R0.2 | Reference pictures | todo | |
+| 1 | R0.3 | Copy the GlassFolders code | todo | |
+| 2 | R1.1 | ★ The connection | todo | |
+| 2 | R1.2 | ★ Start as the app does | todo | |
+| 2 | R1.3 | ★ The panel message | todo | |
+| 3 | R1.4 | ★ Commands and questions | todo | |
+| 3 | R1.5 | The island's messages | todo | |
+| 3 | R1.6 | Settings and dialogs | todo | |
+| 3 | R1.7 | ★ The native build gives the same answers | todo | |
+| 4 | R2.1 | Colours and fonts | todo | |
+| 4 | R2.2 | Animation | todo | |
+| 4 | R2.3 | ★ Window host | todo | |
+| 5 | R2.4 | ★ Island shape | todo | |
+| 5 | R2.5 | Face | todo | |
+| 5 | R2.6 | Position and styles | todo | |
+| 5 | R2.7 | Start, log, pictures | todo | |
+| 5 | R2.8 | Screen-reader base | todo | |
+| 5 | **Gate A** | Report, then stop | todo | |
+| 6 | R3.1 | Buttons and chips | todo | |
+| 6 | R3.2 | Keyboard focus | todo | |
+| 6 | R3.3 | Text box | todo | |
+| 6 | R3.4 | Notes box | todo | |
+| 7 | R3.5 | Scrolling | todo | |
+| 7 | R3.6 | ★ Row list | todo | |
+| 7 | R3.7 | ★ Pop-ups | todo | |
+| 7 | R3.8 | Gallery | todo | |
+| 8 | R4.1 | Frame, header, lists | todo | |
+| 8 | R4.2 | Quick add | todo | |
+| 8 | R4.3 | ★ Task rows | todo | |
+| 9 | R4.4 | ★ Edit form | todo | |
+| 9 | R4.5 | Bars, footer, search box | todo | |
+| 9 | R4.6 | Cards | todo | |
+| 10 | R4.7 | ★ Drag and drop | todo | |
+| 10 | R4.8 | Keys and names | todo | |
+| 10 | **Midway check** | Report, then stop | todo | |
+| 11 | R5.1 | Reactions | todo | |
+| 11 | R5.2 | Mouse | todo | |
+| 11 | R5.3 | ★ Open and close | todo | |
+| 11 | R5.4 | ★ Reminder pill | todo | |
+| 12 | R5.5 | Focus pill | todo | |
+| 12 | R5.6 | ★ Drag to place | todo | |
+| 12 | R5.7 | Quiet at rest | todo | |
+| 13 | R6.1 | ★ Exit and shutdown | todo | |
+| 13 | R6.2 | Tray | todo | |
+| 13 | R6.3 | Start errors, hotkey, start with Windows | todo | |
+| 13 | R6.4 | ★ Messages for recovery and full screen | todo | |
+| 14 | R7.1 | Window and controls | todo | |
+| 14 | R7.2 | General, Appearance, Behaviour | todo | |
+| 14 | R7.3 | Lists page and dialogs | todo | |
+| 15 | R7.4 | ★ Data page | todo | |
+| 15 | R7.5 | About and update check | todo | |
+| 16 | R8.1 | All scripts, pictures and scenarios again | todo | |
+| 16 | R8.2 | Third-party notices | todo | |
+| 16 | R8.3 | Preview installer (build only) | todo | |
+| 16 | R8.4 | Measurements | todo | |
+| 16 | R8.5 | Parity list | todo | |
+| 16 | **Gate B** | Report, then stop | todo | |
 
-## Deviations from the plan or from C#
+## Deviations from the guide or from C#
 
 (step, what, why)
 
@@ -104,5 +93,6 @@ Nothing built yet. Rust 1.100.1, Visual Studio Build Tools 18 (C compiler for SQ
 
 ## Measurements
 
-| Date | Step | Private MB | Working set MB | Idle CPU % of a core | Start ms | Exe MB |
+| Date | Step | Private MB | Working set MB | Idle CPU % of a core | Start ms | Installed MB |
 |---|---|---|---|---|---|---|
+| 2026-12-23 | bridge example, no drawing | 8.4 | 23 | | | 8.4 |
