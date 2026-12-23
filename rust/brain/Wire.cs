@@ -9,7 +9,8 @@ public sealed record PanelDto(string Ev, PillDto Pill, HeaderDto Header, List<Ch
     QuickAddDto QuickAdd, string? TypedDate, FooterDto Footer, EmptyDto? Empty, SearchDto Search, List<RowDto> Rows,
     BarsDto Bars, CardDto? Card);
 
-public sealed record PillDto(string Text, double Fraction, bool AllDone, bool HasOverdue, string? TopTask, string TopTaskColor);
+public sealed record PillDto(string Text, double Fraction, bool AllDone, bool HasOverdue, string? TopTask, string TopTaskColor,
+    string? Update);
 
 public sealed record HeaderDto(int Outstanding, bool AllDone);
 

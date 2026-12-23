@@ -66,6 +66,15 @@ public static unsafe class Exports
         Guard(() => _brain?.Flush());
     }
 
+    /// <summary>Saves what is open, stops the timers, closes the database, releases the lock. The last call.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ti_shutdown", CallConvs = [typeof(CallConvCdecl)])]
+    public static void Shutdown(int code)
+    {
+        Guard(() => _brain?.Shutdown(code));
+        _brain = null;
+        UnexpectedError = null;
+    }
+
     /// <summary>A window message for the hotkey, power, session and full-screen code. Returns 1 when it was used.</summary>
     [UnmanagedCallersOnly(EntryPoint = "ti_message", CallConvs = [typeof(CallConvCdecl)])]
     public static int Message(nint hwnd, int msg, nint w, nint l)

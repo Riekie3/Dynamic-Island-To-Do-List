@@ -23,7 +23,9 @@ use ti_win::desktop;
 use ti_win::message_window::{
     handle_one_message, hidden_windows, kill_timer, post_message, quit, run_message_loop, set_timer,
 };
+use ti_win::tray::{WM_TRAY_CALLBACK, show_menu};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::WM_ENDSESSION;
 use windows::Win32::UI::WindowsAndMessaging::{
     WM_CLOSE, WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
     WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
@@ -42,6 +44,7 @@ mod alert;
 mod drag;
 mod focus;
 mod rules;
+mod tray;
 mod window;
 
 const WM_SESSION_CHANGE: u32 = 0x02B1;
@@ -690,6 +693,9 @@ struct App {
     window_width: f64,
     sleepy: bool,
     drag: Option<drag::Drag>,
+    tray: tray::Tray,
+    exiting: bool,
+    exit_code: i32,
     expanded: bool,
     /// A `--demo` holds the island: the brain's faces are left out.
     held: bool,
@@ -877,6 +883,19 @@ fn frame_timer(main: HWND, on: bool) {
     }
 }
 
+/// The mouse on the tray icon. The menu has its own message loop, so nothing is borrowed while it is open.
+fn tray_news(owner: HWND, message: u32) {
+    let mut menu = None;
+    with_app(|a| {
+        if a.tray_mouse(message) {
+            menu = Some(a.tray_menu());
+        }
+    });
+    if let Some(chosen) = menu.and_then(|lines| show_menu(owner, &lines)) {
+        with_app(|a| a.tray_chosen(chosen));
+    }
+}
+
 /// What the hidden windows are told.
 fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
     let bridge = BRIDGE.get();
@@ -912,6 +931,15 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         WM_ISLAND_ENTER => with_app(App::mouse_entered),
         WM_ISLAND_LEAVE => with_app(App::mouse_left),
         WM_ISLAND_AWAY => with_app(App::deactivated),
+        WM_TRAY_CALLBACK => tray_news(hwnd, l.0 as u32),
+        // Windows shuts down or signs out: save and let go before the process is ended.
+        WM_ENDSESSION if w.0 != 0 => {
+            with_app(App::remove_tray);
+            if let Some(b) = bridge {
+                b.shutdown(0);
+            }
+            quit(0);
+        }
         WM_ISLAND_PICKED => with_app(App::drag_begin),
         WM_ISLAND_CARRIED => with_app(|a| a.drag_move(w.0 as i32, l.0 as i32)),
         WM_ISLAND_PUT => with_app(|a| a.drag_end(w.0 != 0)),
@@ -933,8 +961,20 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
                 with_app(App::drain);
             }
         }
+        // Explorer has started again: the brain's code asks for the tray icon to be added again.
+        _ if msg == taskbar_created() => {
+            if let Some(b) = bridge {
+                b.message(hwnd, msg, w, l);
+                with_app(App::drain);
+            }
+        }
         _ => {}
     }
+}
+
+fn taskbar_created() -> u32 {
+    static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *MESSAGE.get_or_init(|| desktop::registered_message(w!("TaskbarCreated")))
 }
 
 /// `MotionPolicy.Fast`, `Normal`, `MorphExpand` and `MorphCollapse`.
@@ -1047,6 +1087,9 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         window_width: HOST_WIDTH,
         sleepy: false,
         drag: None,
+        tray: tray::Tray::default(),
+        exiting: false,
+        exit_code: 0,
         expanded: false,
         held: false,
         placement: None,
@@ -1070,6 +1113,9 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
     with_app(App::drain);
 
     let code = run_message_loop();
+    // The icon is gone already after Exit; after anything else it goes now. Then the brain saves and lets go.
+    with_app(App::remove_tray);
+    bridge.shutdown(code);
     std::mem::forget(APP.take());
     Ok(code)
 }
@@ -1121,6 +1167,10 @@ impl App {
             Event::Panel(panel) => {
                 let pill = panel.pill.clone();
                 let panel_focus = panel.bars.focus.clone();
+                self.tray.count.clone_from(&pill.text);
+                self.tray.all_done = pill.all_done;
+                self.tray.update.clone_from(&pill.update);
+                self.update_tray();
                 self.living.top = pill
                     .top_task
                     .clone()
@@ -1290,7 +1340,9 @@ impl App {
                     }
                 }
             }
-            Event::Exit { code } => quit(code),
+            Event::Exit { code } => self.exit(code),
+            Event::Tray { force } => self.show_tray(force),
+            Event::Notify { title, text } => self.balloon(&title, &text),
             Event::Window { action } => self.window_asked(&action),
             Event::Open => self.open_from_outside(),
             _ => {}

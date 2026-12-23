@@ -463,6 +463,7 @@ impl App {
             return;
         }
         self.living.told = Some(now);
+        self.update_tray();
         self.send(&Command::WindowState {
             visible: now[0],
             paused: now[1],

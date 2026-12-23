@@ -71,8 +71,8 @@ Sessions 1 to 12 done. Next is session 13 (R6.1 to R6.4). Scripts that run unsee
 | 12 | R5.7 | Quiet at rest | todo | |
 | 12 | R5.6 | ★ Drag to place | partly | ★ re-read. app/drag.rs. tools/place-check.ps1 (9 checks, posted messages): move, cancel, saved after restart, small press is a click. The old dragplace script is not run: it moves the real mouse (owner OK) |
 | 12 | R5.7 | Quiet at rest | done | tools/quiet-check.ps1 on a hidden screen: in 60 s closed with Companion off, 0 pictures, 0 repeating timers, 0 wakes of the brain. Trace lines only with TASKISLAND_TRACE set (not every test run). Efficiency mode is the app's own class in the brain |
-| 13 | R6.1 | ★ Exit and shutdown | todo | |
-| 13 | R6.2 | Tray | todo | |
+| 13 | R6.1 | ★ Exit and shutdown | partly | ★ re-read. `ti_shutdown`; WM_ENDSESSION saves and ends. tools/exit-check.ps1: 20 starts and ends in a row, 20 logged, 0 crash entries in the event log. The adapted p4a runs after R6.3 |
+| 13 | R6.2 | Tray | partly | tools/tray-check.ps1 on a hidden screen: 19 of 19 (click, double-click, menu, Hide, Pause, Exit). Icon picture next to the C# drawing at 16 and 32 px in three looks (shots/tray-icons.png): they look the same. The notification and the adapted p4b come after R6.4. Settings and Update open the window in phase 7 |
 | 13 | R6.3 | Start errors, hotkey, start with Windows | todo | |
 | 13 | R6.4 | ★ Messages for recovery and full screen | todo | |
 | 14 | R7.1 | Window and controls | todo | |

@@ -33,10 +33,14 @@ struct HostTable {
 }
 
 type Init = unsafe extern "C" fn(*const HostTable, *const u8, i32) -> i32;
+/// The brain has been shut down: nothing goes to it any more.
+static CLOSED: AtomicBool = AtomicBool::new(false);
+
 type Call = unsafe extern "C" fn(*const u8, i32);
 type Query = unsafe extern "C" fn(*const u8, i32, *mut u8, i32) -> i32;
 type Pump = unsafe extern "C" fn();
 type Message = unsafe extern "C" fn(isize, i32, isize, isize) -> i32;
+type Shutdown = unsafe extern "C" fn(i32);
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// A wake message is on its way: no second one is posted until the brain is pumped.
@@ -62,6 +66,7 @@ pub enum Start {
 #[derive(Clone, Copy)]
 pub struct Bridge {
     call: Call,
+    shutdown: Shutdown,
     query: Query,
     pump: Pump,
     message: Message,
@@ -166,6 +171,10 @@ impl Bridge {
                     dll,
                     s!("ti_message"),
                 )?),
+                shutdown: std::mem::transmute::<*const c_void, Shutdown>(address(
+                    dll,
+                    s!("ti_shutdown"),
+                )?),
             };
             let table = HostTable {
                 event: on_event,
@@ -189,14 +198,29 @@ impl Bridge {
         }
     }
 
+    /// `ti_shutdown`: the brain saves what is open, stops its timers, closes the database and releases the lock.
+    /// After it nothing is called any more (a later send or pump does nothing), and the DLL stays loaded.
+    pub fn shutdown(self, code: i32) {
+        if !CLOSED.swap(true, Ordering::SeqCst) {
+            // SAFETY: a plain number; UI thread.
+            unsafe { (self.shutdown)(code) }
+        }
+    }
+
     /// [`Bridge::send`] with the JSON already written (scenarios send wrong texts on purpose).
     pub fn send_text(self, text: &str) {
         let Ok(length) = length(text) else { return };
+        if CLOSED.load(Ordering::SeqCst) {
+            return;
+        }
         // SAFETY: the text lives until the call returns.
         unsafe { (self.call)(text.as_ptr(), length) }
     }
 
     pub fn query(self, question: &Question<'_>) -> Option<serde_json::Value> {
+        if CLOSED.load(Ordering::SeqCst) {
+            return None;
+        }
         let text = serde_json::to_string(question).ok()?;
         let mut answer = vec![0u8; 64 * 1024];
         // SAFETY: both buffers live until the call returns.
@@ -214,12 +238,17 @@ impl Bridge {
     /// Runs what the brain has waiting and the timers that are due.
     pub fn pump(self) {
         WAKE_POSTED.store(false, Ordering::SeqCst); // before the call: work that arrives during it posts again
-        // SAFETY: no arguments; UI thread.
-        unsafe { (self.pump)() }
+        if !CLOSED.load(Ordering::SeqCst) {
+            // SAFETY: no arguments; UI thread.
+            unsafe { (self.pump)() }
+        }
     }
 
     /// Hands a window message to the brain's hooks. True when one of them used it.
     pub fn message(self, hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
+        if CLOSED.load(Ordering::SeqCst) {
+            return false;
+        }
         // SAFETY: plain numbers; UI thread.
         unsafe { (self.message)(hwnd.0 as isize, msg.cast_signed(), w.0.cast_signed(), l.0) != 0 }
     }

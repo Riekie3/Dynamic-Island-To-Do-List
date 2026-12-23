@@ -369,6 +369,25 @@ public sealed partial class Brain
         Exports.UnexpectedError = () => _vm?.ReportUnexpectedError();
     }
 
+    /// <summary>ExitApp and OnExit of the app. The tray icon and the windows are gone already.</summary>
+    public void Shutdown(int code)
+    {
+        try { CloseSettings(); }
+        catch (Exception ex) { FileLogger.Error("settings close failed", ex); }
+        _preDeleteCleanup?.Stop();
+        try
+        {
+            _recovery?.Dispose();
+            _reminders?.Dispose();
+            _focus?.Dispose();
+            _updates?.Dispose();
+        }
+        catch (Exception ex) { FileLogger.Error("dispose at exit failed", ex); }
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _instance?.Dispose();
+        FileLogger.Info($"exited (code {code})");
+    }
+
     private void Exit(int code) => Send(new JsonObject { ["ev"] = "exit", ["code"] = code });
 
     private static void Send(JsonObject message) => Host.Send(message.ToJsonString());

@@ -20,6 +20,7 @@ mod options;
 #[allow(dead_code)]
 mod panel;
 mod snap;
+mod tray_art;
 
 use std::io::Write;
 use std::path::PathBuf;

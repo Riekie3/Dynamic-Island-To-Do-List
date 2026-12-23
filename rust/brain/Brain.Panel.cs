@@ -27,6 +27,7 @@ public sealed partial class Brain
         Watch(_vm.Chips);
         Watch(_vm.Tasks);
         _focus.Changed += () => _dirty = true;
+        _updates.Changed += () => _dirty = true;
     }
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
@@ -121,7 +122,7 @@ public sealed partial class Brain
         var search = vm.SearchQuery;
         return new PanelDto("panel",
             new PillDto(vm.PillText, vm.PillFraction, vm.AllDone, vm.HasOverdue, vm.HasTopTask ? vm.TopTaskTitle : null,
-                Hex(vm.TopTaskBrush)),
+                Hex(vm.TopTaskBrush), _updates.Offered?.Version.ToString(3)),
             new HeaderDto(vm.ScopeOutstanding, vm.ScopeOutstanding == 0),
             chips,
             vm.Filter.ToString(),

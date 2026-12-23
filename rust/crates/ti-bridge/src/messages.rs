@@ -425,6 +425,8 @@ pub struct Pill {
     pub has_overdue: bool,
     pub top_task: Option<String>,
     pub top_task_color: String,
+    #[serde(default)]
+    pub update: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone, Default)]

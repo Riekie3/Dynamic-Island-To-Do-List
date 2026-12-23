@@ -94,3 +94,28 @@ pub fn windows_accent() -> Option<[u8; 3]> {
     }
     read(w!("ColorizationColor")).map(|[b, g, r, _]| [r, g, b])
 }
+
+/// Whether the taskbar is light (the Windows "system" theme).
+pub fn taskbar_is_light() -> bool {
+    let mut value = 0u32;
+    let mut size = 4u32;
+    // SAFETY: `value` has room for the four bytes asked for.
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            w!("SystemUsesLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut value).cast()),
+            Some(&raw mut size),
+        )
+    };
+    result.is_ok() && value != 0
+}
+
+/// The message Windows uses for `name` (`TaskbarCreated`, when Explorer starts again).
+pub fn registered_message(name: windows::core::PCWSTR) -> u32 {
+    // SAFETY: a null-terminated string of the caller.
+    unsafe { windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW(name) }
+}
