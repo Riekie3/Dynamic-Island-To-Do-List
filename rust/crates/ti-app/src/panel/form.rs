@@ -88,6 +88,9 @@ pub struct Form {
     steps: Vec<StepFields>,
     add_step: Button,
     date: Button,
+    /// The chosen date and the heading of the steps, for a screen reader.
+    said_date: super::widgets::Said,
+    said_steps: super::widgets::Said,
     time: TextBox,
     clear: Button,
     repeats: Vec<Button>,
@@ -178,6 +181,12 @@ impl Form {
             steps: Vec::new(),
             add_step: text_button(ButtonStyle::Text, on_add, "Add a step", "Add a step")
                 .size(None, Some(30.0)),
+            said_date: super::widgets::Said::new(),
+            said_steps: {
+                let mut said = super::widgets::Said::new();
+                said.set("Steps");
+                said
+            },
             date: Button::new(ButtonStyle::Text, on_date),
             time: field("Due time", "HH:mm", 5, on_time).size(Some(72.0), Some(34.0)),
             clear,
@@ -257,6 +266,7 @@ impl Form {
             self.lists.push(keep(button, old.get(i)));
         }
 
+        self.said_date.set(&form.date_text);
         let date = Button::new(ButtonStyle::Text, self.on_date)
             .parts(vec![
                 Piece::Icon {
@@ -524,6 +534,8 @@ impl Form {
         at += height + GAP;
 
         self.labels.push(("Steps", x + 2.0, at + 7.0));
+        self.said_steps
+            .arrange(Rect::from_xywh(x + 2.0, at + 7.0, LABEL, 16.0));
         for step in &mut self.steps {
             let box_width = (across - 30.0 - 34.0).max(1.0);
             let height = step.text.measure(wide(box_width)).height.max(32.0);
@@ -547,6 +559,7 @@ impl Form {
         self.time.arrange(Rect::from_xywh(time, at, 72.0, 34.0));
         let w = self.date.measure(loose).width.min(time - 8.0 - field);
         self.date.arrange(Rect::from_xywh(field, at, w, 34.0));
+        self.said_date.arrange(Rect::from_xywh(field, at, w, 34.0));
         at += 34.0 + GAP;
 
         for (name, chips) in [("Repeat", &mut self.repeats), ("List", &mut self.lists)] {
@@ -629,6 +642,8 @@ impl Form {
         parts.extend([
             &self.add_step as &dyn Widget,
             &self.date,
+            &self.said_date,
+            &self.said_steps,
             &self.time,
             &self.clear,
         ]);
@@ -649,6 +664,8 @@ impl Form {
         }
         parts.push(&mut self.add_step);
         parts.push(&mut self.date);
+        parts.push(&mut self.said_date);
+        parts.push(&mut self.said_steps);
         parts.push(&mut self.time);
         parts.push(&mut self.clear);
         parts.extend(self.repeats.iter_mut().map(|b| b as &mut dyn Widget));

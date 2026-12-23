@@ -93,16 +93,18 @@ struct Slid {
     bounds: Rect,
     list: i64,
     button: Button,
+    /// The number of open tasks, for a screen reader.
+    said: super::widgets::Said,
     shifts: Shifts,
 }
 
 impl Composite for Slid {
     fn parts(&self) -> Vec<&dyn Widget> {
-        vec![&self.button]
+        vec![&self.button, &self.said]
     }
 
     fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
-        vec![&mut self.button]
+        vec![&mut self.button, &mut self.said]
     }
 }
 
@@ -116,6 +118,7 @@ impl Widget for Slid {
     fn arrange(&mut self, bounds: Rect) {
         self.bounds = bounds;
         self.button.arrange(bounds);
+        self.said.arrange(bounds);
     }
 
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
@@ -284,6 +287,11 @@ pub fn chips(
             bounds: Rect::default(),
             list: chip.id,
             button,
+            said: {
+                let mut said = super::widgets::Said::new();
+                said.set(&chip.count.to_string());
+                said
+            },
             shifts: shifts.clone(),
         }));
         if !chip.built_in {

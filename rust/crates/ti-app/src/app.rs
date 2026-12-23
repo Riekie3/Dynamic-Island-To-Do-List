@@ -110,6 +110,8 @@ const WM_PANEL_ACTS: u32 = 0x8000 + 0x211;
 const WM_POPUP_NEWS: u32 = 0x8000 + 0x212;
 /// A key or character for the open pop-up: `wparam` is it, `lparam` 1 for a character.
 const WM_POPUP_KEY: u32 = 0x8000 + 0x213;
+/// Input changed something in the panel: screen readers are told.
+const WM_PANEL_ACCESS: u32 = 0x8000 + 0x21f;
 /// The panel's tooltip changed.
 const WM_PANEL_TIP: u32 = 0x8000 + 0x214;
 
@@ -149,6 +151,7 @@ impl View {
         let (repaint, acts) = scene.panel.event(make(x, y), Some(ctx), &scene.theme);
         if repaint {
             ctx.invalidate();
+            self.post(WM_PANEL_ACCESS, 0, 0);
         }
         let tip = scene.panel.tooltip().is_some();
         if tip != std::mem::replace(&mut self.tip, tip) {
@@ -396,6 +399,7 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         WM_TIMER if w.0 == ANIM_TIMER => with_app(App::frame),
         WM_TIMER if w.0 == SNAP_TIMER => with_app(App::snap),
         WM_PANEL_ACTS => with_app(App::panel_acts),
+        WM_PANEL_ACCESS => with_app(|a| a.window.update_access()),
         WM_POPUP_NEWS => with_app(App::popup_news),
         WM_POPUP_KEY => with_app(|a| a.popup_key(w.0 as u32, l.0 != 0)),
         WM_PANEL_TIP => with_app(App::panel_tip),
@@ -773,6 +777,9 @@ impl App {
                 scene.host.set_panel_opacity(opacity);
             }
             scene.host.set_mascot_look(self.mascot);
+            scene
+                .panel
+                .set_collapse_on_escape(flag("CollapseOnEscape", true));
             let drop_down = values.get("ListSwitcher").is_some_and(|v| v == "Dropdown");
             let theme = scene.theme;
             let compact = values.get("Density").is_some_and(|v| v == "Compact");

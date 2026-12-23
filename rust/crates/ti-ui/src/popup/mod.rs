@@ -266,6 +266,8 @@ pub struct Popups {
     owner: HWND,
     inbox: Shared,
     open: Option<(LayeredWindow, Kind)>,
+    /// The open one has finished and is hidden; only its content is still read.
+    done: bool,
     tip: Option<(LayeredWindow, String)>,
 }
 
@@ -275,6 +277,7 @@ impl Popups {
             owner,
             inbox: Shared::default(),
             open: None,
+            done: false,
             tip: None,
         }
     }
@@ -348,11 +351,12 @@ impl Popups {
         window.show_no_activate();
         window.capture_mouse();
         self.open = Some((window, kind));
+        self.done = false;
         Ok(number)
     }
 
     pub fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() && !self.done
     }
 
     /// Closes the menu or panel; whatever it still says is dropped.
@@ -371,6 +375,7 @@ impl Popups {
             PopupEvent::Clicked(_) => menu,
         });
         if done {
+            self.done = true;
             // The window goes after its content was read by the owner, on the next close or open.
             if let Some((window, _)) = &self.open {
                 window.hide();
@@ -390,6 +395,9 @@ impl Popups {
 
     /// A key the owner got while the pop-up is open. True when it was used up here.
     pub fn key(&mut self, vk: u32) -> bool {
+        if !self.is_open() {
+            return false;
+        }
         let Some((window, kind)) = &self.open else {
             return false;
         };

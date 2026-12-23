@@ -7,6 +7,7 @@ mod cards;
 mod drag;
 mod drag_view;
 mod form;
+mod keys;
 mod quick;
 mod root;
 mod rows;
@@ -77,6 +78,8 @@ pub struct PanelView {
     /// Where the keyboard was before a card opened.
     before_card: Option<WidgetId>,
     drag: Option<drag::Drag>,
+    /// The setting that lets Esc close things.
+    collapse_on_escape: bool,
     /// The slides of the rows or chips that make room, by place in the group.
     slides: ti_ui::anim::Animator,
     slide_ids: Vec<i64>,
@@ -118,6 +121,7 @@ impl PanelView {
             week_face,
             before_card: None,
             drag: None,
+            collapse_on_escape: true,
             slides: ti_ui::anim::Animator::new(),
             slide_ids: Vec::new(),
             chip_shifts: drag::Shifts::default(),
@@ -618,6 +622,9 @@ impl PanelView {
         if let Some(acts) = self.drag_event(&event, window, theme) {
             return (true, acts);
         }
+        if let Some(acts) = self.panel_key(&event) {
+            return (true, acts);
+        }
         let repaint = self.host.handle_event(event, window, theme);
         (repaint, self.collect())
     }
@@ -714,6 +721,11 @@ impl PanelView {
 
     pub fn access(&self, out: &mut Vec<ti_ui::access::AccessNode>) {
         self.host.root().access(out);
+        // Where the keyboard is, for a screen reader.
+        let focused = self.host.focused();
+        for node in out {
+            node.focused |= focused == Some(node.id);
+        }
     }
 }
 

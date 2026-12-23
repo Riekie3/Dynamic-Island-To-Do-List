@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 10, step R4.8**
+**Next: Midway check (Opus review). waiting-for-owner**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -52,7 +52,7 @@ Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth ove
 | 9 | R4.5 | Bars, footer, search box | partly | panel/bottom.rs: bars, footer, filter, search box; row/bar/date texts announced to screen readers. tools/bars-shots.ps1 pictures (undo bar, search without result) match; old-ui-test.ps1 steps passes all. Notice bar and empty list not photographed; bar slide-in not watched |
 | 9 | R4.6 | Cards | partly | panel/cards.rs (list editor, delete list, clear completed, This week), list menus with "..." in the drop-down. old week script passes all; listswitcher passes all but Ctrl+1/Ctrl+0 (R4.8) with the list style set in the database (no Settings window yet). Pictures newlist, clear completed, This week match; delete list card not comparable (old demo does not open it) |
 | 10 | R4.7 | ★ Drag and drop | partly | panel/drag.rs + drag_view.rs. 7 unit tests; tools/drag-check.ps1 drags rows and chips in the running app by posted mouse messages (real mouse not moved) and passes; mid-drag pictures looked at. chipdrag/rowdrag NOT run (they move the real mouse and need the owner OK). The copy is drawn inside the panel (cut at its edge; no separate pop-up), appears without the pull-out bounce and vanishes without fading; scrolling near the list end not tried with a long list |
-| 10 | R4.8 | Keys and names | todo | |
+| 10 | R4.8 | Keys and names | partly | panel/keys.rs. tools/names-check.ps1: no missing name for panel, steps, menus, clear-completed, This week; 23 differences left (see MIDWAY.md). Keyboard only, checked by tools/keys-check.ps1: add = type in the box, Enter; tick = Tab to the task, Space; edit = F2, type, Enter; reorder = Alt+Up / Alt+Down; delete = Delete; undo = Tab to Undo, Space. Ctrl+F search, Ctrl+D Today, Ctrl+0..9 and Ctrl+Tab lists, Esc closes one thing at a time |
 | 10 | **Midway check** | Report, then stop | todo | |
 | 11 | R5.1 | Reactions | todo | |
 | 11 | R5.2 | Mouse | todo | |

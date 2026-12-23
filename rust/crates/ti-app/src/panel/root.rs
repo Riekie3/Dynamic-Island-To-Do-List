@@ -16,6 +16,7 @@ use super::quick::{self, Quick};
 use super::rows::ListArea;
 
 pub const WIDTH: f32 = 420.0;
+const TITLE: &str = "My To-Do List";
 pub const MAX_HEIGHT: f32 = 550.0;
 /// `Margin="16,12,16,10"`.
 const LEFT: f32 = 16.0;
@@ -29,6 +30,8 @@ pub const FACE: (f32, f32) = (105.0, 28.0);
 pub struct Root {
     id: WidgetId,
     bounds: Rect,
+    /// The title, for a screen reader; it is drawn by the header.
+    title: super::widgets::Said,
     search: Button,
     more: Button,
     collapse: Button,
@@ -68,8 +71,11 @@ impl Root {
         let text = quick::text_box(actions);
         let quick = Quick::new(text, actions);
         let search = Act::send(&ti_bridge::Command::StartSearch);
+        let mut title = super::widgets::Said::new();
+        title.set(TITLE);
         Self {
             id: WidgetId::next(),
+            title,
             bounds: Rect::default(),
             search: icon(actions, search, '\u{E721}', "Search", "Search (Ctrl+F)"),
             more: icon(actions, menu, '\u{E712}', "More options", "More"),
@@ -112,7 +118,7 @@ impl Root {
             ctx.canvas.draw_text("\u{E73E}", slot, &tick);
         }
         let style = title_style(theme.text_primary);
-        let title = "My To-Do List";
+        let title = TITLE;
         let width = measure_text(title, 400.0, HEADER, &style).width.ceil();
         let x = slot.right + 12.0;
         let top = self.bounds.top + TOP;
@@ -153,7 +159,8 @@ impl Composite for Root {
 impl Root {
     /// The panel itself.
     fn under(&self) -> Vec<&dyn Widget> {
-        let mut parts: Vec<&dyn Widget> = vec![&self.search, &self.more, &self.collapse];
+        let mut parts: Vec<&dyn Widget> =
+            vec![&self.title, &self.search, &self.more, &self.collapse];
         if self.searching {
             parts.push(&self.find);
         } else {
@@ -165,8 +172,12 @@ impl Root {
     }
 
     fn under_mut(&mut self) -> Vec<&mut dyn Widget> {
-        let mut parts: Vec<&mut dyn Widget> =
-            vec![&mut self.search, &mut self.more, &mut self.collapse];
+        let mut parts: Vec<&mut dyn Widget> = vec![
+            &mut self.title,
+            &mut self.search,
+            &mut self.more,
+            &mut self.collapse,
+        ];
         if self.searching {
             parts.push(&mut self.find);
         } else {
@@ -207,6 +218,12 @@ impl Widget for Root {
     }
 
     fn arrange(&mut self, bounds: Rect) {
+        self.title.arrange(Rect::from_xywh(
+            bounds.left + LEFT,
+            bounds.top + TOP,
+            WIDTH / 2.0,
+            HEADER,
+        ));
         self.bounds = bounds;
         let tight = Constraints {
             min_width: INNER,
