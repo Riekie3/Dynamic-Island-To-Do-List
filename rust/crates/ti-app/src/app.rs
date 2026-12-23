@@ -326,6 +326,7 @@ impl WindowHandler for View {
 }
 
 struct App {
+    /// Only for questions and events, which never open a dialog. Commands go through [`App::send`].
     bridge: Bridge,
     main: HWND,
     window: Rc<LayeredWindow>,
@@ -346,6 +347,8 @@ struct App {
     ready: bool,
     cycles_left: u32,
     frames: (u32, Instant),
+    /// Pictures made by the frame timer, for the checks.
+    drawn: u32,
 }
 
 thread_local! {
@@ -353,17 +356,71 @@ thread_local! {
     static TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     static BRIDGE: std::cell::Cell<Option<Bridge>> = const { std::cell::Cell::new(None) };
+    static TODO: RefCell<Vec<Todo>> = const { RefCell::new(Vec::new()) };
+    static DIALOG_DEMO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DRAIN_LATER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Does `f` with the program; skipped while it is busy (a dialog's own message loop), the events then wait.
+/// What is done after the borrow of the program has ended, in this order.
+enum Todo {
+    /// A command for the brain; the events it makes are read right after it.
+    Send(String),
+    /// The next part of something that needs the brain's news first.
+    Then(fn(&mut App)),
+}
+
+/// Does `f` with the program, then sends what `f` had for the brain. A command can run a whole dialog with its own
+/// message loop, so the brain only gets one while nothing is borrowed: timers, clicks and reminders go on meanwhile.
 fn with_app(f: impl FnOnce(&mut App)) {
+    if borrowed(f) {
+        settle();
+    }
+}
+
+/// False when the program is in use further up the stack: Windows can send a notice in the middle of a call. Its events
+/// are then read as soon as that call is over.
+fn borrowed(f: impl FnOnce(&mut App)) -> bool {
     APP.with(|app| {
-        if let Ok(mut app) = app.try_borrow_mut()
-            && let Some(app) = app.as_mut()
-        {
+        let Ok(mut app) = app.try_borrow_mut() else {
+            DRAIN_LATER.set(true);
+            return false;
+        };
+        if let Some(app) = app.as_mut() {
             f(app);
         }
-    });
+        true
+    })
+}
+
+/// Empties [`TODO`]. A dialog inside a command comes here again from its own loop and finds only what is new.
+fn settle() {
+    let Some(bridge) = BRIDGE.get() else {
+        return;
+    };
+    loop {
+        let batch = TODO.take();
+        let mut news = DRAIN_LATER.take();
+        if batch.is_empty() && !news {
+            return;
+        }
+        for todo in batch {
+            match todo {
+                Todo::Send(command) => {
+                    bridge.send_text(&command);
+                    news = true;
+                }
+                Todo::Then(next) => {
+                    if std::mem::take(&mut news) {
+                        borrowed(App::drain);
+                    }
+                    borrowed(next);
+                }
+            }
+        }
+        if news {
+            borrowed(App::drain);
+        }
+    }
 }
 
 /// The dialogs of start-up and the reminder question. The other dialogs come with phase 6.
@@ -377,8 +434,41 @@ fn ask(question: Ask) -> Answer {
             }
         }
         Ask::Alert { .. } => Answer::Alert { shown: false },
+        #[cfg(any(debug_assertions, feature = "dev-tools"))]
+        Ask::Confirm { .. } if DIALOG_DEMO.get() => {
+            demo_dialog();
+            Answer::Ok { ok: false }
+        }
         _ => Answer::Ok { ok: false },
     }
+}
+
+/// `--demo dialog`: stands in for a dialog with its own message loop, and counts what the island does meanwhile.
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
+fn demo_dialog() {
+    with_app(|a| {
+        a.drawn = 0;
+        a.react(Reaction::Excited);
+    });
+    let end = Instant::now() + std::time::Duration::from_millis(1500);
+    let mut message = MSG::default();
+    while Instant::now() < end {
+        // SAFETY: an ordinary message loop on the UI thread; the animation timer keeps it from waiting for long.
+        unsafe {
+            if GetMessageW(&mut message, None, 0, 0).0 <= 0 {
+                PostQuitMessage(0);
+                break;
+            }
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    with_app(|a| {
+        a.log(&format!(
+            "a dialog was open: {} frames drawn meanwhile",
+            a.drawn
+        ))
+    });
 }
 
 extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -575,6 +665,7 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         ready: false,
         cycles_left: 0,
         frames: (0, Instant::now()),
+        drawn: 0,
     };
     APP.set(Some(app));
     if let Some(delay) = APP.with_borrow(|a| {
@@ -605,7 +696,23 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
 
 impl App {
     fn log(&self, text: &str) {
-        self.bridge.send(&Command::Log { text });
+        self.send(&Command::Log { text });
+    }
+
+    /// Sends a command to the brain once the program is no longer borrowed.
+    fn send(&self, command: &Command<'_>) {
+        if let Ok(text) = serde_json::to_string(command) {
+            self.send_text(text);
+        }
+    }
+
+    fn send_text(&self, command: String) {
+        TODO.with_borrow_mut(|t| t.push(Todo::Send(command)));
+    }
+
+    /// Goes on with `next` after the commands so far, with their events read.
+    fn then(&self, next: fn(&mut App)) {
+        TODO.with_borrow_mut(|t| t.push(Todo::Then(next)));
     }
 
     fn drain(&mut self) {
@@ -668,7 +775,7 @@ impl App {
                 if slides {
                     self.kick();
                 } else {
-                    self.bridge.send(&Command::LeaveDone { token });
+                    self.send(&Command::LeaveDone { token });
                 }
             }
             Event::FocusSearch => {
@@ -927,7 +1034,7 @@ impl App {
 
     /// After a change: a panel that is open takes its new height.
     fn fit_panel(&mut self) {
-        if !self.expanded {
+        if !self.expanded || self.scene.borrow().host.state() != IslandState::Panel {
             return;
         }
         let height = self.layout_panel();
@@ -955,10 +1062,10 @@ impl App {
 
     fn act(&mut self, act: Act) {
         match act {
-            Act::Send(command) => self.bridge.send_text(&command),
+            Act::Send(command) => self.send_text(command),
             Act::All(commands) => {
                 for command in commands {
-                    self.bridge.send_text(&command);
+                    self.send_text(command);
                 }
             }
             Act::Collapse => self.collapse(),
@@ -1118,8 +1225,7 @@ impl App {
                     Some(Act::PickDay) => {
                         if let Some(date) = day.flatten() {
                             let date = format_day(date);
-                            self.bridge
-                                .send(&Command::SetEditDate { date: Some(&date) });
+                            self.send(&Command::SetEditDate { date: Some(&date) });
                         }
                     }
                     Some(act) => self.act(act),
@@ -1128,11 +1234,12 @@ impl App {
                 // A date closes its pop-up.
                 if day.is_some() {
                     self.popups.close();
-                    self.drain();
                 }
             }
         }
         if !self.popups.is_open() {
+            // Read to the end: a finished menu would otherwise keep its window, and tooltips away.
+            self.popups.close();
             self.scene.borrow_mut().popup_open = false;
         }
     }
@@ -1164,12 +1271,21 @@ impl App {
         }
     }
 
+    /// The brain is told first: what it has to say (a question, a note, a bar that is out of date) is then in the panel
+    /// from its first picture on.
     fn expand(&mut self) {
         self.expanded = true;
+        self.send(&Command::PanelOpened);
+        self.then(Self::open_panel);
+    }
+
+    fn open_panel(&mut self) {
+        if !self.expanded {
+            return;
+        }
         self.scene.borrow_mut().name = "TaskIsland: to-do panel".into();
         place::set_no_activate(self.window.hwnd(), false);
         self.place();
-        self.bridge.send(&Command::PanelOpened);
         self.scene.borrow_mut().panel.set_motion(
             self.motion.reduced,
             self.motion.fast,
@@ -1280,6 +1396,7 @@ impl App {
             }
             self.frames.0 += 1;
         }
+        self.drawn += 1;
         let _ = self.window.redraw_now();
         if finished {
             self.window.update_access();
@@ -1318,34 +1435,40 @@ impl App {
             unsafe { SetTimer(Some(self.main), CYCLE_TIMER, 4000, None) };
         } else if let Some(reaction) = lower.strip_prefix("face:").and_then(Reaction::from_name) {
             self.react(reaction);
+        } else if lower == "dialog" {
+            self.held = false;
+            DIALOG_DEMO.set(true);
+            // So that a frame timer runs when the dialog comes; its loop would wait without one.
+            self.react(Reaction::Happy);
+            self.send(&Command::SettingsOpen);
+            self.send(&Command::Reset);
         } else if lower == "info" || lower == "peek" {
             self.info_pill();
         } else if lower == "edit" {
             self.expand();
-            self.drain();
-            let first = self.scene.borrow().panel.first_row();
-            if let Some(id) = first {
-                self.bridge.send(&Command::BeginEdit { id });
-                self.drain();
-            }
+            self.then(|app| {
+                let first = app.scene.borrow().panel.first_row();
+                if let Some(id) = first {
+                    app.send(&Command::BeginEdit { id });
+                }
+            });
         } else if lower == "newlist" || lower == "deletelist" {
             self.expand();
-            self.drain();
-            let list = self.scene.borrow().panel.first_list();
-            match list {
-                Some(id) if lower == "deletelist" => {
-                    self.bridge.send(&Command::DeleteListCard { id });
+            self.then(if lower == "newlist" {
+                |app| app.send(&Command::CardNewList)
+            } else {
+                |app| {
+                    let list = app.scene.borrow().panel.first_list();
+                    match list {
+                        Some(id) => app.send(&Command::DeleteListCard { id }),
+                        None => app.send(&Command::CardNewList),
+                    }
                 }
-                _ => {
-                    self.bridge.send(&Command::CardNewList);
-                }
-            }
-            self.drain();
+            });
         } else if lower == "panel" {
             self.expand();
             if let Some(text) = self.options.typed.clone() {
-                self.bridge.send(&Command::NewTitle { text: &text });
-                self.drain();
+                self.send(&Command::NewTitle { text: &text });
             }
         } else {
             self.sleepy = lower == "sleepy";

@@ -99,7 +99,7 @@ Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says w
 
 (what to do, what should happen)
 
-- Nothing to do. Note: one copied test moves the mouse for about a second during every check (it clicks only its own two test windows, then puts the pointer back).
+- Nothing to do.
 
 ## Ideas for later
 

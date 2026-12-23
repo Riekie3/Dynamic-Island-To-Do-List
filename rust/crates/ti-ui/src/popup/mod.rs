@@ -417,6 +417,9 @@ impl Popups {
 
     /// A typed character, for the letters of a menu.
     pub fn char(&mut self, c: char) -> bool {
+        if !self.is_open() {
+            return false;
+        }
         let Some((window, _)) = &self.open else {
             return false;
         };
@@ -426,7 +429,7 @@ impl Popups {
 
     /// Shows `text` under the pointer at `(x, y)` in screen pixels, unless it shows already.
     pub fn tooltip(&mut self, text: &str, x: i32, y: i32, theme: &Theme) -> Result<()> {
-        if self.open.is_some() || self.tip.as_ref().is_some_and(|(_, t)| t == text) {
+        if self.is_open() || self.tip.as_ref().is_some_and(|(_, t)| t == text) {
             return Ok(());
         }
         self.tip = None;
@@ -492,7 +495,12 @@ mod tests {
             assert!(!IsWindowVisible(hwnd).as_bool());
             assert_ne!(GetCapture(), hwnd);
         }
+        popups
+            .tooltip("Delete task", 40, 40, &theme)
+            .expect("a tooltip");
+        assert!(popups.tip.is_some(), "a used menu keeps no tooltip away");
         let second = popups.open(spec(), &theme).expect("another");
+        assert!(popups.tip.is_none(), "a menu hides the tooltip");
         assert!(second > first);
         assert!(popups.key(u32::from(VK_ESCAPE.0)));
         popups.close();

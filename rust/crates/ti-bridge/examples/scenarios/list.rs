@@ -4,6 +4,9 @@ use std::time::Duration;
 
 use ti_bridge::{Answer, Ask, Command, Event, Question, Start};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_ALT, MOD_CONTROL, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_F23,
+};
 
 use crate::harness::{Ctx, Scenario, current_bridge};
 
@@ -1020,8 +1023,25 @@ fn settings(c: &mut Ctx) {
         &format!("every row shows its new value {wrong:?}"),
         wrong.is_empty(),
     );
-    c.send(Command::RebindHotkey { text: "nonsense" });
-    c.check("a bad shortcut says why", !c.page.hotkey_problem.is_empty());
+    // Held by this test under another number, so it is in use whatever else runs on the PC.
+    let all = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
+    // SAFETY: a shortcut of this thread, given back below. When it fails, somebody else holds it: as good here.
+    let held = unsafe { RegisterHotKey(None, 1, all, u32::from(VK_F23.0)) }.is_ok();
+    c.send(Command::RebindHotkey {
+        text: "Ctrl+Alt+Shift+F23",
+    });
+    c.check(
+        "a shortcut in use says why",
+        !c.page.hotkey_problem.is_empty(),
+    );
+    if held {
+        // SAFETY: the shortcut registered above.
+        let _ = unsafe { UnregisterHotKey(None, 1) };
+        c.send(Command::RebindHotkey {
+            text: "Ctrl+Alt+Shift+F23",
+        });
+        c.check("a free one is taken", c.page.hotkey_problem.is_empty());
+    }
 
     let lists = c.page.list_rows.len();
     answer_list(c, "Errands");

@@ -1,22 +1,16 @@
-use std::mem::size_of;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEINPUT, SendInput,
-};
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, DispatchMessageW, GetCursorPos, GetSystemMetrics, GetWindowRect, HTCLIENT,
-    HTTRANSPARENT, HWND_TOPMOST, IsWindow, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW,
-    SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetCursorPos, SetWindowPos, TranslateMessage, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST,
-    WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_WINDOWPOSCHANGING, WM_XBUTTONDOWN, WM_XBUTTONUP,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WindowFromPoint, XBUTTON1, XBUTTON2,
+    DestroyWindow, DispatchMessageW, GetSystemMetrics, GetWindowRect, HTCLIENT, HTTRANSPARENT,
+    HWND_TOPMOST, IsWindow, IsWindowVisible, MSG, PM_REMOVE, PeekMessageW, SM_CXSCREEN,
+    SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowPos,
+    TranslateMessage, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_PAINT, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_WINDOWPOSCHANGING, WM_XBUTTONDOWN, WM_XBUTTONUP, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WindowFromPoint, XBUTTON1, XBUTTON2,
 };
 
 use super::{
@@ -25,8 +19,7 @@ use super::{
 };
 use crate::graphics::{Canvas, Color, Rect};
 
-/// Serializes the tests that create real top-level windows and touch the
-/// desktop cursor.
+/// Serializes the tests that create real top-level windows.
 static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn lock() -> MutexGuard<'static, ()> {
@@ -752,67 +745,24 @@ impl WindowHandler for TranslucentFront {
     }
 }
 
-struct CursorRestore {
-    saved: POINT,
-}
-
-impl CursorRestore {
-    fn save() -> Option<Self> {
-        let mut saved = POINT::default();
-        // SAFETY: `saved` is a valid out pointer.
-        unsafe { GetCursorPos(&mut saved) }.ok()?;
-        Some(Self { saved })
-    }
-}
-
-impl Drop for CursorRestore {
-    fn drop(&mut self) {
-        // SAFETY: restores the cursor position saved before the test.
-        let _ = unsafe { SetCursorPos(self.saved.x, self.saved.y) };
-    }
-}
-
-fn mouse_button_input(flags: MOUSE_EVENT_FLAGS) -> INPUT {
-    INPUT {
-        r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 {
-            mi: MOUSEINPUT {
-                dx: 0,
-                dy: 0,
-                mouseData: 0,
-                dwFlags: flags,
-                time: 0,
-                dwExtraInfo: 0,
-            },
-        },
-    }
-}
-
+/// A click at a point of the screen, sent to the window that Windows finds there, as a real click would be. The real
+/// mouse is not moved, so the test can run while somebody works.
 fn click_at(x: i32, y: i32) {
-    // SAFETY: moves the cursor to the screen point; the caller restores it.
-    unsafe { SetCursorPos(x, y).unwrap() };
-    std::thread::sleep(Duration::from_millis(60));
-    pump_messages();
-    let inputs = [
-        mouse_button_input(MOUSEEVENTF_LEFTDOWN),
-        mouse_button_input(MOUSEEVENTF_LEFTUP),
-    ];
-    // SAFETY: `inputs` is an array of two fully initialized INPUT structs
-    // with the size passed to SendInput.
-    let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    assert_eq!(
-        sent,
-        inputs.len() as u32,
-        "SendInput must inject both button events"
-    );
-    std::thread::sleep(Duration::from_millis(100));
+    let mut point = POINT { x, y };
+    // SAFETY: asks the window manager which window owns the point, then sends two plain messages to it.
+    unsafe {
+        let hit = WindowFromPoint(point);
+        assert!(ScreenToClient(hit, &mut point).as_bool());
+        let at = Some(pack_xy(point.x, point.y));
+        SendMessageW(hit, WM_LBUTTONDOWN, Some(WPARAM(1)), at);
+        SendMessageW(hit, WM_LBUTTONUP, Some(WPARAM(0)), at);
+    }
     pump_messages();
 }
 
 #[test]
 fn transparent_pixels_pass_clicks_to_the_window_behind() {
     let _guard = lock();
-    let _cursor = CursorRestore::save().expect("cursor position is available");
     let screen_width = unsafe { GetSystemMetrics(SM_CXSCREEN) };
     let screen_height = unsafe { GetSystemMetrics(SM_CYSCREEN) };
     let x = 100;
