@@ -8,6 +8,8 @@
 compile_error!("the features final-identity and dev-tools must not be used together");
 
 mod app;
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
+mod gallery;
 // The island has parts (hover, reminders, life moves' callers) that later phases call.
 #[allow(dead_code)]
 mod island;

@@ -294,6 +294,10 @@ fn motion_of(reduced: bool, animations: bool) -> Motion {
 
 pub fn run(root: PathBuf, options: Options) -> Result<i32> {
     std::mem::forget(ti_win::com::ComApartment::init_apartment()?);
+    #[cfg(any(debug_assertions, feature = "dev-tools"))]
+    if options.demo.as_deref() == Some("gallery") {
+        return crate::gallery::run(&options);
+    }
     let (main, notice) = hidden_windows()?;
     let mut wanted = json!({
         "root": root,
