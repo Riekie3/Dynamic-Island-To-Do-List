@@ -14,16 +14,16 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_STROKE_STYLE_PROPERTIES, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry,
 };
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_GLYPH_RUN,
-    DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_HIT_TEST_METRICS, DWRITE_LINE_SPACING_METHOD_UNIFORM,
-    DWRITE_MATRIX, DWRITE_MEASURING_MODE, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_STRIKETHROUGH, DWRITE_TEXT_ALIGNMENT_CENTER,
-    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
-    DWRITE_TEXT_RANGE, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_UNDERLINE,
-    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, DWriteCreateFactory, IDWriteFactory,
-    IDWriteFontCollection, IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteTextFormat,
-    IDWriteTextLayout, IDWriteTextRenderer, IDWriteTextRenderer_Impl,
+    DWRITE_CLUSTER_METRICS, DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL,
+    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
+    DWRITE_GLYPH_RUN, DWRITE_GLYPH_RUN_DESCRIPTION, DWRITE_HIT_TEST_METRICS,
+    DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_MATRIX, DWRITE_MEASURING_MODE,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_STRIKETHROUGH,
+    DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
+    DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+    DWRITE_UNDERLINE, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, DWriteCreateFactory,
+    IDWriteFactory, IDWriteFontCollection, IDWriteInlineObject, IDWritePixelSnapping_Impl,
+    IDWriteTextFormat, IDWriteTextLayout, IDWriteTextRenderer, IDWriteTextRenderer_Impl,
 };
 use windows::core::{BOOL, IUnknown, Interface, PCWSTR, Ref, Result, implement, w};
 
@@ -267,6 +267,24 @@ impl TextLayout {
         &self.text
     }
 
+    /// The length of each cluster in UTF-16 units.
+    fn cluster_lengths(&self) -> Vec<u16> {
+        let mut count = 0u32;
+        // SAFETY: the first call only asks for the number of clusters.
+        let _ = unsafe { self.layout.GetClusterMetrics(None, &mut count) };
+        let mut metrics = vec![DWRITE_CLUSTER_METRICS::default(); count as usize];
+        // SAFETY: the buffer has the size the layout asked for.
+        if unsafe {
+            self.layout
+                .GetClusterMetrics(Some(&mut metrics), &mut count)
+        }
+        .is_err()
+        {
+            return Vec::new();
+        }
+        metrics.iter().map(|m| m.length).collect()
+    }
+
     pub(crate) fn raw(&self) -> &IDWriteTextLayout {
         &self.layout
     }
@@ -380,6 +398,33 @@ impl TextLayout {
             .map(|m| Rect::from_xywh(m.left, m.top, m.width, m.height))
             .collect()
     }
+}
+
+/// The byte positions a caret may stand at: the edges of the clusters DirectWrite makes of `text`, so never inside an
+/// emoji of several parts or between a letter and its accent. Starts with 0 and ends with `text.len()`.
+pub fn cluster_boundaries(text: &str) -> Vec<usize> {
+    let style = TextStyle::body(13.0, Color::WHITE).with_ellipsis(false);
+    let lengths = TextLayout::new(text, 100_000.0, 100_000.0, &style)
+        .map(|layout| layout.cluster_lengths())
+        .unwrap_or_default();
+    let mut boundaries = vec![0];
+    let mut utf16 = 0;
+    for length in lengths {
+        utf16 += u32::from(length);
+        let byte = utf16_to_byte_index(text, utf16);
+        if byte > *boundaries.last().unwrap_or(&0) {
+            boundaries.push(byte);
+        }
+    }
+    if boundaries.last() != Some(&text.len()) {
+        // DirectWrite failed: fall back to characters.
+        return text
+            .char_indices()
+            .map(|(i, _)| i)
+            .chain([text.len()])
+            .collect();
+    }
+    boundaries
 }
 
 /// Measures `text` under `style` within `(max_width, max_height)` DIPs.

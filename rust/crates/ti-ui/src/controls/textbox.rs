@@ -1,34 +1,34 @@
-//! Single-line pill text box matching `Themes/Controls.xaml` (`TextBox`):
-//! custom DirectWrite layout & hit-testing, caret blink, mouse & keyboard
-//! selection, Ctrl+A/C/X/V clipboard, full UTF-8 / emoji / CJK support, and
-//! Win32 IMM32 composition window placement at the active caret.
+//! `TextBox` with the `QuickAddBox` and `FieldBox` styles: caret and selection by mouse and keys, undo and redo,
+//! clipboard, length limit. The editing rules are in [`super::edit`]; an input method (IME) shows its unfinished text
+//! in Windows' own composition window at the caret, and keeps Enter to itself until it is done.
 
 use std::any::Any;
+use std::cell::Cell;
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VK_A, VK_BACK, VK_C, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_V, VK_X,
+    VK_A, VK_BACK, VK_C, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_RIGHT, VK_V, VK_X, VK_Y, VK_Z,
 };
 
+use super::edit::{Editor, Source};
+use crate::access::{AccessNode, Role};
 use crate::graphics::{Color, Rect, Transform2D};
-use crate::text::{TextLayout, TextStyle};
+use crate::text::{TextLayout, TextStyle, measure_text};
 use crate::widget::{
-    Constraints, Event, EventCtx, EventResponse, PaintCtx, Size, Widget, WidgetId,
+    ActionId, Constraints, Event, EventCtx, EventResponse, PaintCtx, Size, Widget, WidgetId,
 };
-use crate::window::{CursorKind, MouseButton, WindowContext};
+use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
 
-/// Timer ID used for caret blinking on a focused [`TextBox`].
 const CARET_BLINK_TIMER_ID: usize = 0x4746_0101;
 const CARET_BLINK_MS: u32 = 530;
+const CARET_WIDTH: f32 = 1.0;
 
-/// Abstraction over plain-text clipboard access so unit tests never touch the
-/// user's live Windows clipboard.
+/// The clipboard, so that tests never touch the real one.
 pub trait Clipboard {
     fn get_text(&mut self, owner: Option<HWND>) -> Option<String>;
     fn set_text(&mut self, owner: Option<HWND>, text: &str) -> bool;
 }
 
-/// Real Win32 clipboard backed by [`ti_win::clipboard`].
 #[derive(Default)]
 pub struct SystemClipboard;
 
@@ -42,314 +42,309 @@ impl Clipboard for SystemClipboard {
     }
 }
 
-type TextCallback = Box<dyn FnMut(&str)>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoxStyle {
+    /// No border or background of its own, 14 px (the add and search rows draw around it).
+    QuickAdd,
+    /// A raised field with an accent border while it has the focus, 13 px.
+    Field,
+}
 
-/// Single-line pill `TextBox` matching `Controls.xaml` (`MinHeight=36`,
-/// `CornerRadius=18`, `Padding=14,0`, `FontSize=13`).
+impl BoxStyle {
+    fn font_size(self) -> f32 {
+        match self {
+            Self::QuickAdd => 14.0,
+            Self::Field => 13.0,
+        }
+    }
+
+    /// Left/right and top/bottom space around the text (`Padding` plus the 1 px border).
+    fn inset(self) -> (f32, f32) {
+        match self {
+            Self::QuickAdd => (0.0, 0.0),
+            Self::Field => (11.0, 7.0),
+        }
+    }
+}
+
+/// An entry of the right-click menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditCommand {
+    Cut,
+    Copy,
+    Paste,
+}
+
+/// A key the owner takes before the box does (`PreviewKeyDown`).
+struct HandedOver {
+    vk: u32,
+    ctrl: bool,
+    action: ActionId,
+}
+
 pub struct TextBox {
     id: WidgetId,
-    text: String,
-    placeholder: String,
-    /// Caret byte offset into `text` (always a UTF-8 char boundary).
-    caret: usize,
-    /// Selection anchor byte offset (`anchor == caret` means no selection).
-    anchor: usize,
-    /// Horizontal scroll offset in DIPs for text wider than the inner box.
-    scroll_x: f32,
-    caret_visible: bool,
+    style: BoxStyle,
+    name: String,
+    hint: String,
+    editor: Editor,
+    clipboard: Box<dyn Clipboard>,
+    changed: Option<ActionId>,
+    menu: Option<ActionId>,
+    keys: Vec<HandedOver>,
+    size: (Option<f32>, Option<f32>),
+    font: Option<f32>,
+    scroll_x: Cell<f32>,
+    caret_on: bool,
     dragging: bool,
     enabled: bool,
-    min_height: f32,
-    font_size: f32,
-    max_chars: Option<usize>,
-    clipboard: Box<dyn Clipboard>,
-    on_change: Option<TextCallback>,
-    on_submit: Option<TextCallback>,
     bounds: Rect,
 }
 
 impl TextBox {
-    const MIN_HEIGHT: f32 = 36.0;
-    const PAD_X: f32 = 14.0;
-    const FONT_SIZE: f32 = 13.0;
-
-    pub fn new(initial: impl Into<String>) -> Self {
-        let text = initial.into();
-        let end = text.len();
+    pub fn new(style: BoxStyle, name: impl Into<String>, text: impl Into<String>) -> Self {
         Self {
             id: WidgetId::next(),
-            text,
-            placeholder: String::new(),
-            caret: end,
-            anchor: end,
-            scroll_x: 0.0,
-            caret_visible: true,
+            style,
+            name: name.into(),
+            hint: String::new(),
+            editor: Editor::new(text),
+            clipboard: Box::new(SystemClipboard),
+            changed: None,
+            menu: None,
+            keys: Vec::new(),
+            size: (None, None),
+            font: None,
+            scroll_x: Cell::new(0.0),
+            caret_on: true,
             dragging: false,
             enabled: true,
-            min_height: Self::MIN_HEIGHT,
-            font_size: Self::FONT_SIZE,
-            max_chars: None,
-            clipboard: Box::new(SystemClipboard),
-            on_change: None,
-            on_submit: None,
             bounds: Rect::default(),
         }
     }
 
-    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
-        self.placeholder = placeholder.into();
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
         self
     }
 
-    pub fn with_enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
+    /// `MaxLength`, in UTF-16 units.
+    pub fn max_units(mut self, max: usize) -> Self {
+        self.editor.set_limit(max);
         self
     }
 
-    pub fn with_max_chars(mut self, max_chars: usize) -> Self {
-        self.max_chars = Some(max_chars);
-        self
-    }
-
-    pub fn with_min_height(mut self, min_height: f32) -> Self {
-        self.min_height = min_height.max(24.0);
-        self
-    }
-
-    pub fn with_font_size(mut self, font_size: f32) -> Self {
-        self.font_size = font_size.max(8.0);
-        self
-    }
-
-    pub fn with_clipboard(mut self, clipboard: Box<dyn Clipboard>) -> Self {
+    pub fn clipboard(mut self, clipboard: Box<dyn Clipboard>) -> Self {
         self.clipboard = clipboard;
         self
     }
 
-    pub fn with_on_change(mut self, cb: impl FnMut(&str) + 'static) -> Self {
-        self.on_change = Some(Box::new(cb));
+    /// Reported each time the user changes the text.
+    pub fn on_change(mut self, action: ActionId) -> Self {
+        self.changed = Some(action);
         self
     }
 
-    pub fn with_on_submit(mut self, cb: impl FnMut(&str) + 'static) -> Self {
-        self.on_submit = Some(Box::new(cb));
+    /// Reported on a right click; the owner shows the menu and calls [`TextBox::command`].
+    pub fn on_menu(mut self, action: ActionId) -> Self {
+        self.menu = Some(action);
+        self
+    }
+
+    /// The owner takes this key (with or without Ctrl) before the box does.
+    pub fn on_preview_key(mut self, vk: u16, ctrl: bool, action: ActionId) -> Self {
+        self.keys.push(HandedOver {
+            vk: u32::from(vk),
+            ctrl,
+            action,
+        });
+        self
+    }
+
+    pub fn size(mut self, width: Option<f32>, height: Option<f32>) -> Self {
+        self.size = (width, height);
+        self
+    }
+
+    pub fn font_size(mut self, size: f32) -> Self {
+        self.font = Some(size);
+        self
+    }
+
+    pub fn enabled_if(mut self, on: bool) -> Self {
+        self.enabled = on;
         self
     }
 
     pub fn text(&self) -> &str {
-        &self.text
+        self.editor.text()
     }
 
     pub fn set_text(&mut self, text: impl Into<String>) {
-        self.text = text.into();
-        self.caret = self.text.len();
-        self.anchor = self.caret;
-        self.scroll_x = 0.0;
+        self.editor.set_text(text);
+        self.scroll_x.set(0.0);
     }
 
-    pub fn selection(&self) -> (usize, usize) {
-        if self.anchor <= self.caret {
-            (self.anchor, self.caret)
-        } else {
-            (self.caret, self.anchor)
-        }
-    }
-
-    pub fn selected_text(&self) -> &str {
-        let (lo, hi) = self.selection();
-        &self.text[lo..hi]
+    pub fn editor(&self) -> &Editor {
+        &self.editor
     }
 
     pub fn select_all(&mut self) {
-        self.anchor = 0;
-        self.caret = self.text.len();
+        self.editor.select_all();
     }
 
-    pub fn caret(&self) -> usize {
-        self.caret
+    /// Whether the menu entry is grey.
+    pub fn can(&mut self, command: EditCommand, owner: Option<HWND>) -> bool {
+        let selected = !self.editor.selected().is_empty();
+        match command {
+            EditCommand::Cut | EditCommand::Copy => selected,
+            EditCommand::Paste => self
+                .clipboard
+                .get_text(owner)
+                .is_some_and(|t| !t.is_empty()),
+        }
     }
 
-    fn text_rect(&self) -> Rect {
-        Rect::new(
-            self.bounds.left + Self::PAD_X,
-            self.bounds.top + 2.0,
-            (self.bounds.right - Self::PAD_X).max(self.bounds.left + Self::PAD_X + 1.0),
-            (self.bounds.bottom - 2.0).max(self.bounds.top + 3.0),
-        )
+    /// Runs a menu entry. True when the text changed.
+    pub fn command(&mut self, command: EditCommand, owner: Option<HWND>) -> bool {
+        match command {
+            EditCommand::Copy | EditCommand::Cut => {
+                let selected = self.editor.selected().to_owned();
+                if selected.is_empty() || !self.clipboard.set_text(owner, &selected) {
+                    return false;
+                }
+                command == EditCommand::Cut && self.editor.delete_selection()
+            }
+            EditCommand::Paste => self
+                .clipboard
+                .get_text(owner)
+                .is_some_and(|text| self.editor.insert(&text, Source::Other)),
+        }
     }
 
-    fn text_style(&self, color: Color) -> TextStyle {
-        TextStyle::body(self.font_size, color)
+    fn style(&self, color: Color) -> TextStyle {
+        TextStyle::body(self.font.unwrap_or(self.style.font_size()), color)
             .with_ellipsis(false)
             .with_vertical_center(true)
     }
 
-    fn build_layout(&self, color: Color) -> Option<TextLayout> {
-        let inner_h = self.text_rect().height().max(20.0);
-        TextLayout::new(&self.text, 100_000.0, inner_h, &self.text_style(color)).ok()
+    fn text_rect(&self) -> Rect {
+        let (x, _) = self.style.inset();
+        let b = self.bounds;
+        Rect::new(
+            b.left + x,
+            b.top,
+            (b.right - x).max(b.left + x + 1.0),
+            b.bottom,
+        )
     }
 
-    fn ensure_caret_visible(&mut self, window: Option<&WindowContext>) {
-        let inner = self.text_rect();
-        let inner_w = inner.width().max(1.0);
-        let Some(layout) = self.build_layout(Color::WHITE) else {
+    fn layout(&self) -> Option<TextLayout> {
+        let height = self.text_rect().height().max(1.0);
+        TextLayout::new(
+            self.editor.text(),
+            100_000.0,
+            height,
+            &self.style(Color::WHITE),
+        )
+        .ok()
+    }
+
+    /// Scrolls so the caret shows, without leaving a gap after the text; tells the input method where the caret is.
+    fn follow_caret(&self, window: Option<&WindowContext>) {
+        let Some(layout) = self.layout() else {
             return;
         };
-        let caret = layout.caret_rect(self.caret);
-        if caret.x - self.scroll_x > inner_w - 2.0 {
-            self.scroll_x = (caret.x - inner_w + 2.0).max(0.0);
-        } else if caret.x - self.scroll_x < 0.0 {
-            self.scroll_x = caret.x.max(0.0);
-        }
-        if let Some(win) = window {
-            let ime_x = inner.left + caret.x - self.scroll_x;
-            let ime_y = inner.top + caret.y + caret.height;
-            win.set_ime_caret_pos(ime_x, ime_y);
-        }
-    }
-
-    fn notify_change(&mut self) {
-        if let Some(cb) = self.on_change.as_mut() {
-            cb(&self.text);
-        }
-    }
-
-    fn delete_selection(&mut self) -> bool {
-        let (lo, hi) = self.selection();
-        if lo == hi {
-            return false;
-        }
-        self.text.replace_range(lo..hi, "");
-        self.caret = lo;
-        self.anchor = lo;
-        true
-    }
-
-    fn insert_str(&mut self, incoming: &str) -> bool {
-        let cleaned: String = incoming
-            .chars()
-            .filter(|&c| c != '\r' && c != '\n' && c != '\0' && (!c.is_control() || c == '\t'))
-            .map(|c| if c == '\t' { ' ' } else { c })
-            .collect();
-        if cleaned.is_empty() && self.anchor == self.caret {
-            return false;
-        }
-        let had_selection = self.delete_selection();
-        let to_insert = if let Some(max) = self.max_chars {
-            let current_chars = self.text.chars().count();
-            let room = max.saturating_sub(current_chars);
-            cleaned.chars().take(room).collect::<String>()
-        } else {
-            cleaned
-        };
-        if to_insert.is_empty() && !had_selection {
-            return false;
-        }
-        self.text.insert_str(self.caret, &to_insert);
-        self.caret += to_insert.len();
-        self.anchor = self.caret;
-        self.notify_change();
-        true
-    }
-
-    fn prev_char_boundary(&self, pos: usize) -> usize {
-        self.text[..pos]
-            .char_indices()
-            .next_back()
-            .map(|(i, _)| i)
-            .unwrap_or(0)
-    }
-
-    fn next_char_boundary(&self, pos: usize) -> usize {
-        self.text[pos..]
-            .chars()
-            .next()
-            .map(|c| pos + c.len_utf8())
-            .unwrap_or(self.text.len())
-    }
-
-    fn prev_word_boundary(&self, pos: usize) -> usize {
-        let mut idx = pos;
-        while idx > 0 {
-            let prev = self.prev_char_boundary(idx);
-            let ch = self.text[prev..idx].chars().next().unwrap_or(' ');
-            if !ch.is_whitespace() {
-                break;
-            }
-            idx = prev;
-        }
-        while idx > 0 {
-            let prev = self.prev_char_boundary(idx);
-            let ch = self.text[prev..idx].chars().next().unwrap_or(' ');
-            if ch.is_whitespace() {
-                break;
-            }
-            idx = prev;
-        }
-        idx
-    }
-
-    fn next_word_boundary(&self, pos: usize) -> usize {
-        let mut idx = pos;
-        let len = self.text.len();
-        while idx < len {
-            let next = self.next_char_boundary(idx);
-            let ch = self.text[idx..next].chars().next().unwrap_or(' ');
-            if ch.is_whitespace() {
-                break;
-            }
-            idx = next;
-        }
-        while idx < len {
-            let next = self.next_char_boundary(idx);
-            let ch = self.text[idx..next].chars().next().unwrap_or(' ');
-            if !ch.is_whitespace() {
-                break;
-            }
-            idx = next;
-        }
-        idx
-    }
-
-    fn select_word_at(&mut self, pos: usize) {
-        let mut lo = pos;
-        while lo > 0 {
-            let prev = self.prev_char_boundary(lo);
-            let ch = self.text[prev..lo].chars().next().unwrap_or(' ');
-            if ch.is_whitespace() {
-                break;
-            }
-            lo = prev;
-        }
-        let mut hi = pos;
-        while hi < self.text.len() {
-            let next = self.next_char_boundary(hi);
-            let ch = self.text[hi..next].chars().next().unwrap_or(' ');
-            if ch.is_whitespace() {
-                break;
-            }
-            hi = next;
-        }
-        self.anchor = lo;
-        self.caret = hi;
-    }
-
-    fn hit_test_x(&self, x: f32) -> usize {
         let inner = self.text_rect();
-        let local_x = (x - inner.left) + self.scroll_x;
-        let Some(layout) = self.build_layout(Color::WHITE) else {
-            return self.text.len();
-        };
-        layout
-            .hit_test_point(local_x, inner.height() * 0.5)
-            .byte_index
+        let room = inner.width() - CARET_WIDTH - 1.0;
+        let caret = layout.caret_rect(self.editor.caret());
+        let end = layout.caret_rect(self.editor.text().len()).x;
+        let scroll = self
+            .scroll_x
+            .get()
+            .min((end - room).max(0.0))
+            .max(caret.x - room)
+            .min(caret.x)
+            .max(0.0);
+        self.scroll_x.set(scroll);
+        if let Some(window) = window {
+            window.set_ime_caret_pos(
+                inner.left + caret.x - scroll,
+                inner.top + caret.y + caret.height,
+            );
+        }
     }
 
-    fn reset_blink(&mut self, window: Option<&WindowContext>) {
-        self.caret_visible = true;
-        if let Some(win) = window {
-            win.set_timer(CARET_BLINK_TIMER_ID, CARET_BLINK_MS);
+    pub fn scroll(&self) -> f32 {
+        self.scroll_x.get()
+    }
+
+    fn position_at(&self, x: f32) -> usize {
+        let inner = self.text_rect();
+        self.layout().map_or(0, |layout| {
+            layout
+                .hit_test_point(x - inner.left + self.scroll_x.get(), inner.height() / 2.0)
+                .byte_index
+        })
+    }
+
+    /// After a key, click or edit: the caret shows at once and is in view.
+    fn settle(&mut self, window: Option<&WindowContext>, changed: bool) -> EventResponse {
+        self.caret_on = true;
+        if let Some(window) = window {
+            window.set_timer(CARET_BLINK_TIMER_ID, CARET_BLINK_MS);
         }
+        self.follow_caret(window);
+        let mut response = EventResponse::REPAINT;
+        if changed {
+            response.clicked = self.changed;
+        }
+        response
+    }
+
+    fn key(&mut self, vk: u32, m: Modifiers, ctx: &mut EventCtx<'_>) -> EventResponse {
+        if let Some(taken) = self.keys.iter().find(|k| k.vk == vk && k.ctrl == m.ctrl) {
+            let mut response = EventResponse::HANDLED;
+            response.clicked = Some(taken.action);
+            return response;
+        }
+        let owner = ctx.window.map(|w| w.hwnd());
+        // AltGr arrives as Ctrl+Alt and types a character, so it is no shortcut.
+        let shortcut = m.ctrl && !m.alt;
+        let is = |key: u16| vk == u32::from(key);
+        let changed = if shortcut && is(VK_A.0) {
+            self.editor.select_all();
+            false
+        } else if shortcut && is(VK_C.0) {
+            self.command(EditCommand::Copy, owner)
+        } else if shortcut && is(VK_X.0) {
+            self.command(EditCommand::Cut, owner)
+        } else if shortcut && is(VK_V.0) {
+            self.command(EditCommand::Paste, owner)
+        } else if shortcut && is(VK_Z.0) {
+            self.editor.undo()
+        } else if shortcut && is(VK_Y.0) {
+            self.editor.redo()
+        } else if is(VK_LEFT.0) {
+            self.editor.left(m.ctrl, m.shift);
+            false
+        } else if is(VK_RIGHT.0) {
+            self.editor.right(m.ctrl, m.shift);
+            false
+        } else if is(VK_HOME.0) {
+            self.editor.move_to(0, m.shift);
+            false
+        } else if is(VK_END.0) {
+            self.editor.move_to(self.editor.text().len(), m.shift);
+            false
+        } else if is(VK_BACK.0) {
+            self.editor.backspace(m.ctrl)
+        } else if is(VK_DELETE.0) {
+            self.editor.delete(m.ctrl)
+        } else {
+            return EventResponse::IGNORED;
+        };
+        self.settle(ctx.window, changed)
     }
 }
 
@@ -367,12 +362,14 @@ impl Widget for TextBox {
     }
 
     fn measure(&mut self, constraints: Constraints) -> Size {
-        let w = if constraints.max_width.is_finite() {
+        let line = measure_text("Ag", 100.0, 100.0, &self.style(Color::WHITE)).height;
+        let width = self.size.0.unwrap_or(if constraints.max_width.is_finite() {
             constraints.max_width
         } else {
-            220.0
-        };
-        constraints.constrain(Size::new(w, self.min_height))
+            200.0
+        });
+        let height = self.size.1.unwrap_or(line + self.style.inset().1 * 2.0);
+        constraints.constrain(Size::new(width, height))
     }
 
     fn arrange(&mut self, bounds: Rect) {
@@ -391,81 +388,64 @@ impl Widget for TextBox {
         }
     }
 
+    fn access(&self, out: &mut Vec<AccessNode>) {
+        let mut node = AccessNode::new(self.id, Role::TextInput, self.name.as_str(), self.bounds);
+        node.value = Some(self.editor.text().to_owned());
+        node.help = self.hint.clone();
+        node.enabled = self.enabled;
+        out.push(node);
+    }
+
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
-        let t = ctx.theme;
+        let theme = ctx.theme;
         let focused = self.enabled && ctx.is_focused(self.id);
-        let op = if self.enabled { 1.0 } else { 0.50 };
-
-        let bg = t.surface_raised;
-        let border = if focused {
-            t.accent
-        } else {
-            bg.with_alpha(0.0)
-        };
-
-        let radius = (self.bounds.height() * 0.5).max(12.0);
-        ctx.canvas
-            .fill_rounded_rect(self.bounds, radius, bg.with_alpha(bg.a * op));
-        let br = Rect::new(
-            self.bounds.left + 0.5,
-            self.bounds.top + 0.5,
-            self.bounds.right - 0.5,
-            self.bounds.bottom - 0.5,
-        );
-        ctx.canvas
-            .draw_rounded_rect(br, radius, border.with_alpha(border.a * op), 1.0);
-
-        let inner = self.text_rect();
-        let fg = t.text_primary.with_alpha(t.text_primary.a * op);
-        let placeholder_fg = t.text_tertiary.with_alpha(t.text_tertiary.a * op);
-        let sel_color = t.accent.with_alpha(0.42 * op);
-        let caret_color = fg;
-        let scroll_x = self.scroll_x;
-        let caret_pos = self.caret;
-        let (sel_lo, sel_hi) = self.selection();
-        let show_caret = focused && self.caret_visible;
-
-        if self.text.is_empty() && !self.placeholder.is_empty() && !focused {
-            let ph_style = self.text_style(placeholder_fg).with_ellipsis(true);
-            ctx.canvas.draw_text(&self.placeholder, inner, &ph_style);
-            return;
+        let b = self.bounds;
+        if self.style == BoxStyle::Field {
+            ctx.canvas.fill_rounded_rect(b, 10.0, theme.surface_raised);
+            if focused {
+                let edge = Rect::new(b.left + 0.5, b.top + 0.5, b.right - 0.5, b.bottom - 0.5);
+                ctx.canvas.draw_rounded_rect(edge, 9.5, theme.accent, 1.0);
+            }
         }
-
-        let Some(layout) = self.build_layout(fg) else {
+        self.follow_caret(None);
+        let Some(layout) = self.layout() else {
             return;
         };
-        let sel_rects = if focused && sel_lo < sel_hi {
-            layout.selection_rects(sel_lo, sel_hi)
+        let inner = self.text_rect();
+        let scroll = self.scroll_x.get();
+        let (lo, hi) = self.editor.selection();
+        let selected = if focused && lo < hi {
+            layout.selection_rects(lo, hi)
         } else {
             Vec::new()
         };
-        let caret_metrics = layout.caret_rect(caret_pos);
-
-        ctx.canvas.with_clip_rect(inner, |canvas| {
-            canvas.with_transform(
-                Transform2D::translate(inner.left - scroll_x, inner.top),
-                |canvas| {
-                    for r in &sel_rects {
-                        canvas.fill_rounded_rect(*r, 3.0, sel_color);
-                    }
-                    if !self.text.is_empty() {
-                        canvas.draw_text_layout(&layout, 0.0, 0.0, fg, 0.0);
-                    } else if !self.placeholder.is_empty() {
-                        let ph_style = self.text_style(placeholder_fg);
-                        canvas.draw_text(
-                            &self.placeholder,
-                            Rect::from_xywh(0.0, 0.0, inner.width(), inner.height()),
-                            &ph_style,
-                        );
-                    }
-                    if show_caret {
-                        let h = caret_metrics.height.min(inner.height() - 4.0).max(12.0);
-                        let top = caret_metrics.y.max(2.0);
-                        canvas
-                            .fill_rect(Rect::from_xywh(caret_metrics.x, top, 1.5, h), caret_color);
-                    }
-                },
-            );
+        if self.editor.text().is_empty() && !self.hint.is_empty() {
+            let left = if self.style == BoxStyle::QuickAdd {
+                2.0
+            } else {
+                0.0
+            };
+            let at = Rect::new(inner.left + left, inner.top, inner.right, inner.bottom);
+            let style = self.style(theme.text_tertiary).with_ellipsis(true);
+            ctx.canvas.draw_text(&self.hint, at, &style);
+        }
+        let caret = layout.caret_rect(self.editor.caret());
+        let text_color = theme.text_primary;
+        let accent = theme.accent;
+        let show_caret = focused && self.caret_on;
+        let clip = Rect::new(inner.left, inner.top, inner.right + 1.0, inner.bottom);
+        ctx.canvas.with_clip_rect(clip, |canvas| {
+            let shift = Transform2D::translate(inner.left - scroll, inner.top);
+            canvas.with_transform(shift, |canvas| {
+                for r in &selected {
+                    canvas.fill_rect(*r, accent.with_alpha(0.4));
+                }
+                canvas.draw_text_layout(&layout, 0.0, 0.0, text_color, 0.0);
+                if show_caret {
+                    let at = Rect::from_xywh(caret.x, caret.y, CARET_WIDTH, caret.height);
+                    canvas.fill_rect(at, accent);
+                }
+            });
         });
     }
 
@@ -473,22 +453,17 @@ impl Widget for TextBox {
         if !self.enabled {
             return EventResponse::IGNORED;
         }
-        let owner = ctx.window.map(|w| w.hwnd());
         match *event {
-            Event::FocusGained => {
-                self.reset_blink(ctx.window);
-                self.ensure_caret_visible(ctx.window);
-                EventResponse::REPAINT
-            }
+            Event::FocusGained => self.settle(ctx.window, false),
             Event::FocusLost => {
                 self.dragging = false;
-                if let Some(win) = ctx.window {
-                    win.kill_timer(CARET_BLINK_TIMER_ID);
+                if let Some(window) = ctx.window {
+                    window.kill_timer(CARET_BLINK_TIMER_ID);
                 }
                 EventResponse::REPAINT
             }
-            Event::Timer(id) if id == CARET_BLINK_TIMER_ID => {
-                self.caret_visible = !self.caret_visible;
+            Event::Timer(CARET_BLINK_TIMER_ID) => {
+                self.caret_on = !self.caret_on;
                 EventResponse::REPAINT
             }
             Event::MouseDown {
@@ -497,15 +472,10 @@ impl Widget for TextBox {
                 modifiers,
                 ..
             } => {
-                let pos = self.hit_test_x(x);
-                self.caret = pos;
-                if !modifiers.shift {
-                    self.anchor = pos;
-                }
+                let at = self.position_at(x);
+                self.editor.move_to(at, modifiers.shift);
                 self.dragging = true;
-                self.reset_blink(ctx.window);
-                self.ensure_caret_visible(ctx.window);
-                EventResponse::REPAINT
+                self.settle(ctx.window, false)
                     .with_focus(self.id)
                     .with_capture(self.id)
             }
@@ -514,21 +484,29 @@ impl Widget for TextBox {
                 x,
                 ..
             } => {
-                let pos = self.hit_test_x(x);
-                self.select_word_at(pos);
-                self.dragging = false;
-                self.reset_blink(ctx.window);
-                self.ensure_caret_visible(ctx.window);
-                EventResponse::REPAINT.with_focus(self.id)
+                let at = self.position_at(x);
+                self.editor.select_word(at);
+                self.settle(ctx.window, false).with_focus(self.id)
+            }
+            Event::MouseDown {
+                button: MouseButton::Right,
+                x,
+                ..
+            } => {
+                // A right click keeps a selection it lands in.
+                let at = self.position_at(x);
+                let (lo, hi) = self.editor.selection();
+                if at < lo || at > hi {
+                    self.editor.move_to(at, false);
+                }
+                let mut response = self.settle(ctx.window, false).with_focus(self.id);
+                response.clicked = self.menu;
+                response
             }
             Event::MouseMove { x, .. } if self.dragging => {
-                let pos = self.hit_test_x(x);
-                if pos != self.caret {
-                    self.caret = pos;
-                    self.ensure_caret_visible(ctx.window);
-                    return EventResponse::REPAINT;
-                }
-                EventResponse::HANDLED
+                let at = self.position_at(x);
+                self.editor.move_to(at, true);
+                self.settle(ctx.window, false)
             }
             Event::MouseUp {
                 button: MouseButton::Left,
@@ -537,167 +515,14 @@ impl Widget for TextBox {
                 self.dragging = false;
                 EventResponse::REPAINT.with_release_capture()
             }
-            Event::Char(ch) => {
-                if ch.is_control() {
-                    return EventResponse::IGNORED;
-                }
-                let mut buf = [0u8; 4];
-                let s = ch.encode_utf8(&mut buf);
-                if self.insert_str(s) {
-                    self.reset_blink(ctx.window);
-                    self.ensure_caret_visible(ctx.window);
-                    return EventResponse::REPAINT;
-                }
-                EventResponse::HANDLED
+            Event::Char(c) if !c.is_control() => {
+                let mut buffer = [0; 4];
+                let changed = self
+                    .editor
+                    .insert(c.encode_utf8(&mut buffer), Source::Typing);
+                self.settle(ctx.window, changed)
             }
-            Event::KeyDown { vk, modifiers } => {
-                if modifiers.ctrl && !modifiers.alt {
-                    if vk == VK_A.0 as u32 {
-                        self.select_all();
-                        self.ensure_caret_visible(ctx.window);
-                        return EventResponse::REPAINT;
-                    }
-                    if vk == VK_C.0 as u32 {
-                        let sel = self.selected_text().to_owned();
-                        if !sel.is_empty() {
-                            self.clipboard.set_text(owner, &sel);
-                        }
-                        return EventResponse::HANDLED;
-                    }
-                    if vk == VK_X.0 as u32 {
-                        let sel = self.selected_text().to_owned();
-                        if !sel.is_empty() {
-                            self.clipboard.set_text(owner, &sel);
-                            if self.delete_selection() {
-                                self.notify_change();
-                                self.reset_blink(ctx.window);
-                                self.ensure_caret_visible(ctx.window);
-                                return EventResponse::REPAINT;
-                            }
-                        }
-                        return EventResponse::HANDLED;
-                    }
-                    if vk == VK_V.0 as u32 {
-                        if let Some(clip) = self.clipboard.get_text(owner)
-                            && self.insert_str(&clip)
-                        {
-                            self.reset_blink(ctx.window);
-                            self.ensure_caret_visible(ctx.window);
-                            return EventResponse::REPAINT;
-                        }
-                        return EventResponse::HANDLED;
-                    }
-                }
-
-                if vk == VK_LEFT.0 as u32 {
-                    if !modifiers.shift && self.anchor != self.caret {
-                        self.caret = self.selection().0;
-                        self.anchor = self.caret;
-                    } else {
-                        self.caret = if modifiers.ctrl {
-                            self.prev_word_boundary(self.caret)
-                        } else {
-                            self.prev_char_boundary(self.caret)
-                        };
-                        if !modifiers.shift {
-                            self.anchor = self.caret;
-                        }
-                    }
-                    self.reset_blink(ctx.window);
-                    self.ensure_caret_visible(ctx.window);
-                    return EventResponse::REPAINT;
-                }
-                if vk == VK_RIGHT.0 as u32 {
-                    if !modifiers.shift && self.anchor != self.caret {
-                        self.caret = self.selection().1;
-                        self.anchor = self.caret;
-                    } else {
-                        self.caret = if modifiers.ctrl {
-                            self.next_word_boundary(self.caret)
-                        } else {
-                            self.next_char_boundary(self.caret)
-                        };
-                        if !modifiers.shift {
-                            self.anchor = self.caret;
-                        }
-                    }
-                    self.reset_blink(ctx.window);
-                    self.ensure_caret_visible(ctx.window);
-                    return EventResponse::REPAINT;
-                }
-                if vk == VK_HOME.0 as u32 {
-                    self.caret = 0;
-                    if !modifiers.shift {
-                        self.anchor = 0;
-                    }
-                    self.reset_blink(ctx.window);
-                    self.ensure_caret_visible(ctx.window);
-                    return EventResponse::REPAINT;
-                }
-                if vk == VK_END.0 as u32 {
-                    self.caret = self.text.len();
-                    if !modifiers.shift {
-                        self.anchor = self.caret;
-                    }
-                    self.reset_blink(ctx.window);
-                    self.ensure_caret_visible(ctx.window);
-                    return EventResponse::REPAINT;
-                }
-                if vk == VK_BACK.0 as u32 {
-                    let changed = if self.delete_selection() {
-                        true
-                    } else if self.caret > 0 {
-                        let prev = if modifiers.ctrl {
-                            self.prev_word_boundary(self.caret)
-                        } else {
-                            self.prev_char_boundary(self.caret)
-                        };
-                        self.text.replace_range(prev..self.caret, "");
-                        self.caret = prev;
-                        self.anchor = prev;
-                        true
-                    } else {
-                        false
-                    };
-                    if changed {
-                        self.notify_change();
-                        self.reset_blink(ctx.window);
-                        self.ensure_caret_visible(ctx.window);
-                        return EventResponse::REPAINT;
-                    }
-                    return EventResponse::HANDLED;
-                }
-                if vk == VK_DELETE.0 as u32 {
-                    let changed = if self.delete_selection() {
-                        true
-                    } else if self.caret < self.text.len() {
-                        let next = if modifiers.ctrl {
-                            self.next_word_boundary(self.caret)
-                        } else {
-                            self.next_char_boundary(self.caret)
-                        };
-                        self.text.replace_range(self.caret..next, "");
-                        true
-                    } else {
-                        false
-                    };
-                    if changed {
-                        self.notify_change();
-                        self.reset_blink(ctx.window);
-                        self.ensure_caret_visible(ctx.window);
-                        return EventResponse::REPAINT;
-                    }
-                    return EventResponse::HANDLED;
-                }
-                if vk == VK_RETURN.0 as u32 {
-                    let snapshot = self.text.clone();
-                    if let Some(cb) = self.on_submit.as_mut() {
-                        cb(&snapshot);
-                    }
-                    return EventResponse::HANDLED;
-                }
-                EventResponse::IGNORED
-            }
+            Event::KeyDown { vk, modifiers } => self.key(vk, modifiers, ctx),
             _ => EventResponse::IGNORED,
         }
     }
@@ -710,3 +535,6 @@ impl Widget for TextBox {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;
