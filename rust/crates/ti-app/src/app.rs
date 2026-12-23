@@ -12,7 +12,7 @@ use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
 use ti_ui::access::{AccessNode, Action, Role, Tree};
 use ti_ui::anim::{Ease, FRAME_TIMER_MS, Motion};
 use ti_ui::graphics::{Canvas, Color, Rect, Transform2D};
-use ti_ui::popup::{Kind, PopupEvent, Popups, Side, Spec, Surface};
+use ti_ui::popup::{Kind, MenuList, PopupEvent, Popups, Side, Spec, Surface};
 use ti_ui::theme::{ICON_FONTS, Theme};
 use ti_ui::widget::{Event as Input, WidgetId};
 use ti_ui::window::{LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions};
@@ -283,14 +283,31 @@ impl WindowHandler for View {
 
     fn access_action(
         &mut self,
-        _ctx: &WindowContext,
+        ctx: &WindowContext,
         id: WidgetId,
         action: Action,
-        _value: Option<String>,
+        value: Option<String>,
     ) {
-        if id == self.id && action == Action::Click {
-            // SAFETY: posting to our own window.
-            let _ = unsafe { PostMessageW(Some(self.main), WM_ISLAND_CLICK, WPARAM(0), LPARAM(0)) };
+        if id == self.id {
+            if action == Action::Click {
+                self.post(WM_ISLAND_CLICK, 0, 0);
+            }
+            return;
+        }
+        let Ok(mut scene) = self.scene.try_borrow_mut() else {
+            return;
+        };
+        let scene = &mut *scene;
+        let (repaint, acts) =
+            scene
+                .panel
+                .access_action(id, action, value.as_deref(), Some(ctx), &scene.theme);
+        if repaint {
+            ctx.invalidate();
+        }
+        if !acts.is_empty() {
+            scene.acts.extend(acts);
+            self.post(WM_PANEL_ACTS, 0, 0);
         }
     }
 }
@@ -626,9 +643,32 @@ impl App {
                 self.light = light;
                 self.theme();
             }
+            Event::Shake => {
+                self.scene.borrow_mut().panel.shake();
+                self.kick();
+            }
             Event::Face { name, small, ended } => {
+                if small {
+                    let face = if ended {
+                        Some(Reaction::Neutral)
+                    } else {
+                        Reaction::from_name(&name)
+                    };
+                    if let Some(face) = face.filter(|_| self.expanded) {
+                        let reduced = self.motion.reduced;
+                        self.scene.borrow_mut().panel.face.show(
+                            face,
+                            true,
+                            None,
+                            reduced,
+                            Instant::now(),
+                        );
+                        self.kick();
+                    }
+                    return;
+                }
                 // A small face is the one on the panel (phase 3).
-                if small || self.held || self.expanded {
+                if self.held || self.expanded {
                     return;
                 }
                 if ended {
@@ -657,6 +697,17 @@ impl App {
                 let Some(movement) = LifeMove::from_name(&movement) else {
                     return;
                 };
+                if small && self.expanded {
+                    let reduced = self.motion.reduced;
+                    let moved = self.scene.borrow_mut().panel.face.play_life(
+                        movement,
+                        reduced,
+                        Instant::now(),
+                    );
+                    if moved {
+                        self.kick();
+                    }
+                }
                 if !small && !self.held && !self.expanded {
                     let reduced = self.motion.reduced;
                     let moved =
@@ -870,7 +921,17 @@ impl App {
             Act::Settings => self.log("the settings window comes with phase 7"),
             Act::Menu(entries) => self.open_menu(&entries),
             Act::ListDropdown => self.open_list(),
-            Act::EditMenu => {}
+            Act::EditMenu => self.open_edit_menu(),
+            Act::Edit(command) => {
+                let owner = Some(self.window.hwnd());
+                let after = self.scene.borrow_mut().panel.edit(command, owner);
+                if let Some(after) = after {
+                    self.act(after);
+                }
+                self.redraw();
+            }
+            // Turned into commands by the panel.
+            Act::QuickTyped | Act::QuickAdd => {}
         }
         self.drain();
     }
@@ -897,6 +958,16 @@ impl App {
 
     fn open_menu(&mut self, entries: &[Option<crate::panel::acts::Entry>]) {
         let menu = self.scene.borrow_mut().panel.menu(entries);
+        self.open_context(menu);
+    }
+
+    fn open_edit_menu(&mut self) {
+        let owner = Some(self.window.hwnd());
+        let menu = self.scene.borrow_mut().panel.edit_menu(owner);
+        self.open_context(menu);
+    }
+
+    fn open_context(&mut self, menu: MenuList) {
         let mut point = POINT::default();
         // SAFETY: `point` is a valid out pointer.
         let _ = unsafe { GetCursorPos(&mut point) };
@@ -984,6 +1055,11 @@ impl App {
         self.bridge.send(&Command::PanelOpened);
         let height = self.layout_panel();
         place::bring_to_foreground(self.window.hwnd());
+        {
+            let mut scene = self.scene.borrow_mut();
+            let theme = scene.theme;
+            scene.panel.focus_quick_add(&theme);
+        }
         self.scene.borrow_mut().host.animate_to(
             IslandState::Panel,
             f64::from(PANEL_WIDTH),
@@ -1026,8 +1102,9 @@ impl App {
     /// Redraws, and runs the frame timer while something moves.
     fn kick(&mut self) {
         let moving = {
-            let scene = self.scene.borrow();
-            scene.host.needs_frames() || scene.face.needs_frames()
+            let mut scene = self.scene.borrow_mut();
+            let panel = scene.panel.needs_frames();
+            panel || scene.host.needs_frames() || scene.face.needs_frames()
         };
         // SAFETY: a timer on our own window.
         unsafe {
@@ -1053,9 +1130,11 @@ impl App {
             let mut scene = self.scene.borrow_mut();
             let finished = scene.host.tick(now);
             scene.face.tick(now);
+            scene.panel.tick(now);
+            let panel = self.expanded && scene.panel.needs_frames();
             (
                 finished,
-                scene.host.needs_frames() || scene.face.needs_frames(),
+                panel || scene.host.needs_frames() || scene.face.needs_frames(),
                 scene.host.is_animating(),
             )
         };
@@ -1107,6 +1186,10 @@ impl App {
             self.info_pill();
         } else if lower == "panel" {
             self.expand();
+            if let Some(text) = self.options.typed.clone() {
+                self.bridge.send(&Command::NewTitle { text: &text });
+                self.drain();
+            }
         } else {
             self.sleepy = lower == "sleepy";
             self.rest(false);

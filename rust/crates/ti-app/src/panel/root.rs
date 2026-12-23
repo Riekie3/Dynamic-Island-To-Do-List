@@ -10,6 +10,7 @@ use ti_ui::widget::{
 };
 
 use super::acts::{Act, Actions, Part};
+use super::quick::{self, Quick};
 
 pub const WIDTH: f32 = 420.0;
 pub const MAX_HEIGHT: f32 = 550.0;
@@ -31,7 +32,7 @@ pub struct Root {
     pub switcher: Box<dyn Widget>,
     /// Searching hides the switcher.
     pub searching: bool,
-    pub quick: Box<dyn Widget>,
+    pub quick: Quick,
     pub list: Box<dyn Widget>,
     pub footer: Box<dyn Widget>,
     pub outstanding: i32,
@@ -59,6 +60,8 @@ fn title_style(color: ti_ui::graphics::Color) -> TextStyle {
 
 impl Root {
     pub fn new(actions: &mut Actions, menu: Act) -> Self {
+        let text = quick::text_box(actions);
+        let quick = Quick::new(text, actions);
         let search = Act::send(&ti_bridge::Command::StartSearch);
         Self {
             id: WidgetId::next(),
@@ -74,7 +77,7 @@ impl Root {
             ),
             switcher: nothing(),
             searching: false,
-            quick: nothing(),
+            quick,
             list: nothing(),
             footer: nothing(),
             outstanding: 0,
@@ -127,11 +130,10 @@ impl Composite for Root {
         if !self.searching {
             parts.push(self.switcher.as_ref());
         }
-        parts.extend([
-            self.quick.as_ref(),
-            self.list.as_ref(),
-            self.footer.as_ref(),
-        ]);
+        if !self.searching {
+            parts.push(&self.quick);
+        }
+        parts.extend([self.list.as_ref(), self.footer.as_ref()]);
         parts
     }
 
@@ -141,7 +143,9 @@ impl Composite for Root {
         if !self.searching {
             parts.push(self.switcher.as_mut());
         }
-        parts.push(self.quick.as_mut());
+        if !self.searching {
+            parts.push(&mut self.quick);
+        }
         parts.push(self.list.as_mut());
         parts.push(self.footer.as_mut());
         parts
@@ -163,7 +167,10 @@ impl Widget for Root {
         if !self.searching {
             used += 6.0 + self.switcher.measure(tight).height;
         }
-        used += self.quick.measure(tight).height + self.footer.measure(tight).height;
+        if !self.searching {
+            used += self.quick.measure(tight).height;
+        }
+        used += self.footer.measure(tight).height;
         let list = self.list.measure(Constraints {
             max_height: (limit - used).max(0.0),
             ..tight
@@ -194,9 +201,11 @@ impl Widget for Root {
                 .arrange(Rect::from_xywh(left, y + 6.0, INNER, height));
             y += 6.0 + height;
         }
-        let height = self.quick.measure(tight).height;
-        self.quick.arrange(Rect::from_xywh(left, y, INNER, height));
-        y += height;
+        if !self.searching {
+            let height = self.quick.measure(tight).height;
+            self.quick.arrange(Rect::from_xywh(left, y, INNER, height));
+            y += height;
+        }
         let footer = self.footer.measure(tight).height;
         let bottom = bounds.bottom - BOTTOM;
         self.footer

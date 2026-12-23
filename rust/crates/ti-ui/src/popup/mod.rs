@@ -21,10 +21,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::Result;
 
-use crate::access::Tree;
+use crate::access::{Action, Tree};
 use crate::graphics::{Canvas, Rect};
 use crate::theme::Theme;
-use crate::widget::{ActionId, Constraints, Event, Widget, WidgetHost};
+use crate::widget::{ActionId, Constraints, Event, Widget, WidgetHost, WidgetId};
 use crate::window::{
     LayeredWindow, Modifiers, MouseButton, WindowContext, WindowHandler, WindowOptions,
 };
@@ -208,6 +208,24 @@ impl WindowHandler for View {
             nodes,
             scale: self.dpi as f32 / 96.0,
         })
+    }
+
+    fn access_action(
+        &mut self,
+        ctx: &WindowContext,
+        id: WidgetId,
+        action: Action,
+        value: Option<String>,
+    ) {
+        if self
+            .host
+            .access_action(id, action, value.as_deref(), Some(ctx), &self.theme)
+        {
+            ctx.invalidate();
+        }
+        for clicked in self.host.take_clicked() {
+            self.report(PopupEvent::Clicked(clicked.0));
+        }
     }
 
     fn mouse_move(&mut self, ctx: &WindowContext, x: f32, y: f32) {

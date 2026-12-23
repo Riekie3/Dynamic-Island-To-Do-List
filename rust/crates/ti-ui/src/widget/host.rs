@@ -1,8 +1,11 @@
 //! Root widget tree host managing layout, focus, hover, pointer capture,
 //! keyboard Tab cycling, and tooltip timing.
 
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_LEFT, VK_RIGHT, VK_TAB, VK_UP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    VK_A, VK_DELETE, VK_DOWN, VK_LEFT, VK_RIGHT, VK_TAB, VK_UP,
+};
 
+use crate::access::Action;
 use crate::graphics::{Canvas, Rect};
 use crate::theme::Theme;
 use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
@@ -84,6 +87,72 @@ impl WidgetHost {
 
     pub fn tooltip_visible(&self) -> bool {
         self.tooltip_visible
+    }
+
+    /// What a screen reader asks of one element, done the way a user would: a press is a click in its middle,
+    /// new text is typed over the old. True when the window should be repainted.
+    pub fn access_action(
+        &mut self,
+        id: WidgetId,
+        action: Action,
+        value: Option<&str>,
+        window: Option<&WindowContext>,
+        theme: &Theme,
+    ) -> bool {
+        let mut nodes = Vec::new();
+        self.root.access(&mut nodes);
+        let Some(node) = nodes.into_iter().find(|n| n.id == id && n.enabled) else {
+            return false;
+        };
+        let (x, y) = (
+            (node.bounds.left + node.bounds.right) / 2.0,
+            (node.bounds.top + node.bounds.bottom) / 2.0,
+        );
+        let modifiers = Modifiers::default();
+        match action {
+            Action::Click => {
+                let button = MouseButton::Left;
+                let events = [
+                    Event::MouseMove { x, y },
+                    Event::MouseDown {
+                        button,
+                        x,
+                        y,
+                        modifiers,
+                    },
+                    Event::MouseUp {
+                        button,
+                        x,
+                        y,
+                        modifiers,
+                    },
+                ];
+                for event in events {
+                    self.handle_event(event, window, theme);
+                }
+            }
+            Action::Focus => {
+                self.set_focus(Some(id), window, theme);
+            }
+            Action::SetValue => {
+                let Some(value) = value else { return false };
+                self.set_focus(Some(id), window, theme);
+                let select_all = Modifiers {
+                    ctrl: true,
+                    ..modifiers
+                };
+                let key = |vk, modifiers| Event::KeyDown { vk, modifiers };
+                self.handle_event(key(u32::from(VK_A.0), select_all), window, theme);
+                if value.is_empty() {
+                    self.handle_event(key(u32::from(VK_DELETE.0), modifiers), window, theme);
+                }
+                for c in value.chars() {
+                    self.handle_event(Event::Char(c), window, theme);
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// The size the content wants.

@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
+use std::borrow::Cow;
+
 use ti_bridge::Command;
+use ti_ui::controls::EditCommand;
 use ti_ui::widget::ActionId;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +23,11 @@ pub enum Act {
     ListDropdown,
     /// The menu of a text box: cut, copy, paste.
     EditMenu,
+    /// The add box changed, or wants its text added; [`super::PanelView`] puts the text in.
+    QuickTyped,
+    QuickAdd,
+    /// Cut, copy or paste in the add box.
+    Edit(EditCommand),
 }
 
 impl Act {
@@ -30,14 +38,14 @@ impl Act {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub act: Act,
     pub enabled: bool,
 }
 
 pub fn entry(label: &'static str, act: Act) -> Option<Entry> {
     Some(Entry {
-        label,
+        label: label.into(),
         act,
         enabled: true,
     })

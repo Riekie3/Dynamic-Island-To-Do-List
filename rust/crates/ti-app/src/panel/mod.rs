@@ -2,6 +2,7 @@
 //! what the user does comes out as [`Act`]s.
 
 pub mod acts;
+mod quick;
 mod root;
 mod switcher;
 mod widgets;
@@ -9,10 +10,13 @@ mod widgets;
 use std::time::Instant;
 
 use ti_bridge::{Command, Panel};
+use ti_ui::access::Action;
+use ti_ui::controls::EditCommand;
 use ti_ui::graphics::{Canvas, Transform2D};
 use ti_ui::theme::Theme;
-use ti_ui::widget::{Constraints, Event, Widget, WidgetHost};
+use ti_ui::widget::{Constraints, Event, Widget, WidgetHost, WidgetId};
 use ti_ui::window::{CursorKind, WindowContext};
+use windows::Win32::Foundation::HWND;
 
 pub use acts::Act;
 pub use root::{MAX_HEIGHT, WIDTH};
@@ -111,6 +115,63 @@ impl PanelView {
         if chips_changed {
             self.build_switcher(theme);
         }
+        self.build_quick();
+    }
+
+    fn build_quick(&mut self) {
+        let lists = self
+            .data
+            .chips
+            .iter()
+            .filter(|c| !c.built_in)
+            .map(|c| (c.id, c.name.clone()))
+            .collect();
+        let look = quick::Look {
+            quick: &self.data.quick_add,
+            typed_date: self.data.typed_date.as_deref(),
+            lists,
+        };
+        let root: &mut Root = self
+            .host
+            .root_mut()
+            .as_any_mut()
+            .downcast_mut()
+            .expect("the panel's root");
+        root.quick.update(&look, &mut self.actions);
+    }
+
+    /// Puts the keyboard in the add box, as opening the panel does.
+    pub fn focus_quick_add(&mut self, theme: &Theme) {
+        let id = self.root().quick.text.id();
+        self.host.set_focus(Some(id), None, theme);
+    }
+
+    /// The box refused an empty task.
+    pub fn shake(&mut self) {
+        self.root().quick.shake(Instant::now());
+    }
+
+    pub fn needs_frames(&mut self) -> bool {
+        self.face.needs_frames() || self.root().quick.needs_frames()
+    }
+
+    pub fn tick(&mut self, now: Instant) {
+        self.face.tick(now);
+        self.root().quick.tick(now);
+    }
+
+    /// Cut, copy or paste in the add box.
+    pub fn edit_menu(&mut self, owner: Option<HWND>) -> ti_ui::popup::MenuList {
+        self.actions.forget(Part::Popup);
+        let ids = [EditCommand::Cut, EditCommand::Copy, EditCommand::Paste]
+            .map(|c| self.actions.add(Part::Popup, Act::Edit(c)));
+        self.root().quick.text.menu(owner, ids)
+    }
+
+    /// Returns what follows from a change the menu made.
+    pub fn edit(&mut self, command: EditCommand, owner: Option<HWND>) -> Option<Act> {
+        let text = &mut self.root().quick.text;
+        text.command(command, owner).then(|| typed(text.text()))
     }
 
     /// Lays the panel out and says how high it is.
@@ -154,13 +215,40 @@ impl PanelView {
         theme: &Theme,
     ) -> (bool, Vec<Act>) {
         let repaint = self.host.handle_event(event, window, theme);
+        (repaint, self.collect())
+    }
+
+    /// What a screen reader asks of one element of the panel.
+    pub fn access_action(
+        &mut self,
+        id: WidgetId,
+        action: Action,
+        value: Option<&str>,
+        window: Option<&WindowContext>,
+        theme: &Theme,
+    ) -> (bool, Vec<Act>) {
+        let repaint = self.host.access_action(id, action, value, window, theme);
+        (repaint, self.collect())
+    }
+
+    /// The presses since the last call, as acts.
+    fn collect(&mut self) -> Vec<Act> {
         let acts = self
             .host
             .take_clicked()
             .into_iter()
             .filter_map(|c| self.actions.get(c.0).cloned())
-            .collect();
-        (repaint, acts)
+            .collect::<Vec<_>>();
+        // The text goes along as it is now.
+        acts.into_iter()
+            .map(|act| match act {
+                Act::QuickTyped => typed(self.root().quick.text.text()),
+                Act::QuickAdd => Act::send(&Command::Add {
+                    text: self.root().quick.text.text(),
+                }),
+                other => other,
+            })
+            .collect()
     }
 
     pub fn cursor_at(&self, x: f32, y: f32) -> CursorKind {
@@ -193,7 +281,7 @@ impl PanelView {
         ti_ui::popup::MenuList::new(entries.iter().map(|e| {
             e.as_ref().map(|e| {
                 let id = actions.add(Part::Popup, e.act.clone());
-                ti_ui::popup::MenuEntry::new(id, e.label).enabled_if(e.enabled)
+                ti_ui::popup::MenuEntry::new(id, e.label.clone()).enabled_if(e.enabled)
             })
         }))
     }
@@ -206,6 +294,10 @@ impl PanelView {
     pub fn access(&self, out: &mut Vec<ti_ui::access::AccessNode>) {
         self.host.root().access(out);
     }
+}
+
+fn typed(text: &str) -> Act {
+    Act::send(&Command::NewTitle { text })
 }
 
 fn same_chip(a: &ti_bridge::Chip, b: &ti_bridge::Chip) -> bool {

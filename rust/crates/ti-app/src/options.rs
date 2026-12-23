@@ -12,6 +12,8 @@ pub struct Options {
     pub filter: Option<String>,
     pub companion: Option<String>,
     pub snap: Option<String>,
+    /// Dev only, for pictures: words already typed in the add box of the panel.
+    pub typed: Option<String>,
     pub snap_delay_ms: Option<u32>,
     pub settings: Option<String>,
     pub snap_settings: Option<String>,
@@ -45,6 +47,7 @@ impl Options {
                 "--theme" => o.theme = args.next(),
                 "--filter" => o.filter = args.next(),
                 "--snap" => o.snap = args.next(),
+                "--type" => o.typed = args.next(),
                 "--snap-delay" => {
                     o.snap_delay_ms = number(args.next()).and_then(|n| u32::try_from(n).ok());
                 }

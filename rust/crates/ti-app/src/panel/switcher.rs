@@ -33,7 +33,7 @@ fn menu_of(chip: &Chip, drop_down: bool) -> Vec<Option<Entry>> {
     let moved = |label, direction, enabled| {
         let act = Act::send(&Command::MoveList { id, direction });
         Some(Entry {
-            label,
+            label: std::borrow::Cow::Borrowed(label),
             act,
             enabled,
         })
