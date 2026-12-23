@@ -1,5 +1,6 @@
 # R4.7: dragging rows and list chips, by mouse messages posted to the program's own window, so the real mouse is
-# never moved. Temporary data folder; stops only the program it started. -Shot saves a picture in mid-drag.
+# never moved. While a drag runs the program also hears the real mouse, so the check stops with exit code 2 when that
+# was moved meanwhile: leave the mouse alone for 15 seconds. Temporary data folder; stops only the program it started. -Shot saves a picture in mid-drag.
 param([switch]$Shot)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -12,6 +13,7 @@ $db = Join-Path $data 'Data\taskisland.db'
 $auto = [Windows.Automation.AutomationElement]
 $scope = [Windows.Automation.TreeScope]
 $failed = 0
+$disturbed = $false
 $script:p = $null
 function Check([string]$what, [bool]$ok, [string]$detail = '') {
     if ($ok) { "  ok   $what" } else { "  FAIL $what $detail"; $script:failed++ }
@@ -62,6 +64,8 @@ Add-Type -Namespace Ti -Name Drag -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
 public struct RECT { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+public struct POINT { public int X, Y; }
 '@
 [void][Ti.Drag]::SetProcessDPIAware()
 $script:hwnd = [IntPtr]::Zero
@@ -76,7 +80,9 @@ function Post([int]$msg, [int]$keys, [int]$x, [int]$y) {
     [void][Ti.Drag]::PostMessage((Window), $msg, [IntPtr]$keys, $l)
     Start-Sleep -Milliseconds 40
 }
+function Mouse { $p = New-Object Ti.Drag+POINT; [void][Ti.Drag]::GetCursorPos([ref]$p); "$($p.X),$($p.Y)" }
 function Drag([int]$fromX, [int]$fromY, [int]$toX, [int]$toY, [string]$picture = '', [switch]$Escape) {
+    $mouse = Mouse
     Post 0x200 0 $fromX $fromY
     Post 0x201 1 $fromX $fromY
     foreach ($i in 1..10) { Post 0x200 1 ([int]($fromX + ($toX - $fromX) * $i / 10)) ([int]($fromY + ($toY - $fromY) * $i / 10)) }
@@ -91,6 +97,7 @@ function Drag([int]$fromX, [int]$fromY, [int]$toX, [int]$toY, [string]$picture =
     }
     if ($Escape) { [void][Ti.Drag]::PostMessage((Window), 0x100, [IntPtr]0x1B, [IntPtr]1); Start-Sleep -Milliseconds 200 }
     Post 0x202 0 $toX $toY
+    if ((Mouse) -ne $mouse) { $script:disturbed = $true; throw 'the real mouse was moved during a drag: nothing is proved, run it again' }
     Start-Sleep -Milliseconds 900
 }
 function Box([string]$name, [string]$type) {
@@ -136,6 +143,10 @@ try {
     $after = ListOrder
     Check 'dragging a list chip in front saves the new order' ($before -eq 'Personal+Office Work' -and $after -eq 'Office Work+Personal') "$before -> $after"
     Check 'the drag did not count as a click on All' ((Rows) -notlike '*Buy milk*') (Rows)
+} catch {
+    if (-not $disturbed) { throw }
+    "$_"
+    exit 2
 } finally {
     Stop-App
     Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue

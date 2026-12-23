@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: Midway check (Opus review). waiting-for-owner**
+**Next: session 11 (R5.1 to R5.4), when the owner starts it**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,9 +10,13 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 10 done. Reports: `docs/rust/GATE-A.md` and `docs/rust/MIDWAY.md`; both Opus reviews are open. Next is
-session 11 (R5.1 to R5.4) after the review. The panel opens only with `--demo` options or a screen reader so far.
-Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says why" can fail by chance.
+Sessions 1 to 10 done and reviewed by Opus (Gate A and Midway); every finding is fixed, see "After the review" in
+`docs/rust/MIDWAY.md`. Next is session 11 (R5.1 to R5.4).
+- `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
+  more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
+  borrowed while the brain works. Check with `tools/dialog-check.ps1`.
+- `ti-app` has `forbid(unsafe_code)`: calls into Windows go into `ti-win` (`desktop.rs`, `message_window.rs`).
+- A picture is only drawn when something visible changed: a new animated part must report it (`take_changed`).
 
 ## Status
 
@@ -36,7 +40,7 @@ Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says w
 | 5 | R2.6 | Position and styles | done | `island::place` (styles, the brain's answer); `tools\compare-place.ps1`: top middle, left edge, bottom edge and free give the same log line as the C# app. The brain's `place` answer gained `bottom_anchored` and `compact_centre` |
 | 5 | R2.7 | Start, log, pictures | done | 18 pictures (mini, info, sleepy, no-mascot, 12 faces) within 3/255 away from edges (tools/flat-diff.py, worst 3); normal run, second start, missing-DLL box checked. Found and fixed: a crash at process exit (shared D2D factory released too late) |
 | 5 | R2.8 | Screen-reader base | done | ti_ui::access (AccessKit); tools/uia-check.ps1: window and island found by name, pressing it opens the panel |
-| 5 | **Gate A** | Report, then stop | waiting-for-owner | `docs/rust/GATE-A.md`; click-through, frames, 50 openings pass; CPU at rest and growth after 200 openings over target. Owner said to carry on to session 10 |
+| 5 | **Gate A** | Report, then stop | done | Reviewed 2026-12-24, findings fixed. `docs/rust/GATE-A.md`; click-through, frames, 50 openings pass; CPU at rest and growth after 200 openings over target. Owner said to carry on to session 10 |
 | 6 | R3.1 | Buttons and chips | done | controls/button.rs: Button (17 styles), RoundCheck, PriorityChip, draw_ring, Clicked; per-style size/colour tests |
 | 6 | R3.2 | Keyboard focus | done | Tab order with wrap, arrows in radio groups, Show wrapper for hidden widgets, focus moves to a neighbour, ring after keys only; 5 tests |
 | 6 | R3.3 | Text box | done | new edit.rs (rules) + TextBox (QuickAdd, Field); 7 tests with aé👨‍👩‍👧买; the right-click menu pop-up itself comes with R3.7; IME uses the Windows composition window: needs-owner-check |
@@ -53,7 +57,7 @@ Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says w
 | 9 | R4.6 | Cards | partly | panel/cards.rs (list editor, delete list, clear completed, This week), list menus with "..." in the drop-down. old week script passes all; listswitcher passes all but Ctrl+1/Ctrl+0 (R4.8) with the list style set in the database (no Settings window yet). Pictures newlist, clear completed, This week match; delete list card not comparable (old demo does not open it) |
 | 10 | R4.7 | ★ Drag and drop | partly | panel/drag.rs + drag_view.rs. 7 unit tests; tools/drag-check.ps1 drags rows and chips in the running app by posted mouse messages (real mouse not moved) and passes; mid-drag pictures looked at. chipdrag/rowdrag NOT run (they move the real mouse and need the owner OK). The copy is drawn inside the panel (cut at its edge; no separate pop-up), appears without the pull-out bounce and vanishes without fading; scrolling near the list end not tried with a long list |
 | 10 | R4.8 | Keys and names | partly | panel/keys.rs. tools/names-check.ps1: no missing name for panel, steps, menus, clear-completed, This week; 23 differences left (see MIDWAY.md). Keyboard only, checked by tools/keys-check.ps1: add = type in the box, Enter; tick = Tab to the task, Space; edit = F2, type, Enter; reorder = Alt+Up / Alt+Down; delete = Delete; undo = Tab to Undo, Space. Ctrl+F search, Ctrl+D Today, Ctrl+0..9 and Ctrl+Tab lists, Esc closes one thing at a time |
-| 10 | **Midway check** | Report, then stop | waiting-for-owner | `docs/rust/MIDWAY.md` |
+| 10 | **Midway check** | Report, then stop | done | Reviewed 2026-12-24, findings fixed. `docs/rust/MIDWAY.md`, "After the review" |
 | 11 | R5.1 | Reactions | todo | |
 | 11 | R5.2 | Mouse | todo | |
 | 11 | R5.3 | ★ Open and close | todo | |
@@ -81,6 +85,12 @@ Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says w
 
 (step, what, why)
 
+- Review: Windows' light/dark setting and accent colour are followed while the program runs, as the C# app does. No step
+  of the guide mentions it; built with the review fixes (`App.WindowsPreferenceChanged` in `brain/Compat.cs`).
+- Review: near the end of the list or the chip row a drag scrolls 600 and 400 DIPs a second. C# moves 12 and 8 each time
+  Windows reports the pointer, so its speed depends on the mouse; the ratio is kept.
+- Review: Esc and a removed row: C# loses the keyboard when the focused row goes; here the next one gets it, so Esc still
+  empties the add box first.
 - R1.6: About-page links and the update page are opened by the linked C# code itself (`Process.Start`), as in the app. No test calls it with a real link.
 - R1.5: "a reminder for a task due in 2 s" is tested with a task due in the current minute: due times have no seconds.
 - R1.3 and R1.4 are one commit: the panel scenarios of R1.3 need the commands of R1.4.
@@ -111,3 +121,5 @@ Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says w
 |---|---|---|---|---|---|---|
 | 2026-12-23 | bridge example, no drawing | 8.4 | 23 | | | 8.4 |
 | 2026-12-23 | Gate A, Release, empty panel | 15.4 | 37 | 1.8 to 4.6 | 150 | 10.6 |
+| 2026-12-24 | After the review (C# beside it: 0.55 to 0.64) | | | 0.64 to 0.73 | | |
+| 2026-12-24 | After the review, `gate-a.ps1` | 13.9 | 35.8 | 0.83 | 238 | 11.1 |
