@@ -7,7 +7,16 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 
 use crate::harness::{Ctx, Scenario, current_bridge};
 
-pub const SCENARIOS: &[Scenario] = &[("basics", basics), ("robustness", robustness)];
+pub const SCENARIOS: &[Scenario] = &[
+    ("basics", basics),
+    ("robustness", robustness),
+    ("first_start", first_start),
+    ("_second_start", second_start),
+    ("upgrade", upgrade),
+    ("damaged", damaged),
+    ("damaged_exit", damaged_exit),
+    ("_log_start", log_start),
+];
 
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
 
@@ -170,4 +179,141 @@ fn robustness(c: &mut Ctx) {
         "1,000 wakes from another thread lose nothing",
         c.seen(|e| matches!(e, Event::Woke { count: 1000 })),
     );
+}
+
+/// The 1.1.0 test database of the C# tests (schema 2).
+fn fixture() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(r"..\..\..\tests\TaskIsland.Data.Tests\Fixtures\taskisland-1.1.0.db")
+}
+
+fn files_in(dir: &std::path::Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+fn first_start(c: &mut Ctx) {
+    c.start();
+    c.check(
+        "the database is made",
+        c.root.join(r"Data\taskisland.db").exists(),
+    );
+    c.check(
+        "first run is recorded",
+        c.log_text().contains("first run completed"),
+    );
+    c.check("the start is logged", c.log_text().contains("INFO started"));
+    c.check(
+        "the default settings start collapsed",
+        !c.seen(|e| matches!(e, Event::Open)),
+    );
+    let backed_up = c.wait_for(Duration::from_secs(5), |c| {
+        c.log_text().contains("daily backup written")
+    });
+    c.check("the daily backup is written", backed_up);
+    let opens = |c: &Ctx| c.events.iter().filter(|e| matches!(e, Event::Open)).count();
+    let before = opens(c);
+    let second = c.other_process("_second_start");
+    c.check("a second start says another one is running", second);
+    let asked = c.wait_for(Duration::from_secs(5), |c| opens(c) > before);
+    c.check("and the first one is asked to open", asked);
+}
+
+fn second_start(c: &mut Ctx) {
+    let started = c.start();
+    c.check("second start gives 2", started == Start::AlreadyRunning);
+}
+
+fn upgrade(c: &mut Ctx) {
+    std::fs::create_dir_all(c.root.join("Data")).expect("data folder");
+    std::fs::copy(fixture(), c.root.join(r"Data\taskisland.db"))
+        .expect("copy of the 1.1.0 database");
+    let started = c.start();
+    c.check("the 1.1.0 database opens", started == Start::Running);
+    c.check(
+        "a safety copy was made before the upgrade",
+        files_in(&c.root.join("Backups"))
+            .iter()
+            .any(|f| f.starts_with("pre-upgrade-v2-")),
+    );
+    c.check(
+        "the safety copy is logged",
+        c.log_text()
+            .contains("safety copy before the upgrade from schema 2"),
+    );
+    c.check("its tasks are shown", !c.panel.rows.is_empty());
+}
+
+fn damage(c: &Ctx) {
+    std::fs::create_dir_all(c.root.join("Data")).expect("data folder");
+    std::fs::write(
+        c.root.join(r"Data\taskisland.db"),
+        "this is not a database, only text".repeat(100),
+    )
+    .expect("damaged file");
+}
+
+fn damaged(c: &mut Ctx) {
+    damage(c);
+    let backup = c.root.join("a-good-backup.db");
+    std::fs::copy(fixture(), &backup).expect("a backup to restore");
+    let chosen = backup.to_string_lossy().into_owned();
+    c.on_ask(|q| {
+        assert!(matches!(q, Ask::StartFailure { .. }), "{q:?}");
+        Answer::Startup {
+            choice: "restore".into(),
+        }
+    });
+    c.on_ask(move |q| {
+        assert!(matches!(q, Ask::OpenFile(_)), "{q:?}");
+        Answer::File { path: Some(chosen) }
+    });
+    c.on_ask(|_| Answer::Ok { ok: true });
+    let started = c.start();
+    c.check(
+        "a damaged database asks, and restore goes on",
+        started == Start::Running,
+    );
+    c.check(
+        "the user is told",
+        c.asked()
+            .iter()
+            .any(|a| matches!(a, Ask::StartInfo { error: false, .. })),
+    );
+    let kept = files_in(&c.root.join("Backups"));
+    c.check(
+        "the broken file is kept",
+        kept.iter()
+            .any(|f| f.contains("broken") || f.contains("unreadable")),
+    );
+    c.check("the restored tasks are shown", !c.panel.rows.is_empty());
+}
+
+fn damaged_exit(c: &mut Ctx) {
+    damage(c);
+    c.on_ask(|_| Answer::Startup {
+        choice: "exit".into(),
+    });
+    let started = c.start();
+    c.check("choosing Exit ends the start", started == Start::Failed);
+    c.check(
+        "the logic asks to exit",
+        c.seen(|e| matches!(e, Event::Exit { code: 1 })),
+    );
+    c.check(
+        "the damaged file is untouched",
+        std::fs::read_to_string(c.root.join(r"Data\taskisland.db"))
+            .is_ok_and(|t| t.starts_with("this is not")),
+    );
+}
+
+/// For `tools\compare-logs.ps1`: a plain start like the Run key's, so the log can be compared with the C# app's.
+fn log_start(c: &mut Ctx) {
+    c.start_with(serde_json::json!({ "startup": true, "debug": {} }));
+    c.run_for(Duration::from_millis(1500));
 }

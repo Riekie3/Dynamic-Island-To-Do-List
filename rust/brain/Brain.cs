@@ -21,67 +21,31 @@ public sealed partial class Brain
 {
     private readonly Dictionary<int, TaskCompletionSource> _leaving = [];
     private IslandViewModel _vm = null!;
-    private SettingsViewModel _settingsVm = null!;
+    private SettingsViewModel? _settingsVm;
     private IslandWindow _window = null!;
     private int _leaveToken;
     private bool _dirty;
 
-    public async Task StartAsync(JsonNode options)
-    {
-        try
-        {
-            var paths = new AppPaths(options["root"]!.GetValue<string>());
-            TaskIsland.App.App.TestRoot = true;
-            TaskIsland.App.Assembly.Version = options["version"]!.GetValue<string>(); // before UpdateService is made
-            FileLogger.Init(paths.LogsDir);
-            var clock = new SystemClock();
-            var db = new Database(paths);
-            var backup = new BackupService(db, clock);
-            db.BeforeUpgrade = from => backup.BackupBeforeUpgradeAsync(from);
-            await db.InitializeAsync();
-            var store = new SqliteSettingsStore(db);
-            var settings = await store.LoadAsync();
-            var tasks = new SqliteTaskRepository(db, clock);
-            var lists = new SqliteTodoListRepository(db, clock);
-            // Without this the scenario has no animations on a PC where Windows' own animation effects are off.
-            if (options["full_motion"]?.GetValue<bool>() == true) settings.FollowWindowsAnimations = false;
-            var motion = new MotionPolicy(settings.AnimationsEnabled) { FollowWindowsAnimations = settings.FollowWindowsAnimations };
-            var director = new ReactionDirector(settings, motion, startupLaunch: true);
-            var focus = new FocusService(store, settings, clock, new SqliteActivityLog(db));
-            var updates = new UpdateService(store, settings, clock);
-            var reminders = new ReminderService(tasks, settings, clock);
-            _vm = new IslandViewModel(tasks, lists, store, settings, clock, backup, director, new SqliteActivityLog(db), focus, updates);
-            _window = new IslandWindow((IntPtr)options["hwnd"]!.GetValue<long>());
-            var recovery = new RecoveryCoordinator(_window, settings, director, reminders, _vm, backup, store, new TrayIconService(),
-                new IslandPositioner(settings), focus);
-            var applier = new SettingsApplier(settings, store, _window, recovery, reminders, director, motion, _vm);
+    private SettingsViewModel SettingsVm => _settingsVm ??= new SettingsViewModel(_settings, _applier, _vm, _tasks, _lists, _store, _backup,
+        new DataMaintenanceService(_db, _backup), new ImportService(_tasks, _lists, _store), _paths, _clock, _updates, _focus);
 
-            _vm.PropertyChanged += (_, _) => _dirty = true;
-            _vm.Tasks.CollectionChanged += (_, e) =>
-            {
-                _dirty = true;
-                foreach (TaskItemViewModel row in e.NewItems ?? Array.Empty<object>())
-                {
-                    row.PropertyChanged += (_, _) => _dirty = true;
-                    row.LeaveHandler = kind => LeaveAsync(row, kind);
-                }
-            };
-            director.ReactionStarted += (reaction, _) => Host.Send(new JsonObject { ["ev"] = "face", ["name"] = reaction.ToString() }.ToJsonString());
-            await _vm.InitializeAsync();
-            // After the lists are loaded. The real app makes it when the Settings window opens and drops it when that closes.
-            _settingsVm = new SettingsViewModel(settings, applier, _vm, tasks, lists, store, backup, new DataMaintenanceService(db, backup),
-                new ImportService(tasks, lists, store), paths, clock, updates, focus);
-            director.Start();
-            recovery.Attach();
-            Host.Send("""{"ev":"ready"}""");
-            Flush();
-        }
-        catch (Exception ex)
+    /// <summary>Subscribes before the first load, so no row is missed.</summary>
+    private void HookPanel()
+    {
+        _vm.PropertyChanged += (_, _) => _dirty = true;
+        _vm.Tasks.CollectionChanged += (_, e) =>
         {
-            FileLogger.Crash("start-up failed", ex);
-            Host.Send(new JsonObject { ["ev"] = "start_failed", ["text"] = ex.Message }.ToJsonString());
-        }
+            _dirty = true;
+            foreach (TaskItemViewModel row in e.NewItems ?? Array.Empty<object>())
+            {
+                row.PropertyChanged += (_, _) => _dirty = true;
+                row.LeaveHandler = kind => LeaveAsync(row, kind);
+            }
+        };
     }
+
+    private void HookIsland() =>
+        _director.ReactionStarted += (reaction, _) => Send(new JsonObject { ["ev"] = "face", ["name"] = reaction.ToString() });
 
     /// <summary>The logic waits until the row has slid away. Rust answers with "leave_done"; if it does not, go on after a second.</summary>
     private Task LeaveAsync(TaskItemViewModel row, RowLeave kind)
@@ -103,8 +67,10 @@ public sealed partial class Brain
             case "delete": Row().DeleteCommand.Execute(null); break;
             case "undo": _vm.UndoCommand.Execute(null); break;
             case "leave_done": if (_leaving.Remove(c["token"]!.GetValue<int>(), out var t)) t.TrySetResult(); break;
-            case "export": _settingsVm.ExportJsonCommand.Execute(null); break;
-            case "new_list": _settingsVm.NewListCommand.Execute(null); break;
+            case "export": SettingsVm.ExportJsonCommand.Execute(null); break;
+            case "new_list": SettingsVm.NewListCommand.Execute(null); break;
+            case "alert_action": _window.RunAlertAction(c["index"]!.GetValue<int>()); break;
+            case "notify_clicked": _tray.Clicked(); break;
             case "log": FileLogger.Warn(c["text"]!.GetValue<string>()); break;
 #if DEBUG
             case "test_wake": TestWake(c["count"]!.GetValue<int>()); break;
@@ -115,7 +81,7 @@ public sealed partial class Brain
 
     public JsonNode Answer(JsonNode q) => q["q"]!.GetValue<string>() switch
     {
-        "version" => new JsonObject { ["version"] = _settingsVm.AppVersion },
+        "version" => new JsonObject { ["version"] = SettingsVm.AppVersion },
         "list_name" => new JsonObject { ["error"] = DialogWindow.NameCheck?.Invoke(q["name"]!.GetValue<string>()) },
         var other => throw new ArgumentException($"Unknown question {other}"),
     };

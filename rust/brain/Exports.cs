@@ -20,19 +20,24 @@ namespace TaskIsland.Brain;
 public static unsafe class Exports
 {
     private static Brain? _brain;
+    /// <summary>Shows "something went wrong" in the panel.</summary>
+    internal static Action? UnexpectedError;
     internal static IntPtr NoticeWindow;
 
+    /// <summary>Returns 0 = goes on, 1 = failed or the user chose Exit, 2 = another TaskIsland was asked to open.</summary>
     [UnmanagedCallersOnly(EntryPoint = "ti_init", CallConvs = [typeof(CallConvCdecl)])]
     public static int Init(HostTable* table, byte* json, int length)
     {
         Host.Attach(*table);
-        return Guard(() =>
+        int result = Brain.Failed;
+        Guard(() =>
         {
             var options = Parse(json, length);
             NoticeWindow = (IntPtr)options["notice_hwnd"]!.GetValue<long>();
             _brain = new Brain();
-            _ = _brain.StartAsync(options);
-        }) ? 0 : 1;
+            result = _brain.Start(options);
+        });
+        return result;
     }
 
     /// <summary>One command. Its results arrive as events, now or later.</summary>
@@ -82,8 +87,10 @@ public static unsafe class Exports
         try { action(); return true; }
         catch (Exception ex)
         {
-            FileLogger.Error("unexpected error", ex);
+            FileLogger.Crash("unhandled exception on the UI thread", ex);
             Host.Send(new JsonObject { ["ev"] = "error", ["text"] = ex.Message }.ToJsonString());
+            try { UnexpectedError?.Invoke(); }
+            catch (Exception second) { FileLogger.Error("could not show the error notice", second); }
             return false;
         }
     }

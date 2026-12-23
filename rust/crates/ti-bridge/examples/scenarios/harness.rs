@@ -164,6 +164,27 @@ impl Ctx {
         self.panel.rows.iter().map(|r| r.title.clone()).collect()
     }
 
+    /// Another scenario on the same data folder, as a second process, while this one keeps pumping. True when it passed.
+    pub fn other_process(&mut self, scenario: &str) -> bool {
+        let exe = std::env::current_exe().expect("own path");
+        let mut child = std::process::Command::new(exe)
+            .arg(scenario)
+            .arg(&self.root)
+            .spawn()
+            .expect("the second process starts");
+        let start = Instant::now();
+        loop {
+            if let Some(status) = child.try_wait().expect("the second process can be asked") {
+                return status.success();
+            }
+            if start.elapsed() > Duration::from_secs(20) {
+                let _ = child.kill(); // our own child, by its handle
+                return false;
+            }
+            self.run_for(Duration::from_millis(50));
+        }
+    }
+
     pub fn log_text(&self) -> String {
         let Ok(dir) = std::fs::read_dir(self.root.join("Logs")) else {
             return String::new();
@@ -290,6 +311,8 @@ pub fn main(scenarios: &[Scenario]) {
             let child = std::process::Command::new(&exe)
                 .arg(name)
                 .arg(folder.path())
+                // Start with Windows is written to a test key, never the real Run key.
+                .env("TASKISLAND_RUNKEY", r"Software\TaskIsland-Test\Scenarios")
                 .stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::piped())
                 .spawn()

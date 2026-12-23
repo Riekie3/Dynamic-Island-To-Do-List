@@ -230,10 +230,45 @@ namespace TaskIsland.App
     public sealed class App : System.Windows.Application
     {
         public static bool TestRoot { get; set; }
-        public void ApplyTheme(TaskIsland.Core.Models.ThemeMode _) => ApplyAppearance();
-        /// <summary>Theme, accent or row size changed: Rust reads them from the settings and draws again.</summary>
-        public void ApplyAppearance() => Host.Send(new JsonObject { ["ev"] = "appearance" }.ToJsonString());
+        public TaskIsland.Core.Models.AppSettings? Settings { get; set; }
+
+        /// <summary>The light theme is in use (also resolves "System").</summary>
+        public bool IsLightTheme { get; private set; }
+
+        public void ApplyTheme(TaskIsland.Core.Models.ThemeMode mode)
+        {
+            IsLightTheme = mode == TaskIsland.Core.Models.ThemeMode.Light
+                || (mode == TaskIsland.Core.Models.ThemeMode.System && WindowsUsesLightTheme());
+            var accent = Settings?.AccentSource ?? TaskIsland.Core.Models.AccentSource.Default;
+            Logging.FileLogger.Info($"theme applied: {(IsLightTheme ? "Light" : "Dark")} (setting {mode}), accent {accent}");
+            Appearance();
+        }
+
+        /// <summary>Accent source or row size changed: Rust reads them from the event and draws again.</summary>
+        public void ApplyAppearance()
+        {
+            if (Settings is not { } s) return;
+            Logging.FileLogger.Info($"appearance applied: density {s.Density}, accent {s.AccentSource}");
+            Appearance();
+        }
+
+        private void Appearance() =>
+            Host.Send(new JsonObject { ["ev"] = "appearance", ["light"] = IsLightTheme }.ToJsonString());
+
         public static void OpenFolder(string folder) => Host.Send(new JsonObject { ["ev"] = "open_folder", ["path"] = folder }.ToJsonString());
+
+        private static bool WindowsUsesLightTheme()
+        {
+            try
+            {
+                using var key = global::Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                return key?.GetValue("AppsUseLightTheme") is int v && v != 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 
     /// <summary>
@@ -263,6 +298,16 @@ namespace TaskIsland.App.Services
 {
     public sealed class TrayIconService
     {
+        private Action? _onClick;
+
+        public void ShowBalloon(TaskIsland.Core.Services.ReminderNotice notice, Action onClick)
+        {
+            _onClick = onClick;
+            Host.Send(new JsonObject { ["ev"] = "notify", ["title"] = notice.Title, ["text"] = notice.Text }.ToJsonString());
+        }
+
+        public void Clicked() => _onClick?.Invoke();
+
         public void EnsureVisible(bool force) => Host.Send(new JsonObject { ["ev"] = "tray", ["force"] = force }.ToJsonString());
     }
 }
@@ -281,6 +326,37 @@ namespace TaskIsland.App.Views
         public bool IsUserHidden { get; set; }
         public bool IsFullScreenHidden { get; set; }
 
+        private IReadOnlyList<PillAction> _alertActions = [];
+
+        public sealed record PillAction(string Text, string Name, Func<Task> Run, bool Primary = false);
+
+        /// <summary>A queued reminder pill that is now said by the panel instead. Rust raises it in step R5.4.</summary>
+        public event Action<TaskIsland.Core.Services.ReminderNotice, IReadOnlyList<PillAction>>? AlertHandedToPanel;
+
+        /// <summary>Offers the reminder to the island as a pill. The answer comes from Rust's window state, at once.</summary>
+        public bool ShowReminderAlert(TaskIsland.Core.Services.ReminderNotice notice, IReadOnlyList<PillAction>? actions = null)
+        {
+            var buttons = new JsonArray();
+            foreach (var a in actions ?? [])
+                buttons.Add((JsonNode)new JsonObject { ["text"] = a.Text, ["name"] = a.Name, ["primary"] = a.Primary });
+            var answer = Host.Ask(new JsonObject
+            {
+                ["ask"] = "alert", ["title"] = notice.Title, ["text"] = notice.PillText, ["list"] = notice.ListId,
+                ["early"] = notice.Early, ["buttons"] = buttons,
+            });
+            if (answer["shown"]?.GetValue<bool>() != true) return false;
+            _alertActions = actions ?? [];
+            return true;
+        }
+
+        public void RunAlertAction(int index)
+        {
+            if (index >= 0 && index < _alertActions.Count) _ = _alertActions[index].Run();
+            else Logging.FileLogger.Warn($"no reminder button {index}");
+        }
+
+        public void PulseReminder() => Do("pulse");
+        public void OpenFromOutside() => Host.Send(new JsonObject { ["ev"] = "open" }.ToJsonString());
         public void Toggle() => Do("toggle");
         public void Collapse() => Do("collapse");
         public void AutoShow() => Do("auto_show");

@@ -23,6 +23,12 @@ pub enum Command<'a> {
     },
     Export,
     NewList,
+    /// A button on the reminder pill, by its position.
+    AlertAction {
+        index: i32,
+    },
+    /// The tray balloon was clicked.
+    NotifyClicked,
     /// Writes a warning into the brain's log file, the only log.
     Log {
         text: &'a str,
@@ -64,7 +70,24 @@ pub enum Event {
     Face {
         name: String,
     },
-    Appearance,
+    Appearance {
+        light: bool,
+    },
+    /// Open the panel (a second start, a clicked balloon, a start without `--startup`).
+    Open,
+    /// The logic ends the program.
+    Exit {
+        code: i32,
+    },
+    /// The settings window is wanted, on this page.
+    OpenSettings {
+        page: String,
+    },
+    /// A tray balloon.
+    Notify {
+        title: String,
+        text: String,
+    },
     OpenFolder {
         path: String,
     },
@@ -131,6 +154,32 @@ pub enum Ask {
         count: i32,
         lists: Vec<ListRef>,
     },
+    /// The database cannot be opened at start-up.
+    StartFailure {
+        details: String,
+    },
+    /// What came of a restore at start-up.
+    StartInfo {
+        heading: String,
+        text: String,
+        error: bool,
+    },
+    /// Show this reminder as a pill? Answer from the window state at once, without a message loop.
+    Alert {
+        title: String,
+        text: String,
+        list: Option<i64>,
+        early: bool,
+        buttons: Vec<PillButton>,
+    },
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct PillButton {
+    pub text: String,
+    /// Its name for screen readers.
+    pub name: String,
+    pub primary: bool,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -178,6 +227,13 @@ pub enum Answer {
     DeleteList {
         ok: bool,
         move_to: Option<i64>,
+    },
+    /// `open_folder`, `restore` or `exit`.
+    Startup {
+        choice: String,
+    },
+    Alert {
+        shown: bool,
     },
 }
 
