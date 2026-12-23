@@ -76,6 +76,9 @@ impl App {
             if force {
                 icon.recreate();
                 self.log("tray icon added again");
+            } else if !icon.added() {
+                // The taskbar was not there yet (early at sign-in, or just after a wake).
+                icon.recreate();
             }
             self.update_tray();
             return;

@@ -150,6 +150,18 @@ try {
     Check 'Collapse closes it' (-not (Open))
     Check 'the log names what was done' ((Log) -match 'notch hidden by the user' -and (Log) -match 'visibility resumed')
 
+    # The shortcut, and lock and unlock, as Windows tells them to the program.
+    function Tell([int]$m, [int]$w) { [void][Ti.Win]::PostMessage((Of 'TaskIsland.Main'), $m, [IntPtr]$w, [IntPtr]::Zero); Start-Sleep -Milliseconds 1200 }
+    Tell 0x312 0x7A01
+    Check 'the shortcut opens the panel' (Open)
+    Tell 0x312 0x7A01
+    Check 'and closes it' (-not (Open))
+    Click-Tray
+    Tell 0x2B1 7
+    Check 'locking the PC closes the panel' (-not (Open))
+    Tell 0x2B1 8
+    Check 'unlocking is noticed and the island is there' ((Log) -match 'session: SessionUnlock' -and (Log) -match 'recovery done' -and (Shown))
+
     Pick 'Exit'
     Check 'Exit ends the program' ($script:p.WaitForExit(5000))
     Check 'saying so in the log' ((Log) -match 'exit requested' -and (Log) -match 'exited \(code 0\)')

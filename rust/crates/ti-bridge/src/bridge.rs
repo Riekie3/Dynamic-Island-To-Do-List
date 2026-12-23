@@ -160,7 +160,17 @@ impl Bridge {
                 w!("TaskIsland.Brain.dll"),
                 None,
                 LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32,
-            )?;
+            )
+            .map_err(|error| {
+                windows::core::Error::new(
+                    error.code(),
+                    format!(
+                        "A part of the program is missing or damaged: TaskIsland.Brain.dll, which belongs in the same \
+                         folder as TaskIsland. Install TaskIsland again.\n\n{}",
+                        error.message()
+                    ),
+                )
+            })?;
             let init: Init =
                 std::mem::transmute::<*const c_void, Init>(address(dll, s!("ti_init"))?);
             let bridge = Self {

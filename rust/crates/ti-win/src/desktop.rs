@@ -119,3 +119,86 @@ pub fn registered_message(name: windows::core::PCWSTR) -> u32 {
     // SAFETY: a null-terminated string of the caller.
     unsafe { windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW(name) }
 }
+
+/// A plain Windows task dialog in the middle of the screen. Returns the button clicked, or `None` for Esc and the ✕.
+/// The last button is the default one. It has its own message loop: the caller must hold nothing borrowed.
+pub fn task_dialog(
+    heading: &str,
+    text: &str,
+    details: Option<&str>,
+    error: bool,
+    buttons: &[&str],
+) -> Option<usize> {
+    use windows::Win32::UI::Controls::{
+        TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_ERROR_ICON,
+        TD_INFORMATION_ICON, TDF_ALLOW_DIALOG_CANCELLATION, TaskDialogIndirect,
+    };
+    /// The first of our buttons; the ids below are Windows' own (OK, Cancel, ...).
+    const FIRST: i32 = 100;
+    let texts: Vec<HSTRING> = buttons.iter().map(|b| HSTRING::from(*b)).collect();
+    let listed: Vec<TASKDIALOG_BUTTON> = (FIRST..)
+        .zip(&texts)
+        .map(|(id, t)| TASKDIALOG_BUTTON {
+            nButtonID: id,
+            pszButtonText: PCWSTR(t.as_ptr()),
+        })
+        .collect();
+    let plain = format!("{heading}\n\n{text}");
+    let title = HSTRING::from("TaskIsland");
+    let heading = HSTRING::from(heading);
+    let text = HSTRING::from(text);
+    let details = HSTRING::from(details.unwrap_or_default());
+    let collapsed = HSTRING::from("Details");
+    let mut config = TASKDIALOGCONFIG {
+        cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+        dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
+        pszWindowTitle: PCWSTR(title.as_ptr()),
+        pszMainInstruction: PCWSTR(heading.as_ptr()),
+        pszContent: PCWSTR(text.as_ptr()),
+        Anonymous1: TASKDIALOGCONFIG_0 {
+            pszMainIcon: if error {
+                TD_ERROR_ICON
+            } else {
+                TD_INFORMATION_ICON
+            },
+        },
+        cButtons: listed.len() as u32,
+        pButtons: listed.as_ptr(),
+        nDefaultButton: FIRST + listed.len() as i32 - 1,
+        ..Default::default()
+    };
+    if !details.is_empty() {
+        config.pszExpandedInformation = PCWSTR(details.as_ptr());
+        config.pszCollapsedControlText = PCWSTR(collapsed.as_ptr());
+    }
+    let mut chosen = 0;
+    // SAFETY: every string and the buttons live until the call returns.
+    if let Err(error) = unsafe { TaskDialogIndirect(&config, Some(&mut chosen), None, None) } {
+        // No common controls 6 (a program without the manifest, such as a test): say it plainly.
+        error_box("TaskIsland", &format!("{plain}\n\n{error}"));
+        return None;
+    }
+    usize::try_from(chosen - FIRST)
+        .ok()
+        .filter(|i| *i < listed.len())
+}
+
+/// Explorer on a folder of the program's own data, after a click (`App.OpenFolder`).
+pub fn open_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    std::fs::create_dir_all(folder)?;
+    let windows = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+    std::process::Command::new(std::path::Path::new(&windows).join("explorer.exe"))
+        .raw_arg(format!("\"{}\"", folder.display()))
+        .spawn()
+        .map(drop)
+}
+
+/// Asks Windows to tell `hwnd` about lock, unlock and remote sessions (`WM_WTSSESSION_CHANGE`). Ends with the window.
+pub fn session_notices(hwnd: HWND) -> bool {
+    use windows::Win32::System::RemoteDesktop::{
+        NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
+    };
+    // SAFETY: our own window.
+    unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) }.is_ok()
+}

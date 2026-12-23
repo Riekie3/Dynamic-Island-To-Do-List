@@ -217,7 +217,7 @@ public sealed partial class Brain
                 SettingsButton(cmd, c);
                 break;
 
-            case "log": FileLogger.Warn(Text()); break;
+            case "log": FileLogger.Info(Text()); break;
 #if DEBUG
             case "test_wake": TestWake(Int("count")); break;
 #endif

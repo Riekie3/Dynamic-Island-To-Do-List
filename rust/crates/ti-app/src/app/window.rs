@@ -485,6 +485,8 @@ impl App {
                 self.living.user_hidden = false;
                 self.apply_visibility();
             }
+            // The island itself in front says nothing about the program behind it: what was stays (`IsOwn`).
+            "full_screen_off" if desktop::foreground() == self.window.hwnd() => {}
             "full_screen_on" | "full_screen_off" => {
                 self.living.full_screen = what == "full_screen_on";
                 self.apply_visibility();

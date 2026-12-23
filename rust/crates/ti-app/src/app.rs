@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use serde_json::{Value, json};
+use ti_bridge::FileRequest;
 use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
 use ti_ui::access::{AccessNode, Action, Role, Tree};
 use ti_ui::anim::{Animator, Ease, FRAME_TIMER_MS, Motion};
@@ -23,12 +24,13 @@ use ti_win::desktop;
 use ti_win::message_window::{
     handle_one_message, hidden_windows, kill_timer, post_message, quit, run_message_loop, set_timer,
 };
+use ti_win::shell::dialogs::{FileFilter, OpenDialogOptions, pick_open_paths};
 use ti_win::tray::{WM_TRAY_CALLBACK, show_menu};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_ENDSESSION;
 use windows::Win32::UI::WindowsAndMessaging::{
-    WM_CLOSE, WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
-    WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE,
+    WM_THEMECHANGED, WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 use windows::core::{Result, w};
 
@@ -263,6 +265,8 @@ const WM_ISLAND_PUT: u32 = 0x8000 + 0x21d;
 /// A press that moves less than this is a click (screen pixels).
 const DRAG_FROM: i32 = 6;
 /// Input changed something in the panel: screen readers are told.
+/// The island's window changed its DPI (it has handled it already).
+const WM_ISLAND_DPI: u32 = 0x8000 + 0x220;
 const WM_PANEL_ACCESS: u32 = 0x8000 + 0x21f;
 /// The panel's tooltip changed.
 const WM_PANEL_TIP: u32 = 0x8000 + 0x214;
@@ -443,6 +447,10 @@ impl WindowHandler for View {
         }
         self.island_mouse(ctx, Some((x, y)), None);
         self.panel(ctx, Some((x, y)), |x, y| Input::MouseMove { x, y });
+    }
+
+    fn dpi_changed(&mut self, _ctx: &WindowContext, _dpi: u32) {
+        self.post(WM_ISLAND_DPI, 0, 0);
     }
 
     fn capture_changed(&mut self, ctx: &WindowContext) {
@@ -711,6 +719,10 @@ struct App {
 thread_local! {
     /// A message about a failed start has been shown.
     static TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The data folder, and how many of the brain's "open folder" events were already carried out.
+    static ROOT: std::cell::OnceCell<PathBuf> = const { std::cell::OnceCell::new() };
+    static NOTICE: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+    static OPENED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
     static BRIDGE: std::cell::Cell<Option<Bridge>> = const { std::cell::Cell::new(None) };
     static TODO: RefCell<Vec<Todo>> = const { RefCell::new(Vec::new()) };
@@ -784,16 +796,66 @@ fn settle() {
     }
 }
 
+/// `StartupFailureDialog.Ask`: the database could not be opened. Nothing is changed until the user picks one.
+fn start_failure(details: &str) -> &'static str {
+    TOLD.set(true);
+    let chosen = desktop::task_dialog(
+        "TaskIsland can't open your tasks",
+        "The task database could not be opened. Another program may be using it, or the file may be damaged. Nothing \
+         has been changed or deleted.\n\nYou can look at the data folder, restore a backup (the current file is kept in \
+         the Backups folder), or exit and try again later.",
+        Some(details),
+        true,
+        &["Open data folder", "Restore from backup\u{2026}", "Exit"],
+    );
+    match chosen {
+        Some(0) => {
+            // Now, not from the brain's event: that is only read once the start is over.
+            if let Some(root) = ROOT.with(|r| r.get().cloned()) {
+                let _ = desktop::open_folder(&root);
+                OPENED.set(OPENED.get() + 1);
+            }
+            "open_folder"
+        }
+        Some(1) => "restore",
+        _ => "exit",
+    }
+}
+
+/// The Windows open dialog for the brain. The filter is WPF's: "Name (*.db)|*.db".
+fn chosen_file(request: &FileRequest) -> Option<String> {
+    let mut parts = request.filter.split('|');
+    let mut filters = Vec::new();
+    while let (Some(name), Some(spec)) = (parts.next(), parts.next()) {
+        filters.push(FileFilter::new(name, spec));
+    }
+    let options = OpenDialogOptions {
+        title: request.title.clone(),
+        filters,
+        initial_dir: (!request.folder.is_empty()).then(|| PathBuf::from(&request.folder)),
+        ..Default::default()
+    };
+    let path = pick_open_paths(None, &options).ok()?.into_iter().next()?;
+    Some(path.to_string_lossy().into_owned())
+}
+
 /// The dialogs of start-up and the reminder question. The other dialogs come with phase 6.
 fn ask(question: Ask) -> Answer {
     match question {
-        Ask::StartFailure { details } => {
-            TOLD.set(true);
-            crate::error_box(&format!("TaskIsland could not open its data.\n\n{details}"));
-            Answer::Startup {
-                choice: "exit".into(),
-            }
+        Ask::StartFailure { details } => Answer::Startup {
+            choice: start_failure(&details).into(),
+        },
+        Ask::StartInfo {
+            heading,
+            text,
+            error,
+        } => {
+            desktop::task_dialog(&heading, &text, None, error, &["OK"]);
+            Answer::Ok { ok: true }
         }
+        Ask::OpenFile(request) => Answer::File {
+            path: chosen_file(&request),
+        },
         Ask::Alert {
             id,
             text,
@@ -899,6 +961,14 @@ fn tray_news(owner: HWND, message: u32) {
 /// What the hidden windows are told.
 fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
     let bridge = BRIDGE.get();
+    // The shell's full-screen notice comes to the second window, under a number made at run time: all of it goes on.
+    if hwnd.0 as isize == NOTICE.get() {
+        if let Some(b) = bridge {
+            b.message(hwnd, msg, w, l);
+            with_app(App::drain);
+        }
+        return;
+    }
     match msg {
         ti_bridge::WM_BRIDGE_WAKE => {
             if let Some(b) = bridge {
@@ -952,6 +1022,13 @@ fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
                 a.focus_button(w.0);
             }
         }),
+        // The other way round from the rest: the window has rescaled itself first; then the brain has it placed.
+        WM_ISLAND_DPI => {
+            if let Some(b) = bridge {
+                b.message(hwnd, WM_DPICHANGED, WPARAM(0), LPARAM(0));
+                with_app(App::drain);
+            }
+        }
         #[cfg(any(debug_assertions, feature = "dev-tools"))]
         WM_ISLAND_TEST_HOVER => with_app(|a| a.test_hover(w.0 != 0)),
         WM_HOTKEY | WM_POWERBROADCAST | WM_DISPLAYCHANGE | WM_TIMECHANGE | WM_SETTINGCHANGE
@@ -995,7 +1072,8 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
         return crate::gallery::run(&options);
     }
     // One owns the timers, Windows' notices are sent to the other. Both are top-level windows.
-    let [main, notice] = hidden_windows(w!("TaskIsland.Main"), heard)?;
+    let [main] = hidden_windows(w!("TaskIsland.Main"), heard)?;
+    let [notice] = hidden_windows(w!("TaskIsland.Notice"), heard)?;
     let mut wanted = json!({
         "root": root,
         "test_root": !cfg!(feature = "final-identity") || std::env::var_os("TASKISLAND_ROOT").is_some(),
@@ -1007,11 +1085,21 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
     if crate::options::DEV {
         wanted["debug"] = options.debug();
     }
+    ROOT.with(|r| {
+        let _ = r.set(root.clone());
+    });
     MAIN.set(main.0 as isize);
+    NOTICE.set(notice.0 as isize);
+    let session = desktop::session_notices(main);
     // A reminder found during the start may be a pill: the island is about to be shown.
     CAN_PILL.set(true);
     let (bridge, start) = Bridge::start(main, &wanted, ask)?;
     BRIDGE.set(Some(bridge));
+    if !session {
+        bridge.send(&Command::Log {
+            text: "lock and unlock notices are not available",
+        });
+    }
     match start {
         Start::Running => {}
         Start::AlreadyRunning => return Ok(0),
@@ -1345,6 +1433,13 @@ impl App {
             Event::Notify { title, text } => self.balloon(&title, &text),
             Event::Window { action } => self.window_asked(&action),
             Event::Open => self.open_from_outside(),
+            Event::OpenFolder { path } => {
+                if OPENED.get() > 0 {
+                    OPENED.set(OPENED.get() - 1);
+                } else if let Err(error) = desktop::open_folder(std::path::Path::new(&path)) {
+                    self.log(&format!("could not open the data folder: {error}"));
+                }
+            }
             _ => {}
         }
     }
@@ -1510,7 +1605,7 @@ impl App {
                 }
             }
             Act::Collapse => self.collapse(),
-            Act::Exit => quit(0),
+            Act::Exit => self.exit(0),
             Act::Settings => self.log("the settings window comes with phase 7"),
             Act::Menu(entries) => self.open_menu(&entries),
             Act::ListDropdown => self.open_list(),

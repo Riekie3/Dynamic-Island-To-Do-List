@@ -64,10 +64,12 @@ fn main() {
             "TaskIsland ran into a problem and has to close.\n\n{info}"
         ));
     }));
+    let crash_root_again = root.clone();
     let options = options::Options::parse(std::env::args().skip(1), options::DEV);
     let code = match app::run(root, options) {
         Ok(code) => code,
         Err(error) => {
+            log_crash(&crash_root_again, &format!("could not start: {error}"));
             error_box(&format!("TaskIsland could not start.\n\n{error}"));
             1
         }

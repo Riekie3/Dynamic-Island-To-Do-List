@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 13 (R6.1 to R6.4)**
+**Next: session 14 (R7.1 to R7.3)**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,7 +10,8 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 12 done. Next is session 13 (R6.1 to R6.4). Scripts that run unseen (`tools/hidden.ps1`): focus-, place-, quiet-, quickopen-check.
+Sessions 1 to 13 done. Next is session 14 (R7.1 to R7.3). Scripts that run unseen (`tools/hidden.ps1`): tray-, exit-, start-, focus-, place-, quiet-,
+quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f` the same way. The hidden screen has no tray and no foreground.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
   borrowed while the brain works. Check with `tools/dialog-check.ps1`.
@@ -71,10 +72,10 @@ Sessions 1 to 12 done. Next is session 13 (R6.1 to R6.4). Scripts that run unsee
 | 12 | R5.7 | Quiet at rest | todo | |
 | 12 | R5.6 | ★ Drag to place | partly | ★ re-read. app/drag.rs. tools/place-check.ps1 (9 checks, posted messages): move, cancel, saved after restart, small press is a click. The old dragplace script is not run: it moves the real mouse (owner OK) |
 | 12 | R5.7 | Quiet at rest | done | tools/quiet-check.ps1 on a hidden screen: in 60 s closed with Companion off, 0 pictures, 0 repeating timers, 0 wakes of the brain. Trace lines only with TASKISLAND_TRACE set (not every test run). Efficiency mode is the app's own class in the brain |
-| 13 | R6.1 | ★ Exit and shutdown | partly | ★ re-read. `ti_shutdown`; WM_ENDSESSION saves and ends. tools/exit-check.ps1: 20 starts and ends in a row, 20 logged, 0 crash entries in the event log. The adapted p4a runs after R6.3 |
-| 13 | R6.2 | Tray | partly | tools/tray-check.ps1 on a hidden screen: 19 of 19 (click, double-click, menu, Hide, Pause, Exit). Icon picture next to the C# drawing at 16 and 32 px in three looks (shots/tray-icons.png): they look the same. The notification and the adapted p4b come after R6.4. Settings and Update open the window in phase 7 |
-| 13 | R6.3 | Start errors, hotkey, start with Windows | todo | |
-| 13 | R6.4 | ★ Messages for recovery and full screen | todo | |
+| 13 | R6.1 | ★ Exit and shutdown | done | ★ re-read. `ti_shutdown`; WM_ENDSESSION saves and ends. exit-check: 20 starts and ends in a row, 0 crash entries. Adapted p4a: 20 pass, 3 cannot pass on the hidden screen (no tray, no foreground) |
+| 13 | R6.2 | Tray | needs-owner-check | tray-check 23 of 23; adapted p4b 38 of 39 (see Deviations). Icon beside the C# drawing: the same. The real tray icon and its notification have not been seen: the hidden screen has no taskbar |
+| 13 | R6.3 | Start errors, hotkey, start with Windows | done | Adapted p4c all pass (without "Open data folder"), p4f all pass (Alt+F4 skipped), start-check 11 of 11 with the DLL missing. The real Run value was unchanged (p4a) |
+| 13 | R6.4 | ★ Messages for recovery and full screen | needs-owner-check | ★ re-read. Messages, lock and unlock, TaskbarCreated: tray-check and p4b. Sleep, second monitor, full screen, p4d and p4e: see below |
 | 14 | R7.1 | Window and controls | todo | |
 | 14 | R7.2 | General, Appearance, Behaviour | todo | |
 | 14 | R7.3 | Lists page and dialogs | todo | |
@@ -91,6 +92,12 @@ Sessions 1 to 12 done. Next is session 13 (R6.1 to R6.4). Scripts that run unsee
 
 (step, what, why)
 
+- R6: adapted p4b, "one recovery for resume + display change": a posted WM_DISPLAYCHANGE reaches the brain both as the
+  window's message and as "display settings changed", so the log line names three reasons, not two. A real change does
+  that in C# too.
+- R6: the island is the window in front when a full-screen check finds nothing: "full screen ended" is then ignored, as
+  `FullScreenDetector.IsOwn` does in C#.
+- R6.1-R6.2 and R6.3-R6.4 are one commit each.
 - Review: Windows' light/dark setting and accent colour are followed while the program runs, as the C# app does. No step
   of the guide mentions it; built with the review fixes (`App.WindowsPreferenceChanged` in `brain/Compat.cs`).
 - Review: near the end of the list or the chip row a drag scrolls 600 and 400 DIPs a second. C# moves 12 and 8 each time
@@ -115,7 +122,13 @@ Sessions 1 to 12 done. Next is session 13 (R6.1 to R6.4). Scripts that run unsee
 
 (what to do, what should happen)
 
-- Nothing to do.
+To try, when you have the test build open (not the installed TaskIsland):
+- R6.2: look at the tray icon (light and dark taskbar), right-click it, and let a reminder fall due: a Windows
+  notification should appear, and a click on it should open that list.
+- R6.4: put the PC to sleep and wake it: the island should be in its place and the reminders still on time.
+- R6.4: with a second monitor, choose it, unplug and plug it back: the island moves and returns, the choice is kept.
+- R6.4: with "hide in full screen" on, play a full-screen video: the island goes, and comes back afterwards.
+- Old scripts p4d and p4e (real mouse, full screen): only with your OK while the PC is free.
 
 ## Ideas for later
 
