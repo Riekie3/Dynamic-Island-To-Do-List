@@ -99,6 +99,7 @@ public sealed partial class Brain
     /// <summary>One picture of the whole panel after all changes of a call, never one per changed value.</summary>
     public void Flush()
     {
+        SendState();
         if (!_dirty || _vm is null) return;
         _dirty = false;
         var json = JsonSerializer.Serialize(Panel(), Wire.Default.PanelDto);

@@ -170,6 +170,23 @@ pub enum Command<'a> {
         offset: i32,
         top: i32,
     },
+    /// The island window's state. Sent before anything that reads it.
+    WindowState {
+        visible: bool,
+        paused: bool,
+        hidden: bool,
+        full_screen: bool,
+        expanded: bool,
+    },
+    /// A reason to keep the face quiet: `PanelOpen`, `Hidden`, `Paused`, ...
+    Suppress {
+        reason: &'a str,
+        on: bool,
+    },
+    RequestFace {
+        name: &'a str,
+    },
+    TogglePause,
     Export,
     NewList,
     /// A button on the reminder pill, by its position.
@@ -234,8 +251,28 @@ pub enum Event {
         kind: String,
         token: i32,
     },
+    /// A face to show, or (`ended`) the end of the one showing.
     Face {
         name: String,
+        small: bool,
+        ended: bool,
+    },
+    Sleepy {
+        on: bool,
+    },
+    /// The companion's next small movement.
+    Life {
+        #[serde(rename = "move")]
+        movement: String,
+        small: bool,
+    },
+    Motion {
+        reduced: bool,
+        animations: bool,
+    },
+    /// Every setting, by the C# key.
+    Settings {
+        values: std::collections::BTreeMap<String, String>,
     },
     Appearance {
         light: bool,

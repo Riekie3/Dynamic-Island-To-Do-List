@@ -169,6 +169,16 @@ public sealed partial class Brain
             case "reminder_snooze": _vm.ReminderBarSnoozeCommand.Execute(Parse<SnoozeChoice>(Text("choice"))); break;
 
             // The window.
+            case "window_state":
+                _window.IsVisible = c["visible"]!.GetValue<bool>();
+                _window.IsPaused = c["paused"]!.GetValue<bool>();
+                _window.IsUserHidden = c["hidden"]!.GetValue<bool>();
+                _window.IsFullScreenHidden = c["full_screen"]!.GetValue<bool>();
+                _window.IsExpanded = c["expanded"]!.GetValue<bool>();
+                break;
+            case "suppress": _director.SetSuppressed(Parse<Suppression>(Text("reason")), On()); break;
+            case "request_face": _director.Request(Parse<Core.Mascot.Reaction>(Text("name"))); break;
+            case "toggle_pause": _window.TogglePause(); break;
             case "cancel_transient": _vm.CancelTransientUi(); break;
             case "panel_opened": _vm.PanelOpened(); break;
             case "save_position": SavePosition(Int("offset"), Int("top")); break;

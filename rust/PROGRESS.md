@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 3, step R1.5**
+**Next: session 3, step R1.6**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -26,7 +26,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 2 | R1.2 | ★ Start as the app does | done | first start, second start (2 + `open`), 1.1.0 upgrade with safety copy, damaged file restore and exit; log matches the C# log except two window lines (`compare-logs.ps1`); real Run value unchanged |
 | 2 | R1.3 | ★ The panel message | done | the whole panel in one message; `check-bindings.py` 142 bindings, 0 missing; scenario `panel`; 500 rows 0.8 ms (brain built Release, Rust side Debug) |
 | 3 | R1.4 | ★ Commands and questions | done | 74 commands, 4 questions; `check-commands.py` 89 C# actions all mapped, every command used by a scenario; `panel`, `lists` |
-| 3 | R1.5 | The island's messages | todo | |
+| 3 | R1.5 | The island's messages | done | scenario `island`: random pop and its end, reminder pill asked and "Done" works, 3 s focus finishes, pause; lock/unlock in `basics`. Sleepy face not tested (60-minute timer, no test switch) |
 | 3 | R1.6 | Settings and dialogs | todo | |
 | 3 | R1.7 | ★ The native build gives the same answers | todo | |
 | 4 | R2.1 | Colours and fonts | todo | |
@@ -82,6 +82,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 
 (step, what, why)
 
+- R1.5: "a reminder for a task due in 2 s" is tested with a task due in the current minute: due times have no seconds.
 - R1.3 and R1.4 are one commit: the panel scenarios of R1.3 need the commands of R1.4.
 - R1.4: the robustness case "exception in a command" now sends `select_chip` without a digit, because an unknown row id is now ignored with a log line, as R1.4 asks.
 - R1.2: the lines "island placed on …" and "tray icon shown" are written by the island window and tray in C#, so the Rust side writes them in R2 and R6. The settings logic is now made only when first used.

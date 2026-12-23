@@ -325,6 +325,16 @@ namespace TaskIsland.App.Views
         public bool IsPaused { get; set; }
         public bool IsUserHidden { get; set; }
         public bool IsFullScreenHidden { get; set; }
+        public bool IsExpanded { get; set; }
+
+        /// <summary>Tray "Pause visibility": hidden, and no automatic event shows it until Resume.</summary>
+        public void TogglePause()
+        {
+            IsPaused = !IsPaused;
+            if (!IsPaused) IsUserHidden = false;
+            Logging.FileLogger.Info(IsPaused ? "visibility paused" : "visibility resumed");
+            Do(IsPaused ? "pause" : "resume");
+        }
 
         private IReadOnlyList<PillAction> _alertActions = [];
 

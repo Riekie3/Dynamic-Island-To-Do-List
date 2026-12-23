@@ -30,11 +30,38 @@ public sealed partial class Brain
 
     private void HookIsland()
     {
-        _director.ReactionStarted += (reaction, _) => Send(new JsonObject { ["ev"] = "face", ["name"] = reaction.ToString() });
+        _director.ReactionStarted += (reaction, small) =>
+            Send(new JsonObject { ["ev"] = "face", ["name"] = reaction.ToString(), ["small"] = small, ["ended"] = false });
+        _director.ReactionEnded += small =>
+            Send(new JsonObject { ["ev"] = "face", ["name"] = "", ["small"] = small, ["ended"] = true });
+        _director.SleepyChanged += on => Send(new JsonObject { ["ev"] = "sleepy", ["on"] = on });
+        _director.LifeTick += (move, small) => Send(new JsonObject { ["ev"] = "life", ["move"] = move.ToString(), ["small"] = small });
         _vm.FocusStarted += () => _window.Collapse();
         _vm.AddRejected += (_, _) => Send(new JsonObject { ["ev"] = "shake" });
         _vm.SearchFocusRequested += (_, _) => Send(new JsonObject { ["ev"] = "focus_search" });
     }
+    private string _lastSettings = "", _lastMotion = "";
+
+    /// <summary>All settings and whether things may move, each sent when it differs from what Rust last heard.</summary>
+    private void SendState()
+    {
+        if (_vm is null || _motion is null) return;
+        var values = new JsonObject();
+        foreach (var (key, value) in _settings.ToDictionary()) values[key] = value;
+        var settings = values.ToJsonString();
+        if (settings != _lastSettings)
+        {
+            _lastSettings = settings;
+            Send(new JsonObject { ["ev"] = "settings", ["values"] = values });
+        }
+        var motion = new JsonObject { ["ev"] = "motion", ["reduced"] = _motion.IsReduced, ["animations"] = _motion.AnimationsEnabled };
+        if (motion.ToJsonString() is var m && m != _lastMotion)
+        {
+            _lastMotion = m;
+            Host.Send(m);
+        }
+    }
+
     /// <summary>The logic waits until the row has slid away. Rust answers with "leave_done"; if it does not, go on after a second.</summary>
     private Task LeaveAsync(TaskItemViewModel row, RowLeave kind)
     {

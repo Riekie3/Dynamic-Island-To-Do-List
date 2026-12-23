@@ -19,6 +19,7 @@ pub const SCENARIOS: &[Scenario] = &[
     ("panel", panel),
     ("lists", lists),
     ("many", many),
+    ("island", island),
 ];
 
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
@@ -809,4 +810,114 @@ fn many(c: &mut Ctx) {
     );
     c.check("under 15 ms", times[4] < Duration::from_millis(15));
     c.check("each timed call sent a message", c.panels >= before + 8);
+}
+
+/// R1.5: faces, settings, reminder, focus and pause.
+fn island(c: &mut Ctx) {
+    c.auto_leave = true;
+    c.start_with(serde_json::json!({
+        "debug": { "full_motion": true, "pop_seconds": 1, "focus_seconds": 3 }
+    }));
+    c.check(
+        "the settings are sent",
+        c.seen(|e| matches!(e, Event::Settings { values } if values.contains_key("Theme"))),
+    );
+    c.check(
+        "and whether things move",
+        c.seen(|e| matches!(e, Event::Motion { reduced: false, .. })),
+    );
+    let popped = c.wait_for(Duration::from_secs(8), |c| {
+        c.seen(|e| matches!(e, Event::Face { ended: false, .. }))
+    });
+    c.check("a face pops up by itself", popped);
+    let ended = c.wait_for(Duration::from_secs(8), |c| {
+        c.seen(|e| matches!(e, Event::Face { ended: true, .. }))
+    });
+    c.check("and ends", ended);
+    c.send(Command::Suppress {
+        reason: "PanelOpen",
+        on: true,
+    });
+    c.send(Command::RequestFace { name: "Happy" });
+    c.send(Command::Suppress {
+        reason: "PanelOpen",
+        on: false,
+    });
+    c.send(Command::WindowState {
+        visible: true,
+        paused: false,
+        hidden: false,
+        full_screen: false,
+        expanded: false,
+    });
+    c.send(Command::TogglePause);
+    c.check(
+        "pause is asked of the window",
+        c.seen(|e| matches!(e, Event::Window { action } if action == "pause")),
+    );
+    c.send(Command::TogglePause);
+    c.check(
+        "and resume",
+        c.seen(|e| matches!(e, Event::Window { action } if action == "resume")),
+    );
+
+    // A task due this minute reminds at once; the pill is asked for and its "Done" works. (One that is already more
+    // than a minute late when saved is marked without a reminder, as in the app.)
+    c.on_ask(|q| {
+        assert!(matches!(q, Ask::Alert { .. }), "{q:?}");
+        Answer::Alert { shown: true }
+    });
+    let task = add(c, "Ring the bank");
+    c.send(Command::BeginEdit { id: task });
+    let (today, now) = now_texts();
+    c.send(Command::SetEditDate { date: Some(&today) });
+    c.send(Command::EditText {
+        field: "time",
+        text: &now,
+    });
+    c.send(Command::SaveEdit);
+    let asked = c.wait_for(Duration::from_secs(8), |c| {
+        c.asked().iter().any(|a| matches!(a, Ask::Alert { .. }))
+    });
+    c.check("a due task asks for the reminder pill", asked);
+    let done = c.asked().iter().any(|a| matches!(a, Ask::Alert { buttons, .. } if buttons.first().is_some_and(|b| b.text == "Done")));
+    c.check("with a Done button first", done);
+    c.send(Command::AlertAction { index: 0 });
+    c.wait("done", |c| {
+        !c.panel.rows.iter().any(|r| r.id == task && !r.done)
+    });
+    c.check(
+        "Done ticks the task",
+        !c.panel.rows.iter().any(|r| r.id == task && !r.done),
+    );
+
+    // A focus session of 3 seconds finishes.
+    c.on_ask(|_| Answer::Alert { shown: false });
+    let work = add(c, "Write the report");
+    c.send(Command::StartFocus { id: work });
+    c.wait("the focus", |c| c.panel.bars.focus.is_some());
+    let finished = c.wait_for(Duration::from_secs(10), |c| c.panel.bars.focus.is_none());
+    c.check("the focus finishes", finished);
+    c.check(
+        "with a balloon",
+        c.seen(|e| matches!(e, Event::Notify { title, .. } if title == "Focus finished")),
+    );
+    c.check(
+        "and, without a pill, a pulse",
+        c.seen(|e| matches!(e, Event::Window { action } if action == "pulse")),
+    );
+    c.check(
+        "nothing went wrong",
+        !c.seen(|e| matches!(e, Event::Error { .. })),
+    );
+}
+
+/// Today and this minute as the edit form takes them, from the clock of this PC.
+fn now_texts() -> (String, String) {
+    // SAFETY: fills a structure it returns.
+    let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    (
+        format!("{:04}-{:02}-{:02}", now.wYear, now.wMonth, now.wDay),
+        format!("{:02}:{:02}", now.wHour, now.wMinute),
+    )
 }
