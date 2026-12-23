@@ -2,6 +2,7 @@
 //! what the user does comes out as [`Act`]s.
 
 pub mod acts;
+mod bottom;
 mod form;
 mod quick;
 mod root;
@@ -182,6 +183,29 @@ impl PanelView {
                 }
             }
         }
+        let normal = if self.timing.reduced {
+            std::time::Duration::ZERO
+        } else {
+            self.timing.normal
+        };
+        let root = self
+            .host
+            .root_mut()
+            .as_any_mut()
+            .downcast_mut::<Root>()
+            .expect("the panel's root");
+        root.bottom.update(
+            &self.data.bars,
+            &self.data.footer,
+            &self.data.filter,
+            self.data.search.on,
+            normal,
+            Instant::now(),
+        );
+        // A search that ended leaves an empty box behind.
+        if !self.data.search.on {
+            root.find.text.set_text("");
+        }
         let outstanding = self.data.header.outstanding;
         let searching = self.data.search.on;
         let root = self.root();
@@ -324,13 +348,17 @@ impl PanelView {
     }
 
     pub fn needs_frames(&mut self) -> bool {
-        !self.moving.is_empty() || self.face.needs_frames() || self.root().quick.needs_frames()
+        !self.moving.is_empty()
+            || self.face.needs_frames()
+            || self.root().quick.needs_frames()
+            || self.root().bottom.needs_frames()
     }
 
     /// Returns what a finished movement asks for.
     pub fn tick(&mut self, now: Instant) -> Vec<Act> {
         self.face.tick(now);
         self.root().quick.tick(now);
+        self.root().bottom.tick(now);
         self.apply_motion(now)
     }
 
@@ -364,6 +392,14 @@ impl PanelView {
     /// Dev only, for pictures.
     pub fn first_row(&self) -> Option<i64> {
         self.data.rows.first().map(|r| r.id)
+    }
+
+    /// `Ctrl+F` and the magnifier: the keyboard goes to the search box, everything in it selected.
+    pub fn focus_search(&mut self, theme: &Theme) {
+        let search = &mut self.root().find.text;
+        search.select_all();
+        let id = search.id();
+        self.host.set_focus(Some(id), None, theme);
     }
 
     /// The row whose edit form is open.
@@ -503,6 +539,9 @@ impl PanelView {
         acts.into_iter()
             .map(|act| match act {
                 Act::QuickTyped => typed(self.root().quick.text.text()),
+                Act::SearchTyped => Act::send(&Command::SearchText {
+                    text: self.root().find.text.text(),
+                }),
                 Act::QuickAdd => Act::send(&Command::Add {
                     text: self.root().quick.text.text(),
                 }),

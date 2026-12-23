@@ -656,6 +656,13 @@ impl App {
                     self.bridge.send(&Command::LeaveDone { token });
                 }
             }
+            Event::FocusSearch => {
+                let mut scene = self.scene.borrow_mut();
+                let theme = scene.theme;
+                scene.panel.focus_search(&theme);
+                drop(scene);
+                self.redraw();
+            }
             Event::Shake => {
                 self.scene.borrow_mut().panel.shake();
                 self.kick();
@@ -973,7 +980,7 @@ impl App {
                 self.redraw();
             }
             // Turned into commands by the panel.
-            Act::QuickTyped | Act::QuickAdd => {}
+            Act::QuickTyped | Act::SearchTyped | Act::QuickAdd => {}
         }
         self.drain();
     }

@@ -219,6 +219,8 @@ pub struct TaskRow {
     key: i64,
     id: WidgetId,
     heading_id: WidgetId,
+    /// The list, due and snooze lines, for screen readers.
+    line_ids: [WidgetId; 4],
     bounds: Rect,
     card: Rect,
     data: Row,
@@ -259,6 +261,7 @@ impl TaskRow {
             key,
             id: WidgetId::next(),
             heading_id: WidgetId::next(),
+            line_ids: std::array::from_fn(|_| WidgetId::next()),
             bounds: Rect::default(),
             card: Rect::default(),
             data: Row::default(),
@@ -741,6 +744,18 @@ impl Widget for TaskRow {
             self.data.title.as_str(),
             title,
         ));
+        let d = &self.data;
+        let lines = [
+            (d.show_meta && d.show_list).then_some(d.list_name.as_str()),
+            d.due.as_deref(),
+            d.due.as_ref().and(d.repeat.as_deref()),
+            d.snooze.as_deref(),
+        ];
+        for (id, line) in self.line_ids.into_iter().zip(lines) {
+            if let Some(line) = line {
+                out.push(AccessNode::new(id, Role::Label, line, title));
+            }
+        }
         self.access_parts(out);
     }
 

@@ -91,6 +91,7 @@ pub struct Quick {
     add: Button,
     clear_date: Button,
     typed_date: Option<String>,
+    said: super::widgets::Said,
     /// The menus of a right click.
     priorities: ti_ui::widget::ActionId,
     list_id: WidgetId,
@@ -146,6 +147,7 @@ impl Quick {
                 .name("Ignore the date")
                 .tooltip_text("Ignore the date"),
             typed_date: None,
+            said: super::widgets::Said::new(),
             priorities: none,
             list_id: WidgetId::next(),
             priority_id: WidgetId::next(),
@@ -195,6 +197,7 @@ impl Quick {
             .tooltip_text("Priority (click to change, right-click to pick)");
         self.priorities = actions.add(Part::Quick, priority_menu());
         self.typed_date = look.typed_date.map(str::to_owned);
+        self.said.set(look.typed_date.unwrap_or_default());
     }
 
     /// The box refused an empty task.
@@ -235,6 +238,7 @@ impl Composite for Quick {
             parts.push(list);
         }
         parts.extend([&self.priority as &dyn Widget, &self.add]);
+        parts.push(&self.said);
         if self.typed_date.is_some() {
             parts.push(&self.clear_date);
         }
@@ -248,6 +252,7 @@ impl Composite for Quick {
         }
         parts.push(&mut self.priority);
         parts.push(&mut self.add);
+        parts.push(&mut self.said);
         if self.typed_date.is_some() {
             parts.push(&mut self.clear_date);
         }
@@ -303,6 +308,8 @@ impl Widget for Quick {
             let x = bounds.left + 6.0 + 12.0 + 6.0 + self.date_text_width() + 6.0;
             let y = bounds.top + ABOVE + HEIGHT + BELOW - 2.0 + 1.0;
             self.clear_date.arrange(Rect::from_xywh(x, y, 22.0, 22.0));
+            self.said
+                .arrange(Rect::new(bounds.left + 24.0, y, x - 6.0, y + 22.0));
         }
     }
 

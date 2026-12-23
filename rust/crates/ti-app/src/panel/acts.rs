@@ -29,6 +29,7 @@ pub enum Act {
     EditMenu,
     /// The add box changed, or wants its text added; [`super::PanelView`] puts the text in.
     QuickTyped,
+    SearchTyped,
     QuickAdd,
     /// Cut, copy or paste in the add box.
     Edit(EditCommand),

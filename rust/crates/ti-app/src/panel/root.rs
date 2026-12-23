@@ -10,6 +10,7 @@ use ti_ui::widget::{
 };
 
 use super::acts::{Act, Actions, Part};
+use super::bottom::{Bottom, SearchBar};
 use super::quick::{self, Quick};
 use super::rows::ListArea;
 
@@ -35,7 +36,8 @@ pub struct Root {
     pub searching: bool,
     pub quick: Quick,
     pub list: ListArea,
-    pub footer: Box<dyn Widget>,
+    pub bottom: Bottom,
+    pub find: SearchBar,
     pub outstanding: i32,
     pub mascot: bool,
 }
@@ -80,7 +82,8 @@ impl Root {
             searching: false,
             quick,
             list,
-            footer: nothing(),
+            bottom: Bottom::new(actions),
+            find: SearchBar::new(actions),
             outstanding: 0,
             mascot: true,
         }
@@ -128,27 +131,27 @@ impl Root {
 impl Composite for Root {
     fn parts(&self) -> Vec<&dyn Widget> {
         let mut parts: Vec<&dyn Widget> = vec![&self.search, &self.more, &self.collapse];
-        if !self.searching {
+        if self.searching {
+            parts.push(&self.find);
+        } else {
             parts.push(self.switcher.as_ref());
-        }
-        if !self.searching {
             parts.push(&self.quick);
         }
-        parts.extend([&self.list as &dyn Widget, self.footer.as_ref()]);
+        parts.extend([&self.list as &dyn Widget, &self.bottom]);
         parts
     }
 
     fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
         let mut parts: Vec<&mut dyn Widget> =
             vec![&mut self.search, &mut self.more, &mut self.collapse];
-        if !self.searching {
+        if self.searching {
+            parts.push(&mut self.find);
+        } else {
             parts.push(self.switcher.as_mut());
-        }
-        if !self.searching {
             parts.push(&mut self.quick);
         }
         parts.push(&mut self.list);
-        parts.push(self.footer.as_mut());
+        parts.push(&mut self.bottom);
         parts
     }
 }
@@ -165,13 +168,13 @@ impl Widget for Root {
             ..Constraints::UNBOUNDED
         };
         let mut used = TOP + HEADER + BOTTOM;
-        if !self.searching {
+        if self.searching {
+            used += 10.0 + SearchBar::HEIGHT + 8.0;
+        } else {
             used += 6.0 + self.switcher.measure(tight).height;
-        }
-        if !self.searching {
             used += self.quick.measure(tight).height;
         }
-        used += self.footer.measure(tight).height;
+        used += self.bottom.measure(tight).height;
         let list = self.list.measure(Constraints {
             max_height: (limit - used).max(0.0),
             ..tight
@@ -196,20 +199,22 @@ impl Widget for Root {
             button.arrange(Rect::from_xywh(right - from_right, top + 6.0, 32.0, 32.0));
         }
         let mut y = top + HEADER;
-        if !self.searching {
+        if self.searching {
+            self.find
+                .arrange(Rect::from_xywh(left, y + 10.0, INNER, SearchBar::HEIGHT));
+            y += 10.0 + SearchBar::HEIGHT + 8.0;
+        } else {
             let height = self.switcher.measure(tight).height;
             self.switcher
                 .arrange(Rect::from_xywh(left, y + 6.0, INNER, height));
             y += 6.0 + height;
-        }
-        if !self.searching {
             let height = self.quick.measure(tight).height;
             self.quick.arrange(Rect::from_xywh(left, y, INNER, height));
             y += height;
         }
-        let footer = self.footer.measure(tight).height;
+        let footer = self.bottom.measure(tight).height;
         let bottom = bounds.bottom - BOTTOM;
-        self.footer
+        self.bottom
             .arrange(Rect::from_xywh(left, bottom - footer, INNER, footer));
         let list = (bottom - footer - y).max(0.0);
         self.list.arrange(Rect::from_xywh(left, y, INNER, list));

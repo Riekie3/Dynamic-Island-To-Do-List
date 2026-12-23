@@ -2,9 +2,74 @@
 
 use std::any::Any;
 
+use ti_ui::access::{AccessNode, Role};
 use ti_ui::graphics::{Brush, Canvas, GradientStop, Rect};
 use ti_ui::theme::mascot;
 use ti_ui::widget::{Constraints, PaintCtx, Size, Widget, WidgetId};
+
+/// Words a screen reader can find that something else draws. It takes no space and no clicks.
+pub struct Said {
+    id: WidgetId,
+    text: String,
+    bounds: Rect,
+}
+
+impl Said {
+    pub fn new() -> Self {
+        Self {
+            id: WidgetId::next(),
+            text: String::new(),
+            bounds: Rect::default(),
+        }
+    }
+
+    pub fn set(&mut self, text: &str) {
+        text.clone_into(&mut self.text);
+    }
+}
+
+impl Widget for Said {
+    fn id(&self) -> WidgetId {
+        self.id
+    }
+
+    fn measure(&mut self, _constraints: Constraints) -> Size {
+        Size::new(0.0, 0.0)
+    }
+
+    fn arrange(&mut self, bounds: Rect) {
+        self.bounds = bounds;
+    }
+
+    fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    fn paint(&self, _ctx: &mut PaintCtx<'_, '_>) {}
+
+    fn access(&self, out: &mut Vec<AccessNode>) {
+        if !self.text.is_empty() {
+            out.push(AccessNode::new(
+                self.id,
+                Role::Label,
+                self.text.as_str(),
+                self.bounds,
+            ));
+        }
+    }
+
+    fn hit_test(&self, _x: f32, _y: f32) -> Option<WidgetId> {
+        None
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
 
 /// A 1 px separator with a margin above and below it and at its sides.
 pub struct Line {
