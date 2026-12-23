@@ -10,9 +10,9 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 5 done; Gate A report in `docs/rust/GATE-A.md` (Opus review still open). The owner asked to run sessions 6 to 10
-and stop at the Midway check. The panel is empty; `ti-app/src/app.rs` drives the island from the brain's events.
-Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth over many openings (watch in R4).
+Sessions 1 to 10 done. Reports: `docs/rust/GATE-A.md` and `docs/rust/MIDWAY.md`; both Opus reviews are open. Next is
+session 11 (R5.1 to R5.4) after the review. The panel opens only with `--demo` options or a screen reader so far.
+Watch: CPU at rest (R5.7); one test moves the real mouse; "a bad shortcut says why" can fail by chance.
 
 ## Status
 
@@ -53,7 +53,7 @@ Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth ove
 | 9 | R4.6 | Cards | partly | panel/cards.rs (list editor, delete list, clear completed, This week), list menus with "..." in the drop-down. old week script passes all; listswitcher passes all but Ctrl+1/Ctrl+0 (R4.8) with the list style set in the database (no Settings window yet). Pictures newlist, clear completed, This week match; delete list card not comparable (old demo does not open it) |
 | 10 | R4.7 | ★ Drag and drop | partly | panel/drag.rs + drag_view.rs. 7 unit tests; tools/drag-check.ps1 drags rows and chips in the running app by posted mouse messages (real mouse not moved) and passes; mid-drag pictures looked at. chipdrag/rowdrag NOT run (they move the real mouse and need the owner OK). The copy is drawn inside the panel (cut at its edge; no separate pop-up), appears without the pull-out bounce and vanishes without fading; scrolling near the list end not tried with a long list |
 | 10 | R4.8 | Keys and names | partly | panel/keys.rs. tools/names-check.ps1: no missing name for panel, steps, menus, clear-completed, This week; 23 differences left (see MIDWAY.md). Keyboard only, checked by tools/keys-check.ps1: add = type in the box, Enter; tick = Tab to the task, Space; edit = F2, type, Enter; reorder = Alt+Up / Alt+Down; delete = Delete; undo = Tab to Undo, Space. Ctrl+F search, Ctrl+D Today, Ctrl+0..9 and Ctrl+Tab lists, Esc closes one thing at a time |
-| 10 | **Midway check** | Report, then stop | todo | |
+| 10 | **Midway check** | Report, then stop | waiting-for-owner | `docs/rust/MIDWAY.md` |
 | 11 | R5.1 | Reactions | todo | |
 | 11 | R5.2 | Mouse | todo | |
 | 11 | R5.3 | ★ Open and close | todo | |
