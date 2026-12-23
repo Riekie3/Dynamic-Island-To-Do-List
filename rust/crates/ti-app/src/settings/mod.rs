@@ -2,7 +2,7 @@
 //! dropped when it is closed. It talks to nobody: what the user does comes out as [`Act`]s, posted to the main window.
 
 mod pages;
-mod widgets;
+pub(crate) mod widgets;
 
 use std::any::Any;
 use std::cell::RefCell;

@@ -6,6 +6,7 @@ use ti_ui::widget::{ActionId, ScrollView, Widget};
 use ti_win::desktop;
 
 use super::App;
+use crate::dialogs;
 use crate::settings::{
     Act, NEWS_ACTS, NEWS_CHAR, NEWS_CLOSE, NEWS_KEY, NEWS_POPUP, NEWS_TIP, SettingsWindow,
 };
@@ -32,6 +33,7 @@ impl App {
         match SettingsWindow::new(self.main, theme, page) {
             Ok(window) => {
                 window.set_undo(self.undo.as_deref());
+                dialogs::set_context(window.hwnd().0 as isize, theme);
                 let popups = Popups::new(window.hwnd());
                 self.settings = Some(Open {
                     window,
@@ -47,6 +49,13 @@ impl App {
         }
     }
 
+    /// The window the dialogs belong to; 0 while it is closed.
+    pub(super) fn settings_owner(&self) -> isize {
+        self.settings
+            .as_ref()
+            .map_or(0, |open| open.window.hwnd().0 as isize)
+    }
+
     pub(super) fn settings_page(&mut self, page: SettingsPage) {
         if let Some(open) = &mut self.settings {
             open.window.set_page(page);
@@ -55,6 +64,8 @@ impl App {
 
     fn close_settings(&mut self) {
         if self.settings.take().is_some() {
+            let theme = self.scene.borrow().theme;
+            dialogs::set_context(0, theme);
             // The brain saves a slider's last value and lets go of the page's logic.
             self.send(&Command::SettingsClose);
             self.send(&Command::Log {
@@ -115,6 +126,8 @@ impl App {
                         }
                     });
                 }
+                // Only the dialogs make these.
+                Act::Press(_) | Act::Pick(_) | Act::Choose(_) => {}
                 Act::Unfocus => {
                     if let Some(open) = &self.settings {
                         open.window.unfocus();

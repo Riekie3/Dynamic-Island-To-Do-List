@@ -8,7 +8,6 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use serde_json::{Value, json};
-use ti_bridge::FileRequest;
 use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
 use ti_ui::access::{AccessNode, Action, Role, Tree};
 use ti_ui::anim::{Animator, Ease, FRAME_TIMER_MS, Motion};
@@ -24,7 +23,6 @@ use ti_win::desktop;
 use ti_win::message_window::{
     handle_one_message, hidden_windows, kill_timer, post_message, quit, run_message_loop, set_timer,
 };
-use ti_win::shell::dialogs::{FileFilter, OpenDialogOptions, pick_open_paths};
 use ti_win::tray::{WM_TRAY_CALLBACK, show_menu};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::WM_ENDSESSION;
@@ -34,6 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Result, w};
 
+use crate::dialogs;
 use crate::island::expressions::Reaction;
 use crate::island::face::{FaceRig, LifeMove};
 use crate::island::host::{COMPACT_SCALE, Content, HOST_WIDTH, IslandHost, IslandState};
@@ -827,23 +826,14 @@ fn start_failure(details: &str) -> &'static str {
 }
 
 /// The Windows open dialog for the brain. The filter is WPF's: "Name (*.db)|*.db".
-fn chosen_file(request: &FileRequest) -> Option<String> {
-    let mut parts = request.filter.split('|');
-    let mut filters = Vec::new();
-    while let (Some(name), Some(spec)) = (parts.next(), parts.next()) {
-        filters.push(FileFilter::new(name, spec));
-    }
-    let options = OpenDialogOptions {
-        title: request.title.clone(),
-        filters,
-        initial_dir: (!request.folder.is_empty()).then(|| PathBuf::from(&request.folder)),
-        ..Default::default()
-    };
-    let path = pick_open_paths(None, &options).ok()?.into_iter().next()?;
-    Some(path.to_string_lossy().into_owned())
+/// What the brain says is wrong with a list name typed in the list editor.
+fn name_error(name: &str) -> Option<String> {
+    let bridge = BRIDGE.get()?;
+    let answer = bridge.query(&Question::ListName { name })?;
+    answer.get("error")?.as_str().map(str::to_owned)
 }
 
-/// The dialogs of start-up and the reminder question. The other dialogs come with phase 6.
+/// The dialogs the brain asks for.
 fn ask(question: Ask) -> Answer {
     match question {
         Ask::StartFailure { details } => Answer::Startup {
@@ -858,7 +848,10 @@ fn ask(question: Ask) -> Answer {
             Answer::Ok { ok: true }
         }
         Ask::OpenFile(request) => Answer::File {
-            path: chosen_file(&request),
+            path: dialogs::open_file(&request),
+        },
+        Ask::SaveFile(request) => Answer::File {
+            path: dialogs::save_file(&request),
         },
         Ask::Alert {
             id,
@@ -888,7 +881,40 @@ fn ask(question: Ask) -> Answer {
             demo_dialog();
             Answer::Ok { ok: false }
         }
-        _ => Answer::Ok { ok: false },
+        Ask::Confirm {
+            title,
+            message,
+            button,
+            danger,
+        } => Answer::Ok {
+            ok: dialogs::confirm(title, message, button, danger),
+        },
+        Ask::Info { title, message } => {
+            dialogs::info(title, message);
+            Answer::Ok { ok: true }
+        }
+        Ask::Choose {
+            title,
+            message,
+            buttons,
+        } => Answer::Choice {
+            index: dialogs::choose(title, message, buttons),
+        },
+        Ask::EditList {
+            title,
+            button,
+            name,
+            color,
+        } => {
+            let chosen = dialogs::edit_list(title, button, name, color, &name_error);
+            let ok = chosen.is_some();
+            let (name, color) = chosen.unwrap_or_default();
+            Answer::List { ok, name, color }
+        }
+        Ask::DeleteList { name, count, lists } => {
+            let (ok, move_to) = dialogs::delete_list(&name, count, lists);
+            Answer::DeleteList { ok, move_to }
+        }
     }
 }
 
@@ -1522,6 +1548,7 @@ impl App {
         if let Some(open) = &self.settings {
             open.window.set_theme(theme);
         }
+        dialogs::set_context(self.settings_owner(), theme);
         self.redraw();
     }
 

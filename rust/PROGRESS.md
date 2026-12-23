@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 14 (R7.1 to R7.3)**
+**Next: session 15 (R7.4 to R7.5)**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,13 +10,15 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 13 done. Next is session 14 (R7.1 to R7.3). Scripts that run unseen (`tools/hidden.ps1`): tray-, exit-, start-, focus-, place-, quiet-,
-quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f` the same way. The hidden screen has no tray and no foreground.
+Sessions 1 to 14 done. Next is session 15 (R7.4, R7.5). Scripts that run unseen (`tools/hidden.ps1`): settings-,
+settings-dialogs-, tray-, exit-, start-, focus-, place-, quiet-, quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f`.
+The hidden screen has no tray and no foreground.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
   borrowed while the brain works. Check with `tools/dialog-check.ps1`.
 - `ti-app` has `forbid(unsafe_code)`: calls into Windows go into `ti-win` (`desktop.rs`, `message_window.rs`).
 - A picture is only drawn when something visible changed: a new animated part must report it (`take_changed`).
+- Dialogs are in `ti-app/src/dialogs.rs`. Never repaint in a loop: it starves the timers.
 
 ## Status
 
@@ -78,7 +80,7 @@ quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f` the same way. The
 | 13 | R6.4 | ★ Messages for recovery and full screen | needs-owner-check | ★ re-read. Messages, lock and unlock, TaskbarCreated: tray-check and p4b. Sleep, second monitor, full screen, p4d and p4e: see below |
 | 14 | R7.1 | Window and controls | done | General Dark and Light compared with C#: same layout and colours; the C# button labels and card edges match. No Mica (see Deviations) |
 | 14 | R7.2 | General, Appearance, Behaviour | done | `tools/settings-check.ps1` on the hidden screen: 78 ok, 0 failed (table below). Pictures of Appearance, Behaviour, About compared |
-| 14 | R7.3 | Lists page and dialogs | todo | |
+| 14 | R7.3 | Lists page and dialogs | done | `tools/settings-dialogs-check.ps1` on the hidden screen: 27 ok, 0 failed (new, rename, delete empty, delete with move; Esc, ✕, Cancel change nothing; a reminder fires while a dialog is open). Dialog pictures looked at (`shots/dialogs`); the C# has no picture mode for dialogs, so none side by side. The save and open file dialogs are tested with R7.4 |
 | 15 | R7.4 | ★ Data page | todo | |
 | 15 | R7.5 | About and update check | todo | |
 | 16 | R8.1 | All scripts, pictures and scenarios again | todo | |
@@ -99,6 +101,11 @@ quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f` the same way. The
   `FullScreenDetector.IsOwn` does in C#.
 - R6.1-R6.2 and R6.3-R6.4 are one commit each. R7.1-R7.2 too.
 - R7.1: the Settings window has no Mica backdrop. It uses the solid colour the C# falls back to when Mica is not there.
+- R7.3: the list editor says what is wrong with a name while it is typed, as the guide asks; the C# says it only when
+  Create or Save is pressed (which also works here).
+- R7.3: the name field of the list editor has no right-click menu (WPF's text box has one). Ctrl+C, V, X, A work.
+- R7.3: found and fixed while testing: a dialog that repainted all the time kept timers from firing; an error was logged
+  when the program ended with a dialog open (`brain/Exports.cs`).
 - R7.1: the drop-downs are popup menus (`MenuList`), not a combo box widget. To assistive tools they are still combo boxes.
 - Review: Windows' light/dark setting and accent colour are followed while the program runs, as the C# app does. No step
   of the guide mentions it; built with the review fixes (`App.WindowsPreferenceChanged` in `brain/Compat.cs`).

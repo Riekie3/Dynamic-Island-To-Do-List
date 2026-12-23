@@ -5,10 +5,11 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_LWIN, VK_RWIN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetKeyState, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST,
-    IsIconic, MB_ICONERROR, MB_OK, MessageBoxW, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
+    GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IsIconic, MB_ICONERROR, MB_OK, MessageBoxW,
+    SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
@@ -27,6 +28,71 @@ pub fn set_dark_title(hwnd: HWND, dark: bool) {
             4,
         )
     };
+}
+
+/// Lets a window take input again, or not: a dialog holds its owner.
+pub fn set_enabled(hwnd: HWND, on: bool) {
+    // SAFETY: only changes the enabled state; an unknown window is ignored.
+    let _ = unsafe { EnableWindow(hwnd, on) };
+}
+
+/// Brings a window of this program to the front.
+pub fn activate(hwnd: HWND) {
+    // SAFETY: Windows refuses when it may not; nothing else happens then.
+    let _ = unsafe { SetForegroundWindow(hwnd) };
+}
+
+/// The outer size that gives this inside size.
+fn outer_size(hwnd: HWND, width: i32, height: i32) -> (i32, i32) {
+    let (mut whole, mut inside) = (RECT::default(), RECT::default());
+    // SAFETY: both are valid out pointers; failures leave zero rectangles.
+    unsafe {
+        let _ = GetWindowRect(hwnd, &mut whole);
+        let _ = GetClientRect(hwnd, &mut inside);
+    }
+    (
+        width + (whole.right - whole.left) - (inside.right - inside.left),
+        height + (whole.bottom - whole.top) - (inside.bottom - inside.top),
+    )
+}
+
+/// Gives a window this inside size where it is.
+pub fn resize_client(hwnd: HWND, width: i32, height: i32) {
+    let (w, h) = outer_size(hwnd, width, height);
+    // SAFETY: moves no other window; an unknown window is ignored.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            w,
+            h,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
+}
+
+/// Gives a window this inside size, centred on its owner, or on the primary screen without one.
+pub fn fit_client(hwnd: HWND, owner: Option<HWND>, width: i32, height: i32) {
+    let (w, h) = outer_size(hwnd, width, height);
+    let mut over = RECT::default();
+    // SAFETY: valid out pointer; without an owner the screen's size is read.
+    unsafe {
+        match owner {
+            Some(owner) => {
+                let _ = GetWindowRect(owner, &mut over);
+            }
+            None => {
+                over.right = GetSystemMetrics(SM_CXSCREEN);
+                over.bottom = GetSystemMetrics(SM_CYSCREEN);
+            }
+        }
+    }
+    let x = over.left + (over.right - over.left - w) / 2;
+    let y = over.top + (over.bottom - over.top - h) / 2;
+    // SAFETY: as above.
+    let _ = unsafe { SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE) };
 }
 
 /// Where the inside of a window starts, in screen pixels.

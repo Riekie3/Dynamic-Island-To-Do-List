@@ -30,6 +30,12 @@ pub enum Act {
     Rebind(String),
     /// The keyboard leaves the shortcut box.
     Unfocus,
+    /// A button of a dialog, by its position.
+    Press(usize),
+    /// A colour of the list editor.
+    Pick(String),
+    /// "Move the tasks" (true) or "delete them" (false) in the delete-list dialog.
+    Choose(bool),
 }
 
 /// What the widgets and the window share.
@@ -37,12 +43,16 @@ pub enum Act {
 pub struct Shared {
     pub acts: Vec<Act>,
     /// Ids that stay with a control when the page is built again, so focus and drags survive it.
-    ids: HashMap<String, WidgetId>,
+    pub(crate) ids: HashMap<String, WidgetId>,
     /// The control the left button went down on.
     pub pressed: Option<WidgetId>,
     pub dragging: Option<WidgetId>,
     /// Under the shortcut box: why the last shortcut was refused.
     pub hint: String,
+    /// The colour chosen in the list editor.
+    pub picked: String,
+    /// The delete-list dialog moves the tasks (not: deletes them).
+    pub move_tasks: bool,
 }
 
 pub type Data = Rc<RefCell<Shared>>;
@@ -79,6 +89,10 @@ pub enum Tone {
     Muted,
     /// `WarnText`.
     Warn,
+    /// The title of a dialog.
+    Title,
+    /// The message under it.
+    Message,
     /// `PageTitle`.
     PageTitle,
     /// `SectionLabel`.
@@ -98,6 +112,8 @@ fn style_of(tone: Tone, theme: &ti_ui::theme::Theme) -> TextStyle {
         Tone::Plain => TextStyle::body(12.0, theme.text_primary),
         Tone::Muted => TextStyle::body(12.0, theme.text_secondary),
         Tone::Warn => TextStyle::body(12.0, theme.overdue),
+        Tone::Title => display(17.0, theme.text_primary).with_semi_bold(true),
+        Tone::Message => TextStyle::body(13.0, theme.text_secondary),
         Tone::PageTitle => display(20.0, theme.text_primary).with_semi_bold(true),
         Tone::Section => TextStyle::body(12.0, theme.text_secondary).with_semi_bold(true),
         Tone::Heading => display(18.0, theme.text_primary).with_semi_bold(true),
@@ -286,6 +302,16 @@ pub enum Kind {
     Hotkey {
         text: String,
     },
+    /// One of the two choices of the delete-list dialog.
+    Radio {
+        moves: bool,
+        danger: bool,
+    },
+    /// A colour of the list editor.
+    Swatch {
+        hex: String,
+        color: Color,
+    },
 }
 
 pub struct Control {
@@ -339,6 +365,8 @@ impl Control {
                 }
             }
             Kind::Nav { index, .. } => self.push(Act::Nav(*index)),
+            Kind::Radio { moves, .. } => self.push(Act::Choose(*moves)),
+            Kind::Swatch { hex, .. } => self.push(Act::Pick(hex.clone())),
             Kind::Combo { key, .. } => self.push(Act::Combo(key, self.bounds)),
             Kind::Slider { .. } | Kind::Hotkey { .. } => {}
         }
@@ -518,6 +546,8 @@ impl Widget for Control {
                 Size::new(width_of(option, 12.0, false) + 30.0, 30.0)
             }
             Kind::Nav { .. } => Size::new(constraints.max_width.min(154.0), 38.0),
+            Kind::Radio { .. } => Size::new(width_of(&self.name, 13.0, false) + 24.0, 20.0),
+            Kind::Swatch { .. } => Size::new(28.0, 28.0),
             Kind::Slider { .. } => Size::new(190.0, 22.0),
             Kind::Combo { text, .. } => {
                 Size::new((width_of(text, 13.0, false) + 44.0).max(200.0), 32.0)
@@ -547,7 +577,11 @@ impl Widget for Control {
     }
 
     fn tooltip(&self, _x: f32, _y: f32) -> Option<&str> {
-        matches!(self.kind, Kind::Glyph { .. }).then_some(self.name.as_str())
+        match &self.kind {
+            Kind::Glyph { .. } => Some(self.name.as_str()),
+            Kind::Swatch { hex, .. } => Some(hex.as_str()),
+            _ => None,
+        }
     }
 
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
@@ -612,6 +646,49 @@ impl Widget for Control {
                     let x = if *on { b.right - 12.0 } else { b.left + 12.0 };
                     ctx.canvas
                         .fill_ellipse(x, (b.top + b.bottom) / 2.0, 8.0, 8.0, knob);
+                }
+                Kind::Radio { moves, danger } => {
+                    let on = self.data.borrow().move_tasks == *moves;
+                    let middle = (b.top + b.bottom) / 2.0;
+                    let edge = if on {
+                        theme.accent
+                    } else {
+                        theme.text_secondary
+                    };
+                    ctx.canvas
+                        .fill_ellipse(b.left + 8.0, middle, 8.0, 8.0, edge);
+                    ctx.canvas
+                        .fill_ellipse(b.left + 8.0, middle, 6.5, 6.5, theme.surface);
+                    if on {
+                        ctx.canvas
+                            .fill_ellipse(b.left + 8.0, middle, 4.0, 4.0, theme.accent);
+                    }
+                    let color = if *danger {
+                        theme.overdue
+                    } else {
+                        theme.text_primary
+                    };
+                    let style = TextStyle::body(13.0, color)
+                        .with_vertical_center(true)
+                        .with_ellipsis(false);
+                    let text = Rect::new(b.left + 22.0, b.top, b.right + 1.0, b.bottom);
+                    ctx.canvas.draw_text(&self.name, text, &style);
+                }
+                Kind::Swatch { hex, color } => {
+                    radius = 14.0;
+                    let x = (b.left + b.right) / 2.0;
+                    let y = (b.top + b.bottom) / 2.0;
+                    if self.data.borrow().picked.eq_ignore_ascii_case(hex) {
+                        // A 2 px ring in the text colour, fainter with the pointer on it.
+                        let faint = if hover { 0.6 } else { 1.0 };
+                        let ring =
+                            Rect::new(b.left + 1.0, b.top + 1.0, b.right - 1.0, b.bottom - 1.0);
+                        ctx.with_opacity(faint, self.bounds, |ctx| {
+                            ctx.canvas
+                                .draw_rounded_rect(ring, 13.0, ctx.theme.text_primary, 2.0);
+                        });
+                    }
+                    ctx.canvas.fill_ellipse(x, y, 10.0, 10.0, *color);
                 }
                 Kind::Segment { on, .. } => {
                     radius = 9.0;
@@ -741,6 +818,8 @@ impl Widget for Control {
             Kind::Combo { .. } => Role::ComboBox,
             // Takes the keyboard when pressed.
             Kind::Hotkey { .. } => Role::Button,
+            Kind::Radio { .. } => Role::RadioButton,
+            Kind::Swatch { .. } => Role::Button,
         };
         let mut node = AccessNode::new(self.id, role, self.name.as_str(), self.bounds);
         node.enabled = self.enabled;
@@ -759,6 +838,11 @@ impl Widget for Control {
             } => node.range = Some([*value, *min, *max, *small]),
             Kind::Combo { text, .. } => node.value = Some(text.clone()),
             Kind::Hotkey { text } => node.help.clone_from(text),
+            Kind::Radio { moves, .. } => {
+                let on = self.data.borrow().move_tasks == *moves;
+                node.toggled = Some(on);
+                node.selected = Some(on);
+            }
             _ => {}
         }
         out.push(node);
@@ -844,7 +928,11 @@ pub fn point(event: &Event) -> Option<(f32, f32)> {
 }
 
 /// A child only gets the pointer events that happened over it.
-fn forward(child: &mut dyn Widget, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {
+pub(crate) fn forward(
+    child: &mut dyn Widget,
+    event: &Event,
+    ctx: &mut EventCtx<'_>,
+) -> EventResponse {
     match point(event) {
         Some((x, y)) if child.bounds().contains(x, y) => child.on_event(event, ctx),
         _ => EventResponse::IGNORED,

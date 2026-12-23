@@ -45,7 +45,8 @@ public static unsafe class Exports
     public static void Call(byte* json, int length)
     {
         Guard(() => _brain!.Do(Parse(json, length)));
-        Guard(() => _brain!.Flush());
+        // A dialog the command opened may have ended the program meanwhile.
+        Guard(() => _brain?.Flush());
     }
 
     /// <summary>A question with an answer that needs no waiting. Returns the length written, or -1.</summary>
