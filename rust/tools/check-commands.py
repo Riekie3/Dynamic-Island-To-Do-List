@@ -58,7 +58,7 @@ scenarios = "".join(p.read_text(encoding="utf-8") for p in (rust / "crates" / "t
 unused = [v for v in variants if f"Command::{v}" not in scenarios]
 brain = (rust / "brain" / "Brain.Commands.cs").read_text(encoding="utf-8")
 snake = lambda v: re.sub(r"(?<!^)(?=[A-Z])", "_", v).lower()
-unhandled = [v for v in variants if f'case "{snake(v)}"' not in brain and v != "TestWake"]
+unhandled = [v for v in variants if f'"{snake(v)}"' not in brain and v != "TestWake"]
 
 print(f"{len(names)} C# actions, {len(unmapped)} without a command: {', '.join(unmapped)}")
 print(f"{len(variants)} commands, {len(unhandled)} the brain does not know: {', '.join(unhandled)}")

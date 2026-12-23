@@ -187,8 +187,43 @@ pub enum Command<'a> {
         name: &'a str,
     },
     TogglePause,
+    SettingsOpen,
+    SettingsClose,
+    /// One row of a settings page, by the name of the C# property.
+    Set {
+        key: &'a str,
+        value: serde_json::Value,
+    },
     Export,
+    Import,
+    BackupNow,
+    Restore,
+    OpenDataFolder,
+    DeleteAllBackups,
+    Reset,
+    ClearAllCompleted,
+    OpenLink {
+        url: &'a str,
+    },
+    CheckUpdates,
+    OpenUpdatePage,
+    SkipUpdate,
+    RebindHotkey {
+        text: &'a str,
+    },
     NewList,
+    EditList {
+        id: i64,
+    },
+    ListUp {
+        id: i64,
+    },
+    ListDown {
+        id: i64,
+    },
+    DeleteList {
+        id: i64,
+    },
     /// A button on the reminder pill, by its position.
     AlertAction {
         index: i32,
@@ -215,6 +250,8 @@ pub enum Question<'a> {
         name: &'a str,
     },
     /// The ids of the rows a row can be dragged among.
+    /// Scenario only (test builds): the managed memory after a full collection.
+    TestMemory,
     GroupIds {
         id: i64,
     },
@@ -306,6 +343,8 @@ pub enum Event {
     Shake,
     /// The search box should take the keyboard.
     FocusSearch,
+    /// The state of the settings pages, while they are open.
+    SettingsPage(Box<SettingsPage>),
     Woke {
         count: i32,
     },
@@ -579,6 +618,47 @@ pub struct Card {
     pub delete_list: Option<DeleteListCard>,
     pub confirm: Option<ConfirmCard>,
     pub week: Option<WeekCard>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct ListRow {
+    pub id: i64,
+    pub name: String,
+    pub color: String,
+    pub count_text: String,
+    pub can_up: bool,
+    pub can_down: bool,
+    pub can_delete: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct SettingsPage {
+    /// The value of each row, by the name of the C# property.
+    pub values: std::collections::BTreeMap<String, serde_json::Value>,
+    /// The choices of the rows that are a pick from a list.
+    pub options: std::collections::BTreeMap<String, Vec<String>>,
+    pub lead_enabled: bool,
+    pub alert_options_enabled: bool,
+    pub toggle_hotkey: String,
+    pub hotkey_warning: String,
+    pub hotkey_problem: String,
+    pub list_rows: Vec<ListRow>,
+    pub can_add_list: bool,
+    pub lists_message: String,
+    pub data_status: String,
+    pub data_status_error: bool,
+    pub busy: bool,
+    pub last_backup: String,
+    pub data_folder: String,
+    pub app_version: String,
+    pub build_date: String,
+    pub runtime: String,
+    pub update_status: String,
+    pub update_notes: String,
+    pub has_update_notes: bool,
+    pub can_open_update_page: bool,
+    pub can_skip_update: bool,
+    pub checking_update: bool,
 }
 
 /// A question the brain needs answered before it can go on (a dialog).

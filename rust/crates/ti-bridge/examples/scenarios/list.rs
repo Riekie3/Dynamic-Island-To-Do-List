@@ -20,6 +20,9 @@ pub const SCENARIOS: &[Scenario] = &[
     ("lists", lists),
     ("many", many),
     ("island", island),
+    ("settings", settings),
+    ("_settings_again", settings_again),
+    ("data", data),
 ];
 
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
@@ -920,4 +923,273 @@ fn now_texts() -> (String, String) {
         format!("{:04}-{:02}-{:02}", now.wYear, now.wMonth, now.wDay),
         format!("{:02}:{:02}", now.wHour, now.wMinute),
     )
+}
+
+/// Every row of the six pages, with a value that is not the default.
+fn rows() -> Vec<(&'static str, serde_json::Value)> {
+    use serde_json::json;
+    let off = [
+        "LaunchAtStartup",
+        "StartCollapsed",
+        "CollapseOnClickOutside",
+        "CollapseOnEscape",
+        "AlwaysShowNotch",
+        "AnimationsEnabled",
+        "FollowWindowsAnimations",
+        "MascotEnabled",
+        "HideInFullScreen",
+        "RestoreAfterWake",
+        "PeekOnHover",
+        "WeeklyNote",
+        "CompletedFadeOut",
+        "ReminderBlink",
+        "DailyBackupEnabled",
+        "UpdateCheckEnabled",
+    ];
+    let mut rows: Vec<(&'static str, serde_json::Value)> =
+        off.iter().map(|k| (*k, json!(false))).collect();
+    for (key, value) in [
+        ("ThemeIndex", 1),
+        ("AccentIndex", 1),
+        ("DensityIndex", 1),
+        ("ListSwitcherIndex", 1),
+        ("IdleIndex", 3),
+        ("CompanionIndex", 2),
+        ("FocusMinutesIndex", 2),
+        ("AlertWidthIndex", 3),
+        ("LeadIndex", 2),
+        ("AutoCollapseIndex", 2),
+        ("PillScopeIndex", 2),
+        ("NotchWidth", 240),
+        ("HorizontalOffset", 120),
+        ("TopMargin", 30),
+    ] {
+        rows.push((key, json!(value)));
+    }
+    rows.push(("PanelOpacity", json!(0.8)));
+    // The two that switch other rows off come last.
+    rows.push(("ReminderPillAlert", json!(false)));
+    rows.push(("RemindersEnabled", json!(false)));
+    rows
+}
+
+/// The rows whose value on the page is not the one of [`rows`].
+fn differing(c: &Ctx) -> Vec<&'static str> {
+    rows()
+        .iter()
+        .filter(|(key, want)| {
+            !c.page
+                .values
+                .get(*key)
+                .is_some_and(|now| match (now.as_f64(), want.as_f64()) {
+                    (Some(a), Some(b)) => (a - b).abs() < 0.001,
+                    _ => now == want,
+                })
+        })
+        .map(|(key, _)| *key)
+        .collect()
+}
+
+fn answer_list(c: &mut Ctx, name: &'static str) {
+    c.on_ask(move |_| Answer::List {
+        ok: true,
+        name: name.into(),
+        color: "#FF8800".into(),
+    });
+}
+
+/// R1.6: change every row and the lists; opening and closing gives the memory back.
+fn settings(c: &mut Ctx) {
+    c.start();
+    c.send(Command::SettingsOpen);
+    c.check(
+        "the pages are sent",
+        !c.page.values.is_empty() && !c.page.app_version.is_empty(),
+    );
+    c.check(
+        "no row is left out",
+        rows().len() + 3 == c.page.values.len(),
+    );
+    for (key, value) in rows() {
+        c.send(Command::Set { key, value });
+    }
+    let wrong = differing(c);
+    c.check(
+        &format!("every row shows its new value {wrong:?}"),
+        wrong.is_empty(),
+    );
+    c.send(Command::RebindHotkey { text: "nonsense" });
+    c.check("a bad shortcut says why", !c.page.hotkey_problem.is_empty());
+
+    let lists = c.page.list_rows.len();
+    answer_list(c, "Errands");
+    c.send(Command::NewList);
+    c.wait("the new list", |c| {
+        c.page.list_rows.iter().any(|r| r.name == "Errands")
+    });
+    c.check("one list more", c.page.list_rows.len() == lists + 1);
+    c.send(Command::Set {
+        key: "DefaultListIndex",
+        value: serde_json::json!(1),
+    });
+    let id = c.page.list_rows.last().map_or(0, |r| r.id);
+    answer_list(c, "Shopping");
+    c.send(Command::EditList { id });
+    c.wait("the rename", |c| {
+        c.page.list_rows.iter().any(|r| r.name == "Shopping")
+    });
+    c.send(Command::ListUp { id });
+    c.wait("up", |c| {
+        c.page
+            .list_rows
+            .iter()
+            .rev()
+            .nth(1)
+            .is_some_and(|r| r.id == id)
+    });
+    c.send(Command::ListDown { id });
+    c.wait("down", |c| {
+        c.page.list_rows.last().is_some_and(|r| r.id == id)
+    });
+
+    let memory = |c: &mut Ctx| {
+        c.events.clear();
+        c.b()
+            .query(&Question::TestMemory)
+            .and_then(|v| v["bytes"].as_i64())
+            .unwrap_or(0)
+    };
+    let again = |c: &mut Ctx, times: u32| {
+        for _ in 0..times {
+            c.send(Command::SettingsClose);
+            c.send(Command::SettingsOpen);
+        }
+    };
+    again(c, 3);
+    let before = memory(c);
+    again(c, 50);
+    let after = memory(c);
+    println!(
+        "     memory after 50 more openings: {} KB",
+        (after - before) / 1024
+    );
+    c.check(
+        "closing gives the memory back",
+        before > 0 && after - before < 1024 * 1024,
+    );
+    c.send(Command::SettingsClose);
+    c.run_for(Duration::from_millis(800));
+}
+
+/// The same folder in a new process.
+fn settings_again(c: &mut Ctx) {
+    c.start();
+    c.send(Command::SettingsOpen);
+    let wrong = differing(c);
+    c.check(
+        &format!("after a restart every value is there {wrong:?}"),
+        wrong.is_empty(),
+    );
+    c.check(
+        "and the default list",
+        c.page.values.get("DefaultListIndex") == Some(&serde_json::json!(1)),
+    );
+    let id = c.page.list_rows.last().map_or(0, |r| r.id);
+    c.on_ask(|_| Answer::DeleteList {
+        ok: true,
+        move_to: None,
+    });
+    c.send(Command::DeleteList { id });
+    c.wait("the list going", |c| {
+        !c.page.list_rows.iter().any(|r| r.name == "Shopping")
+    });
+    c.check(
+        "a list can be deleted",
+        !c.page.list_rows.iter().any(|r| r.name == "Shopping"),
+    );
+}
+
+fn answer_file(c: &mut Ctx, path: &str) {
+    let path = Some(path.to_owned());
+    c.on_ask(move |_| Answer::File { path });
+}
+
+fn yes(c: &mut Ctx) {
+    c.on_ask(|_| Answer::Ok { ok: true });
+}
+
+/// R1.6: the Data page, each button with its dialogs.
+fn data(c: &mut Ctx) {
+    c.auto_leave = true;
+    c.start();
+    add(c, "Keep me");
+    c.send(Command::SettingsOpen);
+    let export = c.root.join("out.json").to_string_lossy().into_owned();
+    let backup = c.root.join("out.db").to_string_lossy().into_owned();
+    // With all lists selected there is no "which lists" question.
+    answer_file(c, &export);
+    c.send(Command::Export);
+    c.wait("export", |c| c.page.data_status.starts_with("Exported"));
+    answer_file(c, &backup);
+    c.send(Command::BackupNow);
+    c.wait("backup", |c| c.page.data_status.starts_with("Backup saved"));
+
+    add(c, "Added later");
+    answer_file(c, &export);
+    c.on_ask(|_| Answer::Choice { index: 0 });
+    c.send(Command::Import);
+    c.wait("merge", |c| c.page.data_status.starts_with("Imported"));
+    c.check(
+        "merge skips what is there",
+        c.page.data_status.contains("skipped 1"),
+    );
+    answer_file(c, &export);
+    c.on_ask(|_| Answer::Choice { index: 1 });
+    yes(c);
+    c.send(Command::Import);
+    c.wait("replace", |c| c.page.data_status.starts_with("Replaced"));
+    c.check("replace leaves the file's tasks", c.panel.rows.len() == 1);
+
+    add(c, "Gone after restore");
+    answer_file(c, &backup);
+    yes(c);
+    c.send(Command::Restore);
+    c.wait("restore", |c| c.page.data_status.starts_with("Restored"));
+    c.check("restore brings the backup back", c.titles() == ["Keep me"]);
+
+    let id = c.panel.rows.first().map_or(0, |r| r.id);
+    c.send(Command::Tick { id, on: true });
+    c.wait("the tick", |c| c.panel.rows.is_empty());
+    yes(c);
+    c.send(Command::ClearAllCompleted);
+    c.wait("clear", |c| c.page.data_status.starts_with("Cleared"));
+    c.send(Command::OpenDataFolder);
+    c.check(
+        "the view is asked to open the data folder",
+        c.seen(|e| matches!(e, Event::OpenFolder { .. })),
+    );
+    yes(c);
+    c.send(Command::DeleteAllBackups);
+    c.wait("delete backups", |c| {
+        c.page.data_status.starts_with("Deleted")
+    });
+    add(c, "Gone after reset");
+    yes(c);
+    c.send(Command::Reset);
+    c.wait("reset", |c| {
+        c.page.data_status.starts_with("TaskIsland was reset")
+    });
+    c.check("reset empties the list", c.panel.rows.is_empty());
+    // A link that is not the site or GitHub does nothing; with no update offered the other two do nothing either.
+    c.send(Command::OpenLink {
+        url: "https://example.invalid/",
+    });
+    c.send(Command::OpenUpdatePage);
+    c.send(Command::SkipUpdate);
+    c.check(
+        "nothing went wrong",
+        !c.seen(|e| matches!(e, Event::Error { .. })),
+    );
+    c.send(Command::SettingsClose);
+    // Asks GitHub, so a test never sends it: Command::CheckUpdates
 }

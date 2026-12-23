@@ -100,6 +100,7 @@ public sealed partial class Brain
     public void Flush()
     {
         SendState();
+        SendSettingsPage();
         if (!_dirty || _vm is null) return;
         _dirty = false;
         var json = JsonSerializer.Serialize(Panel(), Wire.Default.PanelDto);

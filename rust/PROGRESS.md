@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 3, step R1.6**
+**Next: session 3, step R1.7**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -27,7 +27,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 2 | R1.3 | ★ The panel message | done | the whole panel in one message; `check-bindings.py` 142 bindings, 0 missing; scenario `panel`; 500 rows 0.8 ms (brain built Release, Rust side Debug) |
 | 3 | R1.4 | ★ Commands and questions | done | 74 commands, 4 questions; `check-commands.py` 89 C# actions all mapped, every command used by a scenario; `panel`, `lists` |
 | 3 | R1.5 | The island's messages | done | scenario `island`: random pop and its end, reminder pill asked and "Done" works, 3 s focus finishes, pause; lock/unlock in `basics`. Sleepy face not tested (60-minute timer, no test switch) |
-| 3 | R1.6 | Settings and dialogs | todo | |
+| 3 | R1.6 | Settings and dialogs | done | scenario `settings`: every row changed, found again after a restart (`_settings_again`), list buttons, 50 openings +2 KB; `data`: export, import merge and replace, backup, restore, clear, delete backups, reset. "Check for updates" not called (it asks GitHub) |
 | 3 | R1.7 | ★ The native build gives the same answers | todo | |
 | 4 | R2.1 | Colours and fonts | todo | |
 | 4 | R2.2 | Animation | todo | |
@@ -82,6 +82,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 
 (step, what, why)
 
+- R1.6: About-page links and the update page are opened by the linked C# code itself (`Process.Start`), as in the app. No test calls it with a real link.
 - R1.5: "a reminder for a task due in 2 s" is tested with a task due in the current minute: due times have no seconds.
 - R1.3 and R1.4 are one commit: the panel scenarios of R1.3 need the commands of R1.4.
 - R1.4: the robustness case "exception in a command" now sends `select_chip` without a digit, because an unknown row id is now ignored with a log line, as R1.4 asks.

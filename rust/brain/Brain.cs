@@ -25,9 +25,6 @@ public sealed partial class Brain
     private int _leaveToken;
     private bool _dirty;
 
-    private SettingsViewModel SettingsVm => _settingsVm ??= new SettingsViewModel(_settings, _applier, _vm, _tasks, _lists, _store, _backup,
-        new DataMaintenanceService(_db, _backup), new ImportService(_tasks, _lists, _store), _paths, _clock, _updates, _focus);
-
     private void HookIsland()
     {
         _director.ReactionStarted += (reaction, small) =>

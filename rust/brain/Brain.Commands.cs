@@ -185,9 +185,15 @@ public sealed partial class Brain
             case "alert_action": _window.RunAlertAction(Int("index")); break;
             case "notify_clicked": _tray.Clicked(); break;
 
-            // Settings (until the settings pages of step R1.6).
-            case "export": SettingsVm.ExportJsonCommand.Execute(null); break;
-            case "new_list": SettingsVm.NewListCommand.Execute(null); break;
+            // Settings.
+            case "settings_open": OpenSettings(); break;
+            case "settings_close": CloseSettings(); break;
+            case "set": SetSetting(Text("key"), c["value"]!); break;
+            case "export" or "import" or "backup_now" or "restore" or "open_data_folder" or "delete_all_backups" or "reset"
+                or "clear_all_completed" or "open_link" or "check_updates" or "open_update_page" or "skip_update"
+                or "rebind_hotkey" or "new_list" or "edit_list" or "list_up" or "list_down" or "delete_list":
+                SettingsButton(cmd, c);
+                break;
 
             case "log": FileLogger.Warn(Text()); break;
 #if DEBUG
@@ -203,7 +209,7 @@ public sealed partial class Brain
         long Id() => q["id"]!.GetValue<long>();
         switch (what)
         {
-            case "version": return new JsonObject { ["version"] = SettingsVm.AppVersion };
+            case "version": return new JsonObject { ["version"] = TaskIsland.App.Assembly.Version };
             case "list_name": return new JsonObject { ["error"] = DialogWindow.NameCheck?.Invoke(q["name"]!.GetValue<string>()) };
             case "group_ids":
                 {
@@ -241,6 +247,9 @@ public sealed partial class Brain
                         },
                     };
                 }
+#if DEBUG
+            case "test_memory": return new JsonObject { ["bytes"] = GC.GetTotalMemory(forceFullCollection: true) };
+#endif
             case "snap":
                 {
                     if (_positioner.Monitor is not { } m) return new JsonObject { ["ok"] = false };

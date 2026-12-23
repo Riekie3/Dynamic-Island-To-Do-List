@@ -34,6 +34,8 @@ pub struct Ctx {
     /// Every event so far.
     pub events: Vec<Event>,
     pub panel: Panel,
+    /// The latest state of the settings pages.
+    pub page: ti_bridge::SettingsPage,
     /// How many `panel` messages arrived.
     pub panels: usize,
     /// Answer `row_leave` at once, as a view without animation would.
@@ -119,6 +121,7 @@ impl Ctx {
                     self.panel = (**p).clone();
                     self.panels += 1;
                 }
+                Event::SettingsPage(p) => self.page = (**p).clone(),
                 Event::RowLeave { token, .. } if self.auto_leave => {
                     bridge.send(&Command::LeaveDone { token: *token });
                 }
@@ -286,6 +289,7 @@ pub fn main(scenarios: &[Scenario]) {
             bridge: None,
             events: Vec::new(),
             panel: Panel::default(),
+            page: ti_bridge::SettingsPage::default(),
             panels: 0,
             auto_leave: true,
             failed: 0,
@@ -327,6 +331,20 @@ pub fn main(scenarios: &[Scenario]) {
         if !out.status.success() {
             eprint!("{}", String::from_utf8_lossy(&out.stderr));
             failed.push(name);
+            continue;
+        }
+        // A scenario named `_<name>_again` is a restart: a new process on the folder the first one left.
+        let again = format!("_{name}_again");
+        if scenarios.iter().any(|(n, _)| *n == again) {
+            let status = std::process::Command::new(&exe)
+                .arg(&again)
+                .arg(folder.path())
+                .env("TASKISLAND_RUNKEY", r"Software\TaskIsland-Test\Scenarios")
+                .status()
+                .expect("the restart runs");
+            if !status.success() {
+                failed.push(name);
+            }
         }
         drop(folder);
     }
