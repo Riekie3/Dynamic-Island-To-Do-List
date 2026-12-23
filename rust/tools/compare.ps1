@@ -56,8 +56,8 @@ if ($LASTEXITCODE) { throw 'setting failed' }
 
 # ---- the pictures ----
 $list = New-Object System.Collections.ArrayList
-function Add-Shot([string]$Name, [string[]]$AppArgs, [switch]$Alone, [switch]$Settings, [int]$Delay = 2200) {
-    [void]$list.Add([pscustomobject]@{ Name = $Name; AppArgs = $AppArgs; Alone = [bool]$Alone; Settings = [bool]$Settings; Delay = $Delay })
+function Add-Shot([string]$Name, [string[]]$AppArgs, [switch]$Alone, [switch]$Settings, [int]$Delay = 2200, [string[]]$Set) {
+    [void]$list.Add([pscustomobject]@{ Name = $Name; AppArgs = $AppArgs; Alone = [bool]$Alone; Settings = [bool]$Settings; Delay = $Delay; Set = $Set })
 }
 foreach ($t in 'dark', 'light') {
     Add-Shot "mini-$t" @('--theme', $t, '--demo', 'mini')
@@ -75,6 +75,7 @@ foreach ($t in 'dark', 'light') {
         Add-Shot "$d-$t" @('--theme', $t, '--demo', $d) -Alone -Delay 2600
     }
 }
+Add-Shot 'panel-dropdown-dark' @('--theme', 'dark', '--demo', 'panel') -Alone -Delay 2600 -Set 'ListSwitcher', 'Dropdown'
 Add-Shot 'panel-nomascot-dark' @('--theme', 'dark', '--demo', 'panel', '--no-mascot') -Alone -Delay 2600
 foreach ($t in 'dark', 'light') {
     foreach ($page in 'general', 'appearance', 'behaviour', 'lists', 'data', 'about') {
@@ -90,6 +91,10 @@ if (-not $CSharpOnly) { $apps += @{ Key = 'rust'; Exe = $rsExe } }
 function Start-Shot($Shot, $App) {
     $root = Join-Path $work "$($Shot.Name)-$($App.Key)"
     Copy-Item $template $root -Recurse
+    if ($Shot.Set) {
+        & python -I (Join-Path $repo 'tools\ui-tests\setkey.py') (Join-Path $root 'Data\taskisland.db') $Shot.Set[0] $Shot.Set[1]
+        if ($LASTEXITCODE) { throw 'setting failed' }
+    }
     $png = Join-Path $shots "$($Shot.Name)-$($App.Key).png"
     if (Test-Path $png) { Remove-Item $png }
     $common = @('--pop-seconds', '3600', '--full-motion', '--snap-delay', "$($Shot.Delay)")

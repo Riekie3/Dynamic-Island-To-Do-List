@@ -5,6 +5,7 @@
 //! through [`WidgetHost`] for hit-testing, hover, pointer capture, focus
 //! (`Tab` / `Shift+Tab`), and themed tooltips.
 
+mod composite;
 mod containers;
 mod host;
 mod list;
@@ -14,6 +15,7 @@ mod show;
 use std::any::Any;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use composite::Composite;
 use containers::offset_pointer_event;
 pub use containers::{Border, BorderStyle, Grid, GridChild, Spacer, Stack, StackChild};
 pub use host::WidgetHost;

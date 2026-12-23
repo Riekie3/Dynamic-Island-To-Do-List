@@ -14,6 +14,9 @@ mod gallery;
 #[allow(dead_code)]
 mod island;
 mod options;
+// Parts of the panel come with later steps.
+#[allow(dead_code)]
+mod panel;
 mod snap;
 
 use std::io::Write;

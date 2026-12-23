@@ -12,17 +12,19 @@ use ti_bridge::{Answer, Ask, Bridge, Command, Event, Question, Start};
 use ti_ui::access::{AccessNode, Action, Role, Tree};
 use ti_ui::anim::{Ease, FRAME_TIMER_MS, Motion};
 use ti_ui::graphics::{Canvas, Color, Rect, Transform2D};
+use ti_ui::popup::{Kind, PopupEvent, Popups, Side, Spec, Surface};
 use ti_ui::theme::{ICON_FONTS, Theme};
-use ti_ui::widget::WidgetId;
-use ti_ui::window::{LayeredWindow, WindowContext, WindowHandler, WindowOptions};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use ti_ui::widget::{Event as Input, WidgetId};
+use ti_ui::window::{LayeredWindow, MouseButton, WindowContext, WindowHandler, WindowOptions};
+use ti_win::PixelRect;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, MSG, PostMessageW,
-    PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage, WM_DISPLAYCHANGE, WM_HOTKEY,
-    WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, GetWindowRect,
+    KillTimer, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage,
+    WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER,
+    WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, Result, w};
 
@@ -32,17 +34,24 @@ use crate::island::host::{COMPACT_SCALE, Content, HOST_WIDTH, IslandHost, Island
 use crate::island::info::{self, Info};
 use crate::island::place::{self, Placement};
 use crate::options::Options;
+use crate::panel::{Act, MAX_HEIGHT, PanelView};
 
 const WM_SESSION_CHANGE: u32 = 0x02B1;
 const ANIM_TIMER: usize = 1;
 const SNAP_TIMER: usize = 2;
 const CYCLE_TIMER: usize = 3;
-const PANEL_WIDTH: f64 = 420.0;
-const PANEL_HEIGHT: f64 = 550.0;
+const PANEL_WIDTH: f32 = crate::panel::WIDTH;
 
 /// What the island window shows.
 struct Scene {
     host: IslandHost,
+    panel: PanelView,
+    /// The panel's height after its last layout.
+    panel_height: f32,
+    /// A menu or the drop-down is open: the keys are its.
+    popup_open: bool,
+    /// What the panel asked for, until the main window does it.
+    acts: Vec<Act>,
     face: FaceRig,
     info: Info,
     theme: Theme,
@@ -54,7 +63,10 @@ struct Scene {
 
 impl Scene {
     fn paint(&mut self, canvas: &mut Canvas<'_>) {
+        let height = self.panel_height;
+        let origin = self.host.panel_origin(height);
         let (face, info, theme, icons) = (&self.face, &self.info, &self.theme, self.icons);
+        let panel = &mut self.panel;
         let host_w = self.host.host_size().0 as f32;
         let k = COMPACT_SCALE as f32;
         let place = |design: f32, up: f32, parts: Content| {
@@ -70,6 +82,13 @@ impl Scene {
                 c.with_transform(place(info::SIZE.0, 0.0, parts), |c| {
                     info::draw(c, theme, info, icons, parts.info);
                 });
+                if parts.panel > 0.0 {
+                    let all = parts.clip;
+                    c.with_opacity_layer(parts.panel, all, |c| {
+                        let to = Transform2D::translate(origin.0, origin.1 + parts.panel_slide);
+                        c.with_transform(to, |c| panel.paint(c, theme));
+                    });
+                }
             },
             |c, parts| {
                 // The rig's own pill starts at y = 4.
@@ -85,11 +104,65 @@ impl Scene {
 
 /// A screen reader pressed the island.
 const WM_ISLAND_CLICK: u32 = 0x8000 + 0x210;
+/// The panel has something for the main window to do.
+const WM_PANEL_ACTS: u32 = 0x8000 + 0x211;
+/// A pop-up of the island has news (its `WM_POPUP`, passed on).
+const WM_POPUP_NEWS: u32 = 0x8000 + 0x212;
+/// A key or character for the open pop-up: `wparam` is it, `lparam` 1 for a character.
+const WM_POPUP_KEY: u32 = 0x8000 + 0x213;
+/// The panel's tooltip changed.
+const WM_PANEL_TIP: u32 = 0x8000 + 0x214;
 
 struct View {
     scene: Rc<RefCell<Scene>>,
     main: HWND,
     id: WidgetId,
+    /// The tooltip the main window was last told about.
+    tip: bool,
+}
+
+impl View {
+    fn post(&self, message: u32, w: usize, l: isize) {
+        // SAFETY: posting to our own window.
+        let _ = unsafe { PostMessageW(Some(self.main), message, WPARAM(w), LPARAM(l)) };
+    }
+
+    /// Hands an event to the open panel; `point` is moved into the panel's own coordinates.
+    fn panel(
+        &mut self,
+        ctx: &WindowContext,
+        point: Option<(f32, f32)>,
+        make: impl FnOnce(f32, f32) -> Input,
+    ) {
+        let Ok(mut scene) = self.scene.try_borrow_mut() else {
+            return;
+        };
+        let scene = &mut *scene;
+        if scene.host.state() != IslandState::Panel {
+            return;
+        }
+        let origin = scene.host.panel_origin(scene.panel_height);
+        let (x, y) = point.map_or((0.0, 0.0), |(x, y)| (x - origin.0, y - origin.1));
+        if point.is_some() {
+            ctx.set_cursor(scene.panel.cursor_at(x, y));
+        }
+        let (repaint, acts) = scene.panel.event(make(x, y), Some(ctx), &scene.theme);
+        if repaint {
+            ctx.invalidate();
+        }
+        let tip = scene.panel.tooltip().is_some();
+        if tip != std::mem::replace(&mut self.tip, tip) {
+            self.post(WM_PANEL_TIP, 0, 0);
+        }
+        if !acts.is_empty() {
+            scene.acts.extend(acts);
+            self.post(WM_PANEL_ACTS, 0, 0);
+        }
+    }
+
+    fn popup_open(&self) -> bool {
+        self.scene.try_borrow().is_ok_and(|s| s.popup_open)
+    }
 }
 
 impl WindowHandler for View {
@@ -97,6 +170,82 @@ impl WindowHandler for View {
         if let Ok(mut scene) = self.scene.try_borrow_mut() {
             scene.paint(canvas);
         }
+    }
+
+    fn mouse_move(&mut self, ctx: &WindowContext, x: f32, y: f32) {
+        self.panel(ctx, Some((x, y)), |x, y| Input::MouseMove { x, y });
+    }
+
+    fn mouse_leave(&mut self, ctx: &WindowContext) {
+        self.panel(ctx, None, |_, _| Input::MouseLeave);
+    }
+
+    fn mouse_down(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
+        let modifiers = ctx.modifiers();
+        self.panel(ctx, Some((x, y)), |x, y| Input::MouseDown {
+            button,
+            x,
+            y,
+            modifiers,
+        });
+    }
+
+    fn mouse_up(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
+        let modifiers = ctx.modifiers();
+        self.panel(ctx, Some((x, y)), |x, y| Input::MouseUp {
+            button,
+            x,
+            y,
+            modifiers,
+        });
+    }
+
+    fn mouse_double_click(&mut self, ctx: &WindowContext, button: MouseButton, x: f32, y: f32) {
+        let modifiers = ctx.modifiers();
+        self.panel(ctx, Some((x, y)), |x, y| Input::MouseDoubleClick {
+            button,
+            x,
+            y,
+            modifiers,
+        });
+    }
+
+    fn mouse_wheel(&mut self, ctx: &WindowContext, delta: i32, x: f32, y: f32) {
+        self.panel(ctx, Some((x, y)), |x, y| Input::MouseWheel { delta, x, y });
+    }
+
+    fn key_down(&mut self, ctx: &WindowContext, vk: u32) {
+        if self.popup_open() {
+            self.post(WM_POPUP_KEY, vk as usize, 0);
+            return;
+        }
+        let modifiers = ctx.modifiers();
+        self.panel(ctx, None, |_, _| Input::KeyDown { vk, modifiers });
+    }
+
+    fn char_input(&mut self, ctx: &WindowContext, ch: char) {
+        if self.popup_open() {
+            self.post(WM_POPUP_KEY, ch as usize, 1);
+            return;
+        }
+        self.panel(ctx, None, |_, _| Input::Char(ch));
+    }
+
+    fn timer(&mut self, ctx: &WindowContext, id: usize) {
+        self.panel(ctx, None, |_, _| Input::Timer(id));
+    }
+
+    fn raw_message(
+        &mut self,
+        _ctx: &WindowContext,
+        msg: u32,
+        wparam: WPARAM,
+        _lparam: LPARAM,
+    ) -> Option<LRESULT> {
+        (msg == ti_ui::popup::WM_POPUP).then(|| {
+            self.post(WM_POPUP_NEWS, wparam.0, 0);
+            LRESULT(0)
+        })
     }
 
     fn accessibility(&mut self) -> Option<Tree> {
@@ -109,12 +258,25 @@ impl WindowHandler for View {
             Rect::new(island.left, island.top, island.right, island.bottom),
         );
         // The open panel is a place with things in it, not a button.
+        let mut nodes = Vec::new();
         if scene.host.state() == IslandState::Panel {
             node.role = Role::Group;
+            let origin = scene.host.panel_origin(scene.panel_height);
+            scene.panel.access(&mut nodes);
+            for n in &mut nodes {
+                let b = n.bounds;
+                n.bounds = Rect::new(
+                    b.left + origin.0,
+                    b.top + origin.1,
+                    b.right + origin.0,
+                    b.bottom + origin.1,
+                );
+            }
         }
+        nodes.insert(0, node);
         Some(Tree {
             name: "TaskIsland".into(),
-            nodes: vec![node],
+            nodes,
             scale: scene.scale,
         })
     }
@@ -138,6 +300,7 @@ struct App {
     main: HWND,
     window: Rc<LayeredWindow>,
     scene: Rc<RefCell<Scene>>,
+    popups: Popups,
     options: Options,
     motion: Motion,
     mascot: bool,
@@ -205,6 +368,10 @@ extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRES
         }
         WM_TIMER if w.0 == ANIM_TIMER => with_app(App::frame),
         WM_TIMER if w.0 == SNAP_TIMER => with_app(App::snap),
+        WM_PANEL_ACTS => with_app(App::panel_acts),
+        WM_POPUP_NEWS => with_app(App::popup_news),
+        WM_POPUP_KEY => with_app(|a| a.popup_key(w.0 as u32, l.0 != 0)),
+        WM_PANEL_TIP => with_app(App::panel_tip),
         WM_TIMER if w.0 == CYCLE_TIMER => with_app(App::cycle),
         WM_ISLAND_CLICK => with_app(App::click),
         WM_HOTKEY | WM_POWERBROADCAST | WM_DISPLAYCHANGE | WM_TIMECHANGE | WM_SETTINGCHANGE
@@ -325,6 +492,10 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
     // Only now: a second start has nothing to draw, and ends before there is anything to take down.
     let mut scene = Scene {
         host: IslandHost::new(),
+        panel: PanelView::new(),
+        panel_height: 0.0,
+        popup_open: false,
+        acts: Vec::new(),
         face: FaceRig::new(),
         info: Info::default(),
         theme: Theme::dark(),
@@ -346,16 +517,19 @@ pub fn run(root: PathBuf, options: Options) -> Result<i32> {
             scene: scene.clone(),
             main,
             id: WidgetId::next(),
+            tip: false,
         },
     )?);
     window.enable_access();
     place::apply_island_styles(window.hwnd());
+    let popups = Popups::new(window.hwnd());
 
     let app = App {
         bridge,
         main,
         window,
         scene,
+        popups,
         options,
         motion: Motion::default(),
         mascot: true,
@@ -426,9 +600,11 @@ impl App {
         match event {
             Event::Ready => self.ready = true,
             Event::Panel(panel) => {
-                let pill = panel.pill;
+                let pill = panel.pill.clone();
                 {
                     let mut scene = self.scene.borrow_mut();
+                    let theme = scene.theme;
+                    scene.panel.update(*panel, &theme);
                     scene.info = Info {
                         text: pill.text,
                         fraction: pill.fraction,
@@ -438,6 +614,7 @@ impl App {
                         scene.name = format!("TaskIsland: {}", scene.info.text);
                     }
                 }
+                self.fit_panel();
                 self.redraw();
             }
             Event::Settings { values } => self.settings(&values),
@@ -514,6 +691,9 @@ impl App {
                 scene.host.set_panel_opacity(opacity);
             }
             scene.host.set_mascot_look(self.mascot);
+            let drop_down = values.get("ListSwitcher").is_some_and(|v| v == "Dropdown");
+            let theme = scene.theme;
+            scene.panel.set_look(self.mascot, drop_down, &theme);
         }
         self.theme();
     }
@@ -635,16 +815,179 @@ impl App {
         self.kick();
     }
 
-    /// Opens the (still empty) panel: the window grows first, then the island.
+    /// The panel's height on this monitor; lays it out.
+    fn layout_panel(&mut self) -> f64 {
+        let limit = self
+            .placement
+            .map_or(MAX_HEIGHT, |p| {
+                (f64::from(p.window.height) / p.scale) as f32
+            })
+            .min(MAX_HEIGHT);
+        let mut scene = self.scene.borrow_mut();
+        scene.panel_height = scene.panel.layout(limit);
+        f64::from(scene.panel_height)
+    }
+
+    /// After a change: a panel that is open takes its new height.
+    fn fit_panel(&mut self) {
+        if !self.expanded {
+            return;
+        }
+        let height = self.layout_panel();
+        let changed = (height - self.scene.borrow().host.requested().1).abs() >= 0.5;
+        if changed {
+            self.scene.borrow_mut().host.animate_to(
+                IslandState::Panel,
+                f64::from(PANEL_WIDTH),
+                height,
+                self.motion.normal,
+                Ease::Decelerate,
+                Instant::now(),
+            );
+            self.kick();
+        }
+    }
+
+    /// Does what the panel asked for.
+    fn panel_acts(&mut self) {
+        let acts = std::mem::take(&mut self.scene.borrow_mut().acts);
+        for act in acts {
+            self.act(act);
+        }
+    }
+
+    fn act(&mut self, act: Act) {
+        match act {
+            Act::Send(command) => self.bridge.send_text(&command),
+            Act::All(commands) => {
+                for command in commands {
+                    self.bridge.send_text(&command);
+                }
+            }
+            Act::Collapse => self.collapse(),
+            // SAFETY: ends the message loop.
+            Act::Exit => unsafe { PostQuitMessage(0) },
+            Act::Settings => self.log("the settings window comes with phase 7"),
+            Act::Menu(entries) => self.open_menu(&entries),
+            Act::ListDropdown => self.open_list(),
+            Act::EditMenu => {}
+        }
+        self.drain();
+    }
+
+    /// A point of the window (DIPs) on the screen.
+    fn screen(&self, x: f32, y: f32) -> (i32, i32) {
+        let mut at = RECT::default();
+        // SAFETY: our own window.
+        let _ = unsafe { GetWindowRect(self.window.hwnd(), &mut at) };
+        let scale = self.scene.borrow().scale;
+        (
+            at.left + (x * scale).round() as i32,
+            at.top + (y * scale).round() as i32,
+        )
+    }
+
+    fn open_popup(&mut self, spec: Spec) {
+        let theme = self.scene.borrow().theme;
+        match self.popups.open(spec, &theme) {
+            Ok(_) => self.scene.borrow_mut().popup_open = true,
+            Err(error) => self.log(&format!("a menu could not be opened: {error}")),
+        }
+    }
+
+    fn open_menu(&mut self, entries: &[Option<crate::panel::acts::Entry>]) {
+        let menu = self.scene.borrow_mut().panel.menu(entries);
+        let mut point = POINT::default();
+        // SAFETY: `point` is a valid out pointer.
+        let _ = unsafe { GetCursorPos(&mut point) };
+        self.open_popup(Spec {
+            content: Box::new(menu),
+            anchor: PixelRect::new(point.x, point.y, 0, 0),
+            side: Side::Point,
+            surface: Surface::MENU,
+            kind: Kind::Menu,
+            width: None,
+        });
+    }
+
+    fn open_list(&mut self) {
+        let (content, button, origin, scale) = {
+            let mut scene = self.scene.borrow_mut();
+            let height = scene.panel_height;
+            let origin = scene.host.panel_origin(height);
+            let (content, button) = scene.panel.list_menu();
+            (content, button, origin, scene.scale)
+        };
+        let (left, top) = self.screen(button.left + origin.0, button.top + origin.1);
+        let size = (
+            (button.width() * scale).round() as i32,
+            (button.height() * scale).round() as i32,
+        );
+        self.open_popup(Spec {
+            content,
+            anchor: PixelRect::new(left, top, size.0, size.1),
+            side: Side::Below {
+                gap: (4.0 * scale).round() as i32,
+            },
+            surface: Surface::LIST,
+            kind: Kind::Menu,
+            width: Some(button.width()),
+        });
+    }
+
+    fn popup_news(&mut self) {
+        for event in self.popups.events() {
+            if let PopupEvent::Clicked(action) = event {
+                let act = self.scene.borrow().panel.act_of(action);
+                if let Some(act) = act {
+                    self.act(act);
+                }
+            }
+        }
+        if !self.popups.is_open() {
+            self.scene.borrow_mut().popup_open = false;
+        }
+    }
+
+    fn popup_key(&mut self, code: u32, character: bool) {
+        if character {
+            if let Some(c) = char::from_u32(code) {
+                self.popups.char(c);
+            }
+        } else {
+            self.popups.key(code);
+        }
+    }
+
+    fn panel_tip(&mut self) {
+        let (text, theme) = {
+            let scene = self.scene.borrow();
+            (scene.panel.tooltip().map(str::to_owned), scene.theme)
+        };
+        let Some(text) = text else {
+            self.popups.hide_tooltip();
+            return;
+        };
+        let mut point = POINT::default();
+        // SAFETY: `point` is a valid out pointer.
+        let _ = unsafe { GetCursorPos(&mut point) };
+        if let Err(error) = self.popups.tooltip(&text, point.x, point.y, &theme) {
+            self.log(&format!("a tooltip could not be shown: {error}"));
+        }
+    }
+
     fn expand(&mut self) {
         self.expanded = true;
         self.scene.borrow_mut().name = "TaskIsland: to-do panel".into();
         place::set_no_activate(self.window.hwnd(), false);
         self.place();
+        self.bridge.send(&Command::PanelOpened);
+        let height = self.layout_panel();
+        place::bring_to_foreground(self.window.hwnd());
         self.scene.borrow_mut().host.animate_to(
             IslandState::Panel,
-            PANEL_WIDTH,
-            PANEL_HEIGHT,
+            f64::from(PANEL_WIDTH),
+            height,
             self.motion.expand,
             Ease::Decelerate,
             Instant::now(),
@@ -658,6 +1001,9 @@ impl App {
             .host
             .show_shadow(false, std::time::Duration::ZERO, Instant::now());
         self.expanded = false;
+        self.popups.close();
+        self.popups.hide_tooltip();
+        self.scene.borrow_mut().popup_open = false;
         self.rest(true);
         if !self.scene.borrow().host.is_animating() {
             self.shrink();

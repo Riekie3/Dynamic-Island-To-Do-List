@@ -341,6 +341,12 @@ impl Button {
         }
     }
 
+    /// Keeps the id of the button this one replaces, so the keyboard stays on it.
+    pub fn with_id(mut self, id: WidgetId) -> Self {
+        self.id = id;
+        self
+    }
+
     pub fn label(mut self, text: impl Into<String>) -> Self {
         self.parts = vec![Part::text(text)];
         self

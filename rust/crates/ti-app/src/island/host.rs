@@ -136,6 +136,11 @@ impl IslandHost {
         host
     }
 
+    /// The size last asked for.
+    pub fn requested(&self) -> (f64, f64) {
+        self.requested
+    }
+
     pub fn state(&self) -> IslandState {
         self.state
     }
@@ -434,6 +439,17 @@ impl IslandHost {
             panel: l.panel as f32,
             panel_slide: (6.0 * (1.0 - l.panel)) as f32,
         }
+    }
+
+    /// Where the panel's top left corner is, for a panel this high.
+    pub fn panel_origin(&self, height: f32) -> (f32, f32) {
+        let x = (self.host_w as f32 - crate::panel::WIDTH) / 2.0;
+        let y = if self.bottom_anchored {
+            self.host_h as f32 - height
+        } else {
+            0.0
+        };
+        (x, y)
     }
 
     /// The soft shadow of the panel; it is only drawn while the panel stands still.

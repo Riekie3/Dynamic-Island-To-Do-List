@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 8, step R4.1**
+**Next: session 8, step R4.2**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -45,7 +45,7 @@ Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth ove
 | 7 | R3.6 | ★ Row list | done | widget/list.rs VirtualList<K, S: RowSource<K>> (K also needs Hash); 7 tests with 500 rows: under 30 rows alive, anchor kept, focus and pinned row kept |
 | 7 | R3.7 | ★ Pop-ups | done | ti-ui/src/popup: menu, calendar, tooltip and drop-down window on the normal message loop (the copied menu.rs/tooltip.rs with their own loop are removed; no submenus, TaskIsland has none); tests for placement, numbers, keys, leap February, one real window. A real outside click and Alt+Tab not tried yet (gallery / R4: the owner window closes pop-ups when deactivated) |
 | 7 | R3.8 | Gallery | done | --demo gallery, both themes; compared with C# panel, edit and settings pictures; differences in docs/rust/GALLERY.md |
-| 8 | R4.1 | Frame, header, lists | todo | |
+| 8 | R4.1 | Frame, header, lists | done | ti-app/src/panel (root, switcher, acts) in the island; pictures panel dark/light/drop-down/no-mascot match C# above the quick-add line. Menus, drop-down and clicks not yet tried by hand; Settings entry only logs (phase 7) |
 | 8 | R4.2 | Quick add | todo | |
 | 8 | R4.3 | ★ Task rows | todo | |
 | 9 | R4.4 | ★ Edit form | todo | |
