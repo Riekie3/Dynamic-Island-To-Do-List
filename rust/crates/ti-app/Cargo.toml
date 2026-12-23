@@ -1,0 +1,20 @@
+[package]
+name = "ti-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "TaskIslandRust"
+path = "src/main.rs"
+
+[features]
+# The real names and data folder. Only the owner and Opus turn this on, after Gate B.
+final-identity = []
+# Keeps the test options in a Release build, for measuring.
+dev-tools = []
+
+[dependencies]
+
+[build-dependencies]
+embed-resource.workspace = true

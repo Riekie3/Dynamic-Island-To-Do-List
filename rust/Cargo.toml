@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ti-bridge",
+    "crates/ti-win",
+    "crates/ti-ui",
+    "crates/ti-app",
+]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+# A crate is listed here when the first step needs it (plan, section 4.3).
+embed-resource = "3"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
