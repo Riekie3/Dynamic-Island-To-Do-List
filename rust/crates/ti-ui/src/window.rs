@@ -26,13 +26,14 @@ use std::ptr;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use windows::Win32::Foundation::{
-    COLORREF, E_FAIL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
+    COLORREF, D2DERR_RECREATE_TARGET, E_FAIL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE,
+    WPARAM,
 };
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint,
-    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint,
-    HBITMAP, HBRUSH, HDC, HGDIOBJ, InvalidateRect, PAINTSTRUCT, RGBQUAD, ScreenToClient,
-    SelectObject,
+    BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint,
+    GetDC, HBITMAP, HBRUSH, HDC, HGDIOBJ, InvalidateRect, PAINTSTRUCT, RGBQUAD, ReleaseDC, SRCCOPY,
+    ScreenToClient, SelectObject,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -54,6 +55,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_XBUTTONUP, WNDCLASSEXW, WS_EX_LAYERED, WS_POPUP, XBUTTON1, XBUTTON2,
 };
 use windows::core::{Error, PCWSTR, Result};
+
+use ti_win::PixelRect;
 
 use crate::graphics::{Canvas, begin_draw, bind_render_target, create_dc_render_target, end_draw};
 
@@ -362,6 +365,10 @@ pub trait WindowHandler: std::any::Any {
 }
 
 struct LayeredSource {
+    /// A normal window with a title bar: the picture is copied onto it instead.
+    framed: bool,
+    /// Where `place` puts the window, in screen pixels, in the same call as the picture.
+    position: Option<POINT>,
     memory_dc: HDC,
     width: u32,
     height: u32,
@@ -369,6 +376,9 @@ struct LayeredSource {
 
 impl LayeredSource {
     fn update(self, hwnd: HWND) -> Result<()> {
+        if self.framed {
+            return self.copy(hwnd);
+        }
         let size = SIZE {
             cx: self.width as i32,
             cy: self.height as i32,
@@ -386,7 +396,7 @@ impl LayeredSource {
             UpdateLayeredWindow(
                 hwnd,
                 None,
-                None,
+                self.position.as_ref().map(|p| p as *const POINT),
                 Some(&size as *const SIZE),
                 Some(self.memory_dc),
                 Some(&src as *const POINT),
@@ -395,6 +405,33 @@ impl LayeredSource {
                 ULW_ALPHA,
             )
         }
+    }
+}
+
+impl LayeredSource {
+    fn copy(self, hwnd: HWND) -> Result<()> {
+        // SAFETY: `hwnd` is live; the DC is released below.
+        let dc = unsafe { GetDC(Some(hwnd)) };
+        if dc.is_invalid() {
+            return Err(Error::from_thread());
+        }
+        // SAFETY: both DCs are live and the source holds `width` x `height` pixels.
+        let copied = unsafe {
+            BitBlt(
+                dc,
+                0,
+                0,
+                self.width as i32,
+                self.height as i32,
+                Some(self.memory_dc),
+                0,
+                0,
+                SRCCOPY,
+            )
+        };
+        // SAFETY: pairs with GetDC above.
+        unsafe { ReleaseDC(Some(hwnd), dc) };
+        copied
     }
 }
 
@@ -557,6 +594,7 @@ struct WindowState {
     tracking_mouse_leave: bool,
     pending_high_surrogate: Option<u16>,
     ready: bool,
+    framed: bool,
 }
 
 impl WindowState {
@@ -565,14 +603,26 @@ impl WindowState {
             handler,
             surface,
             dpi,
+            framed,
             ..
         } = self;
         let Some(surface) = surface.as_mut() else {
             return Ok(None);
         };
         let dpi = *dpi;
-        surface.draw(dpi, |canvas| handler.paint(canvas))?;
+        let framed = *framed;
+        if let Err(error) = surface.draw(dpi, |canvas| handler.paint(canvas)) {
+            if error.code() != D2DERR_RECREATE_TARGET {
+                return Err(error);
+            }
+            // The device was lost: a new target and everything made from it, then draw again.
+            let (width, height) = (surface.width, surface.height);
+            *surface = Surface::new(width, height)?;
+            surface.draw(dpi, |canvas| handler.paint(canvas))?;
+        }
         Ok(Some(LayeredSource {
+            framed,
+            position: None,
             memory_dc: surface.memory_dc,
             width: surface.width,
             height: surface.height,
@@ -748,6 +798,14 @@ impl LayeredWindow {
 
     /// [`LayeredWindow::new`] for a handler that is already boxed.
     pub fn new_boxed(options: WindowOptions<'_>, handler: Box<dyn WindowHandler>) -> Result<Self> {
+        Self::create(options, handler, false)
+    }
+
+    fn create(
+        options: WindowOptions<'_>,
+        handler: Box<dyn WindowHandler>,
+        framed: bool,
+    ) -> Result<Self> {
         // SAFETY: asking for this executable's module needs no pointers.
         let module = unsafe { GetModuleHandleW(None) }?;
         let instance = HINSTANCE(module.0);
@@ -783,6 +841,7 @@ impl LayeredWindow {
                 tracking_mouse_leave: false,
                 pending_high_surrogate: None,
                 ready: false,
+                framed,
             }),
             destroyed: Cell::new(false),
             repaint_pending: Cell::new(false),
@@ -794,7 +853,11 @@ impl LayeredWindow {
         // and freed either there (via WM_NCDESTROY) or in the error branch.
         let created = unsafe {
             CreateWindowExW(
-                options.ex_style | WS_EX_LAYERED,
+                if framed {
+                    options.ex_style
+                } else {
+                    options.ex_style | WS_EX_LAYERED
+                },
                 PCWSTR(class_name.as_ptr()),
                 PCWSTR(title.as_ptr()),
                 options.style,
@@ -964,6 +1027,27 @@ impl LayeredWindow {
         let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
     }
 
+    /// Position, size and picture change together, in one `UpdateLayeredWindow` call. `SetWindowPos` followed by a
+    /// separate picture update makes the island jump. The call can fail while the PC is locked or the display is off;
+    /// the window then keeps the old picture until the next paint.
+    pub fn place(&self, bounds: PixelRect) -> Result<()> {
+        let (width, height) = (bounds.width.max(1) as u32, bounds.height.max(1) as u32);
+        let source = with_state(self.hwnd, |state| {
+            state.resize(width, height)?;
+            state.paint()
+        })
+        .ok_or_else(|| Error::new(E_FAIL, "window state is not available"))??;
+        let Some(mut source) = source else {
+            return Ok(());
+        };
+        source.position = Some(POINT {
+            x: bounds.left,
+            y: bounds.top,
+        });
+        // Outside the borrow: the call sends messages to this window.
+        source.update(self.hwnd)
+    }
+
     /// Moves the window to a screen position in physical pixels without
     /// activating or resizing it.
     pub fn set_position(&self, x: i32, y: i32) -> Result<()> {
@@ -1006,6 +1090,28 @@ impl LayeredWindow {
     #[cfg(test)]
     fn tracks_mouse_leave(&self) -> bool {
         with_state(self.hwnd, |state| state.tracking_mouse_leave).unwrap_or(false)
+    }
+}
+
+/// A normal window with a title bar (Settings), with the same [`WindowHandler`]; its picture is copied on paint.
+/// The canvas starts transparent, which shows as black here, so the handler paints its own background.
+pub struct FramedWindow(LayeredWindow);
+
+impl FramedWindow {
+    /// `options.style` should be a title-bar style such as `WS_OVERLAPPEDWINDOW`; the size is that of the whole window.
+    pub fn new<H>(options: WindowOptions<'_>, handler: H) -> Result<Self>
+    where
+        H: WindowHandler + 'static,
+    {
+        LayeredWindow::create(options, Box::new(handler), true).map(Self)
+    }
+}
+
+impl std::ops::Deref for FramedWindow {
+    type Target = LayeredWindow;
+
+    fn deref(&self) -> &LayeredWindow {
+        &self.0
     }
 }
 

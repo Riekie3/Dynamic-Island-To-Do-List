@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 4, step R2.3**
+**Next: session 4, step R2.4**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -31,7 +31,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 3 | R1.7 | ★ The native build gives the same answers | done | `tools\parity\run.ps1`: 386 answers from normal .NET and from the DLL, 0 different; `git diff bf51c5a -- src` empty; `check.ps1 -Full` green (719 + 243 C# tests) |
 | 4 | R2.1 | Colours and fonts | done | `ti_ui::theme::Theme` dark/light/with_accent; tests read `Dark.xaml`, `Light.xaml` and the mascot colours of `Controls.xaml` and compare every one; fonts by the C# lists |
 | 4 | R2.2 | Animation | done | `ti_ui::anim::Animator`: values from the time passed, the app's two curves solved as in `FluentEase.cs`; tests for curves, take-over, late frame, key frames, zero and brain-given durations, repeating |
-| 4 | R2.3 | ★ Window host | todo | |
+| 4 | R2.3 | ★ Window host | done | `LayeredWindow::place` (one call), `FramedWindow`, redraw after a lost device; test on a hidden desktop: 200 `place` calls, rectangle and bitmap right, GDI handles level. No earlier hidden-desktop helper existed, so the test has its own |
 | 5 | R2.4 | ★ Island shape | todo | |
 | 5 | R2.5 | Face | todo | |
 | 5 | R2.6 | Position and styles | todo | |

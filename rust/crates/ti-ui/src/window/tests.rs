@@ -1118,3 +1118,99 @@ fn message_filter_runs_first_and_sees_reentrant_messages() {
     drop(second);
     drop(window);
 }
+
+/// Runs `test` on a desktop of its own that is never shown, so windows come and go unseen.
+fn on_hidden_desktop(test: impl FnOnce() + Send + 'static) {
+    use windows::Win32::System::StationsAndDesktops::{
+        CloseDesktop, CreateDesktopW, DESKTOP_CONTROL_FLAGS, SetThreadDesktop,
+    };
+    let thread = std::thread::spawn(move || {
+        let name = windows::core::w!("TaskIsland-Test");
+        // SAFETY: a new desktop object; the thread has no windows yet, so it may move there.
+        let desktop = unsafe {
+            CreateDesktopW(
+                name,
+                None,
+                None,
+                DESKTOP_CONTROL_FLAGS(0),
+                0x1000_0000,
+                None,
+            )
+        }
+        .expect("desktop");
+        // SAFETY: `desktop` was just created.
+        unsafe { SetThreadDesktop(desktop) }.expect("move the thread");
+        test();
+        // SAFETY: pairs with CreateDesktopW; the windows are gone with the test.
+        let _ = unsafe { CloseDesktop(desktop) };
+    });
+    thread.join().expect("the test on the hidden desktop");
+}
+
+#[test]
+fn place_moves_resizes_and_paints_at_once_without_leaking() {
+    use windows::Win32::System::Threading::{GR_GDIOBJECTS, GetCurrentProcess, GetGuiResources};
+    let _guard = lock();
+    on_hidden_desktop(|| {
+        let window = LayeredWindow::new(
+            WindowOptions::new("place", 0, 0, 100.0, 80.0),
+            RoundedPainter {
+                color: Color::WHITE,
+            },
+        )
+        .unwrap();
+        // SAFETY: the pseudo handle of this process.
+        let count = || unsafe { GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS) };
+        let place = |i: i32| {
+            let rect = ti_win::PixelRect::new(10 + i % 7, 20 + i % 5, 120 + i % 40, 90 + i % 30);
+            window.place(rect).unwrap();
+            let now = window_rect(window.hwnd());
+            assert_eq!(
+                (
+                    now.left,
+                    now.top,
+                    now.right - now.left,
+                    now.bottom - now.top
+                ),
+                (rect.left, rect.top, rect.width, rect.height)
+            );
+            assert_eq!(
+                window.size_pixels(),
+                (rect.width as u32, rect.height as u32)
+            );
+        };
+        (0..20).for_each(place);
+        let before = count();
+        (20..220).for_each(place);
+        assert!(
+            count() <= before + 4,
+            "GDI handles grew from {before} to {}",
+            count()
+        );
+        assert_eq!(window.alpha_at(2, 2), Some(0), "outside the shape");
+        let (w, h) = window.size_pixels();
+        assert_eq!(window.alpha_at(w / 2, h / 2), Some(255));
+    });
+}
+
+#[test]
+fn a_framed_window_uses_the_same_handler() {
+    let _guard = lock();
+    // Never shown. Not on the hidden desktop: copying onto a window fails there.
+    {
+        let window = super::FramedWindow::new(
+            WindowOptions {
+                style: windows::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW,
+                ..WindowOptions::new("framed", 0, 0, 200.0, 150.0)
+            },
+            RoundedPainter {
+                color: Color::WHITE,
+            },
+        )
+        .unwrap();
+        window.redraw_now().unwrap();
+        let (w, h) = window.size_pixels();
+        assert!(w > 0 && h > 0);
+        assert_eq!(window.alpha_at(w / 2, h / 2), Some(255));
+    }
+}
