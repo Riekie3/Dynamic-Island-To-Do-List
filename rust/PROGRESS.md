@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 5, step R2.8**
+**Next: session 6, step R3.1**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,10 +10,9 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Session 1 (R0.1 to R0.3) done. `rust\tools\check.ps1` (add `-Full` for the C# build and 962 tests) builds both halves; `compare.ps1` makes the pictures.
-The program does nothing yet: `main` exits. The brain is the bridge example's copy; R1.1 splits it up and adds `ti-bridge`.
-The copied GlassFolders code builds and its 59 tests pass. Theme colours are GlassFolders' until R2.1.
-Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesskit) only when a step first uses it.
+Sessions 1 to 5 done; Gate A report in `docs/rust/GATE-A.md` (Opus review still open). The owner asked to run sessions 6 to 10
+and stop at the Midway check. The panel is empty; `ti-app/src/app.rs` drives the island from the brain's events.
+Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth over many openings (watch in R4).
 
 ## Status
 
@@ -36,8 +35,8 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 5 | R2.5 | Face | done | `island::face::FaceRig` + `expressions` (path strings copied); tests draw all 12 faces, both Mini versions and the middle of a change; comparison with R2.7. Geometry is now made once per path (one Direct2D factory per thread) |
 | 5 | R2.6 | Position and styles | done | `island::place` (styles, the brain's answer); `tools\compare-place.ps1`: top middle, left edge, bottom edge and free give the same log line as the C# app. The brain's `place` answer gained `bottom_anchored` and `compact_centre` |
 | 5 | R2.7 | Start, log, pictures | done | 18 pictures (mini, info, sleepy, no-mascot, 12 faces) within 3/255 away from edges (tools/flat-diff.py, worst 3); normal run, second start, missing-DLL box checked. Found and fixed: a crash at process exit (shared D2D factory released too late) |
-| 5 | R2.8 | Screen-reader base | todo | |
-| 5 | **Gate A** | Report, then stop | todo | |
+| 5 | R2.8 | Screen-reader base | done | ti_ui::access (AccessKit); tools/uia-check.ps1: window and island found by name, pressing it opens the panel |
+| 5 | **Gate A** | Report, then stop | waiting-for-owner | `docs/rust/GATE-A.md`; click-through, frames, 50 openings pass; CPU at rest and growth after 200 openings over target. Owner said to carry on to session 10 |
 | 6 | R3.1 | Buttons and chips | todo | |
 | 6 | R3.2 | Keyboard focus | todo | |
 | 6 | R3.3 | Text box | todo | |
@@ -111,3 +110,4 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | Date | Step | Private MB | Working set MB | Idle CPU % of a core | Start ms | Installed MB |
 |---|---|---|---|---|---|---|
 | 2026-12-23 | bridge example, no drawing | 8.4 | 23 | | | 8.4 |
+| 2026-12-23 | Gate A, Release, empty panel | 15.4 | 37 | 1.8 to 4.6 | 150 | 10.6 |
