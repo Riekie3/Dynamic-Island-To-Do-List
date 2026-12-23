@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 4, step R2.4**
+**Next: session 5, step R2.5**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -32,7 +32,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 4 | R2.1 | Colours and fonts | done | `ti_ui::theme::Theme` dark/light/with_accent; tests read `Dark.xaml`, `Light.xaml` and the mascot colours of `Controls.xaml` and compare every one; fonts by the C# lists |
 | 4 | R2.2 | Animation | done | `ti_ui::anim::Animator`: values from the time passed, the app's two curves solved as in `FluentEase.cs`; tests for curves, take-over, late frame, key frames, zero and brain-given durations, repeating |
 | 4 | R2.3 | ★ Window host | done | `LayeredWindow::place` (one call), `FramedWindow`, redraw after a lost device; test on a hidden desktop: 200 `place` calls, rectangle and bitmap right, GDI handles level. No earlier hidden-desktop helper existed, so the test has its own |
-| 5 | R2.4 | ★ Island shape | todo | |
+| 5 | R2.4 | ★ Island shape | done | `ti_app::island::host::IslandHost` (+ shadow): tests compare the end of every state and edge and three points of a move with numbers worked out from `IslandHost.cs`; pictures with R2.7 |
 | 5 | R2.5 | Face | todo | |
 | 5 | R2.6 | Position and styles | todo | |
 | 5 | R2.7 | Start, log, pictures | todo | |

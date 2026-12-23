@@ -7,4 +7,8 @@
 #[cfg(all(feature = "final-identity", feature = "dev-tools"))]
 compile_error!("the features final-identity and dev-tools must not be used together");
 
+// Allowed until step R2.7 starts these from `main`.
+#[allow(dead_code)]
+mod island;
+
 fn main() {}

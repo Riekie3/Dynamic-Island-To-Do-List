@@ -15,6 +15,7 @@ final-identity = []
 dev-tools = []
 
 [dependencies]
+ti-ui = { path = "../ti-ui" }
 
 [build-dependencies]
 embed-resource.workspace = true
