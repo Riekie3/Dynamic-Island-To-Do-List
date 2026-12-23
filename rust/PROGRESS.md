@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 2, step R1.1**
+**Next: session 2, step R1.2**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -22,7 +22,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 1 | R0.1 | Both halves build together | done | `check.ps1 -Full` green (719 + 243 C# tests); exe shows RieSources, TaskIsland 2.0.0 |
 | 1 | R0.2 | Reference pictures | done | 42 C# pictures in `rust/shots/` (135 s); opened panel, edit, lists settings: made-up tasks show |
 | 1 | R0.3 | Copy the GlassFolders code | done | `check.ps1 -Full` green; 59 Rust tests ran and passed; no `gf_` or `GlassFolders` left in `rust/crates` |
-| 2 | R1.1 | ★ The connection | todo | |
+| 2 | R1.1 | ★ The connection | done | scenarios `basics` (15 checks) and `robustness` (9) pass, among them 1,000 wakes from another thread |
 | 2 | R1.2 | ★ Start as the app does | todo | |
 | 2 | R1.3 | ★ The panel message | todo | |
 | 3 | R1.4 | ★ Commands and questions | todo | |
@@ -82,6 +82,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 
 (step, what, why)
 
+- R1.1: each scenario runs in its own process (`examples/scenarios/`), because a native DLL cannot be unloaded; this also gives real restart checks.
 - R0.3: the message box sits on a new plain card window (`ti-ui/src/dialogs/card_window.rs`) because the frosted-glass window is not copied. It has no shadow and cannot be dragged; R7 gives it TaskIsland's look.
 - R0.3: not copied or removed, because they only fit GlassFolders: wallpaper label styles, folder glyphs, file-picker presets, the animation settings service; and the tests that used these or read GlassFolders' XAML files (theme colours, icon shapes).
 - R0.3: helper calls came from GlassFolders `desktop.rs` and `capture.rs` into `ti-win/src/monitors.rs` and `system.rs`.

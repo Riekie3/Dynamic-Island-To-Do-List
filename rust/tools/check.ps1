@@ -49,7 +49,7 @@ Wait-Step $clippy
 Wait-Step (Start-Step 'rust-tests' cargo "test --workspace $manifest")
 
 Copy-Brain "$target\brain" "$target\debug", "$target\debug\examples"
-if (Test-Path "$rust\crates\ti-bridge\examples\scenarios.rs") {
+if (Test-Path "$rust\crates\ti-bridge\examples\scenarios\main.rs") {
     $scenarios = Start-Step 'scenarios' cargo "run --quiet -p ti-bridge --example scenarios $manifest"
     $scenarios.Process.WaitForExit()
     Get-Content $scenarios.Out -Encoding UTF8 | Where-Object { $_ -notmatch '^ok ' }

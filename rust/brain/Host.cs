@@ -23,7 +23,7 @@ public unsafe struct HostTable
 /// <summary>Everything the logic says to the Rust side goes through here.</summary>
 public static unsafe class Host
 {
-    private const int AnswerSize = 64 * 1024;
+    private const int AnswerSize = 1024 * 1024;
     private static HostTable _t;
     private static readonly ConcurrentQueue<(SendOrPostCallback, object?)> Queue = new();
 
