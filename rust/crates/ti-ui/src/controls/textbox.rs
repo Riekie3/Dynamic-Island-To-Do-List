@@ -14,6 +14,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use super::edit::{Editor, Source};
 use crate::access::{AccessNode, Role};
 use crate::graphics::{Color, Rect, Transform2D};
+use crate::popup::{MenuEntry, MenuList};
 use crate::text::{TextLayout, TextStyle, measure_text};
 use crate::widget::{
     ActionId, Constraints, Event, EventCtx, EventResponse, PaintCtx, Size, Widget, WidgetId,
@@ -236,6 +237,23 @@ impl TextBox {
                 .get_text(owner)
                 .is_some_and(|text| self.editor.insert(&text, Source::Other)),
         }
+    }
+
+    /// The right-click menu (`ContextMenu` of a WPF text box); each action is reported for its command.
+    pub fn menu(&mut self, owner: Option<HWND>, actions: [ActionId; 3]) -> MenuList {
+        let entries = [
+            (EditCommand::Cut, "Cut"),
+            (EditCommand::Copy, "Copy"),
+            (EditCommand::Paste, "Paste"),
+        ];
+        MenuList::new(
+            entries
+                .into_iter()
+                .zip(actions)
+                .map(|((command, label), action)| {
+                    Some(MenuEntry::new(action, label).enabled_if(self.can(command, owner)))
+                }),
+        )
     }
 
     fn style(&self, color: Color) -> TextStyle {

@@ -40,8 +40,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VK_CONTROL, VK_MENU, VK_SHIFT,
+    GetCapture, GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
+    TrackMouseEvent, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA,
@@ -1128,6 +1128,22 @@ impl LayeredWindow {
             any.downcast_mut::<H>().map(|h| f(h, &ctx))
         })
         .flatten()
+    }
+
+    /// All mouse input comes to this window until it is released or another window takes it.
+    pub fn capture_mouse(&self) {
+        // SAFETY: the window is live and on this thread.
+        let _ = unsafe { SetCapture(self.hwnd) };
+    }
+
+    /// Lets the mouse go if this window holds it.
+    pub fn release_mouse(&self) {
+        // SAFETY: reads which window of this thread holds the mouse, and releases it.
+        unsafe {
+            if GetCapture() == self.hwnd {
+                let _ = ReleaseCapture();
+            }
+        }
     }
 
     /// Hides the window.

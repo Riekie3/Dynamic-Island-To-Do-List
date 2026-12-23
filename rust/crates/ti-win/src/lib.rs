@@ -5,6 +5,7 @@
 pub mod clipboard;
 pub mod com;
 pub mod ime;
+pub mod locale;
 pub mod message_window;
 pub mod monitors;
 pub mod native_menu;

@@ -1,11 +1,10 @@
 //! Root widget tree host managing layout, focus, hover, pointer capture,
-//! keyboard Tab cycling, and themed tooltips.
+//! keyboard Tab cycling, and tooltip timing.
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_DOWN, VK_LEFT, VK_RIGHT, VK_TAB, VK_UP};
 
 use crate::graphics::{Canvas, Rect};
 use crate::theme::Theme;
-use crate::tooltip::{paint_tooltip, tooltip_size};
 use crate::window::{CursorKind, Modifiers, MouseButton, WindowContext};
 
 use super::{
@@ -87,6 +86,11 @@ impl WidgetHost {
         self.tooltip_visible
     }
 
+    /// The size the content wants.
+    pub fn measure(&mut self, constraints: Constraints) -> Size {
+        self.root.measure(constraints)
+    }
+
     pub fn tooltip_text(&self) -> Option<&str> {
         self.tooltip_text.as_deref()
     }
@@ -158,7 +162,7 @@ impl WidgetHost {
         self.root.cursor(x, y)
     }
 
-    /// Paints the widget tree and any visible hover tooltip on top.
+    /// Paints the widget tree. A tooltip is a pop-up of its own (see [`crate::popup`]).
     pub fn paint(&self, canvas: &mut Canvas<'_>, theme: &Theme) {
         let mut ctx = PaintCtx {
             canvas,
@@ -169,28 +173,6 @@ impl WidgetHost {
             keyboard: self.keyboard,
         };
         self.root.paint(&mut ctx);
-
-        if self.tooltip_visible
-            && let Some(tip) = self.tooltip_text.as_deref()
-            && !tip.is_empty()
-        {
-            self.paint_tooltip(canvas, theme, tip);
-        }
-    }
-
-    fn paint_tooltip(&self, canvas: &mut Canvas<'_>, theme: &Theme, text: &str) {
-        let max_text_w = (self.viewport.width() - 36.0).clamp(80.0, 280.0);
-        let (w, h) = tooltip_size(text, max_text_w);
-
-        let mut x = self.tooltip_anchor.0 + 12.0;
-        let mut y = self.tooltip_anchor.1 + 18.0;
-        if x + w > self.viewport.right - 6.0 {
-            x = (self.viewport.right - 6.0 - w).max(self.viewport.left + 6.0);
-        }
-        if y + h > self.viewport.bottom - 6.0 {
-            y = (self.tooltip_anchor.1 - h - 8.0).max(self.viewport.top + 6.0);
-        }
-        paint_tooltip(canvas, theme, text, Rect::from_xywh(x, y, w, h));
     }
 
     /// Sets keyboard focus explicitly, delivering `FocusLost` / `FocusGained`.
