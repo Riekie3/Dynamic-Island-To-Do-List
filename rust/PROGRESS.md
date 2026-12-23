@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 3, step R1.7**
+**Next: session 4, step R2.1**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -28,7 +28,7 @@ Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesski
 | 3 | R1.4 | ★ Commands and questions | done | 74 commands, 4 questions; `check-commands.py` 89 C# actions all mapped, every command used by a scenario; `panel`, `lists` |
 | 3 | R1.5 | The island's messages | done | scenario `island`: random pop and its end, reminder pill asked and "Done" works, 3 s focus finishes, pause; lock/unlock in `basics`. Sleepy face not tested (60-minute timer, no test switch) |
 | 3 | R1.6 | Settings and dialogs | done | scenario `settings`: every row changed, found again after a restart (`_settings_again`), list buttons, 50 openings +2 KB; `data`: export, import merge and replace, backup, restore, clear, delete backups, reset. "Check for updates" not called (it asks GitHub) |
-| 3 | R1.7 | ★ The native build gives the same answers | todo | |
+| 3 | R1.7 | ★ The native build gives the same answers | done | `tools\parity\run.ps1`: 386 answers from normal .NET and from the DLL, 0 different; `git diff bf51c5a -- src` empty; `check.ps1 -Full` green (719 + 243 C# tests) |
 | 4 | R2.1 | Colours and fonts | todo | |
 | 4 | R2.2 | Animation | todo | |
 | 4 | R2.3 | ★ Window host | todo | |

@@ -252,6 +252,10 @@ pub enum Question<'a> {
     /// The ids of the rows a row can be dragged among.
     /// Scenario only (test builds): the managed memory after a full collection.
     TestMemory,
+    /// Scenario only: the answers of `tools\parity`, about the database in `root`.
+    TestParity {
+        root: &'a str,
+    },
     GroupIds {
         id: i64,
     },

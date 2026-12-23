@@ -26,6 +26,11 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
+  <!-- Test builds also answer the questions of tools\parity (step R1.7). -->
+  <ItemGroup Condition="'$(TestBuild)' == 'true'">
+    <Compile Include="..\tools\parity\Parity.cs" LinkBase="Test" />
+  </ItemGroup>
+
   <!-- Linked, not copied: both apps are built from the same files. -->
   <ItemGroup>
     <Compile Include="$(Src)TaskIsland.App\ViewModels\*.cs" LinkBase="Linked" />

@@ -249,6 +249,15 @@ public sealed partial class Brain
                 }
 #if DEBUG
             case "test_memory": return new JsonObject { ["bytes"] = GC.GetTotalMemory(forceFullCollection: true) };
+            case "test_parity":
+                {
+                    // Waits here on purpose: a test asks, nothing is on screen.
+                    var root = q["root"]!.GetValue<string>();
+                    var lines = Task.Run(() => TaskIsland.Parity.Questions.RunAsync(root)).GetAwaiter().GetResult();
+                    var answers = new JsonArray();
+                    foreach (var line in lines) answers.Add((JsonNode)line);
+                    return new JsonObject { ["lines"] = answers };
+                }
 #endif
             case "snap":
                 {

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The normal .NET side of the comparison (tools\parity\run.ps1). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\TaskIsland.Core\TaskIsland.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\TaskIsland.Data\TaskIsland.Data.csproj" />
+  </ItemGroup>
+
+</Project>

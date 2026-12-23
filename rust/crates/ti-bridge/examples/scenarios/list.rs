@@ -23,6 +23,7 @@ pub const SCENARIOS: &[Scenario] = &[
     ("settings", settings),
     ("_settings_again", settings_again),
     ("data", data),
+    ("_parity", parity),
 ];
 
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
@@ -1192,4 +1193,25 @@ fn data(c: &mut Ctx) {
     );
     c.send(Command::SettingsClose);
     // Asks GitHub, so a test never sends it: Command::CheckUpdates
+}
+
+/// For `tools\parity\run.ps1`: the DLL's answers about the database already in the folder.
+fn parity(c: &mut Ctx) {
+    let Ok(out) = std::env::var("TASKISLAND_PARITY_OUT") else {
+        c.check("TASKISLAND_PARITY_OUT names the output file", false);
+        return;
+    };
+    // The brain runs on a folder of its own; the questions open the given one.
+    let asked = c.root.clone();
+    c.root = asked.join("brain");
+    c.start();
+    let root = asked.to_string_lossy().into_owned();
+    let lines: Vec<String> = c
+        .b()
+        .query(&Question::TestParity { root: &root })
+        .and_then(|v| serde_json::from_value(v["lines"].clone()).ok())
+        .unwrap_or_default();
+    c.check("the DLL answered", lines.len() > 250);
+    let text: String = lines.iter().map(|l| format!("{l}\r\n")).collect();
+    c.check("the answers are written", std::fs::write(out, text).is_ok());
 }
