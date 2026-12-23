@@ -7,6 +7,7 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOD_ALT, MOD_CONTROL, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_F23,
 };
+use windows::Win32::UI::WindowsAndMessaging::{WM_SETTINGCHANGE, WM_THEMECHANGED};
 
 use crate::harness::{Ctx, Scenario, current_bridge};
 
@@ -1023,6 +1024,7 @@ fn settings(c: &mut Ctx) {
         &format!("every row shows its new value {wrong:?}"),
         wrong.is_empty(),
     );
+    follow_windows(c);
     // Held by this test under another number, so it is in use whatever else runs on the PC.
     let all = MOD_CONTROL | MOD_ALT | MOD_SHIFT;
     // SAFETY: a shortcut of this thread, given back below. When it fails, somebody else holds it: as good here.
@@ -1138,6 +1140,38 @@ fn answer_file(c: &mut Ctx, path: &str) {
 
 fn yes(c: &mut Ctx) {
     c.on_ask(|_| Answer::Ok { ok: true });
+}
+
+/// A change of Windows' colours is told to the program, which draws again only when a setting follows Windows. The
+/// message goes to our own window; Windows itself is not changed.
+fn follow_windows(c: &mut Ctx) {
+    let mut asked = |theme: i32, accent: i32| {
+        for (key, value) in [("ThemeIndex", theme), ("AccentIndex", accent)] {
+            c.send(Command::Set {
+                key,
+                value: serde_json::json!(value),
+            });
+        }
+        c.events.clear();
+        for msg in [WM_SETTINGCHANGE, WM_THEMECHANGED, WM_SETTINGCHANGE] {
+            c.b().message(c.main, msg, WPARAM(0), LPARAM(0));
+        }
+        c.run_for(Duration::from_millis(100));
+        c.events
+            .iter()
+            .filter(|e| matches!(e, Event::Appearance { .. }))
+            .count()
+    };
+    const LIGHT: i32 = 1;
+    const SYSTEM: i32 = 2;
+    // The last pair is what `rows` has set, for the check after the restart.
+    let (own, theme, accent) = (asked(LIGHT, 0), asked(SYSTEM, 0), asked(LIGHT, 1));
+    c.check(
+        &format!(
+            "Windows' colours are followed when a setting says so, once ({own} {theme} {accent})"
+        ),
+        (own, theme, accent) == (0, 1, 1),
+    );
 }
 
 /// R1.6: the Data page, each button with its dialogs.

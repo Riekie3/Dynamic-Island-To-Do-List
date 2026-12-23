@@ -190,7 +190,11 @@ namespace Microsoft.Win32
         {
             switch (msg)
             {
-                case 0x001A: System.Windows.SystemParameters.SettingChanged(); break;                                   // WM_SETTINGCHANGE
+                case 0x001A: // WM_SETTINGCHANGE
+                    System.Windows.SystemParameters.SettingChanged();
+                    TaskIsland.App.App.WindowsPreferenceChanged();
+                    break;
+                case 0x031A: TaskIsland.App.App.WindowsPreferenceChanged(); break;                                       // WM_THEMECHANGED
                 case 0x001E: TimeChanged?.Invoke(Sender, EventArgs.Empty); break;                                       // WM_TIMECHANGE
                 case 0x007E: DisplaySettingsChanged?.Invoke(Sender, EventArgs.Empty); break;                            // WM_DISPLAYCHANGE
                 case 0x0218 when w == 0x000A: PowerModeChanged?.Invoke(Sender, new(PowerModes.StatusChange)); break;    // WM_POWERBROADCAST, battery saver
@@ -242,6 +246,27 @@ namespace TaskIsland.App
             var accent = Settings?.AccentSource ?? TaskIsland.Core.Models.AccentSource.Default;
             Logging.FileLogger.Info($"theme applied: {(IsLightTheme ? "Light" : "Dark")} (setting {mode}), accent {accent}");
             Appearance();
+        }
+
+        private bool _willFollow;
+
+        /// <summary>
+        /// As <c>OnWindowsPreferenceChanged</c> in App.xaml.cs: follow Windows when the setting says "System" or "Windows
+        /// accent". One change of colours is several messages; they are answered once. Rust reads the accent itself.
+        /// </summary>
+        internal static void WindowsPreferenceChanged()
+        {
+            var app = (App)Current;
+            if (app._willFollow) return;
+            app._willFollow = true;
+            Host.Post(() =>
+            {
+                app._willFollow = false;
+                if (app.Settings is not { } s) return;
+                if (s.Theme != TaskIsland.Core.Models.ThemeMode.System && s.AccentSource != TaskIsland.Core.Models.AccentSource.Windows) return;
+                Logging.FileLogger.Info("Windows theme or accent changed: re-applying");
+                app.ApplyTheme(s.Theme);
+            });
         }
 
         /// <summary>Accent source or row size changed: Rust reads them from the event and draws again.</summary>
