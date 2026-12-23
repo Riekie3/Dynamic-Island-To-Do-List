@@ -2,6 +2,7 @@
 //! tables ported from `Themes/FolderGlyphs.xaml`, `Themes/Icons.xaml`, and
 //! `UI/FolderPopup.xaml`.
 
+use std::cell::OnceCell;
 use std::fmt;
 
 use windows::Foundation::Numerics::Vector2;
@@ -71,10 +72,18 @@ impl fmt::Display for PathParseError {
 impl std::error::Error for PathParseError {}
 
 /// Parsed WPF path geometry (fill rule plus absolute commands).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct PathData {
     fill_rule: FillRule,
     commands: Vec<PathCommand>,
+    /// The Direct2D geometry, made at the first drawing and kept.
+    made: OnceCell<ID2D1PathGeometry>,
+}
+
+impl PartialEq for PathData {
+    fn eq(&self, other: &Self) -> bool {
+        self.fill_rule == other.fill_rule && self.commands == other.commands
+    }
 }
 
 impl PathData {
@@ -294,6 +303,7 @@ impl PathData {
         Ok(Self {
             fill_rule,
             commands,
+            made: OnceCell::new(),
         })
     }
 
@@ -305,8 +315,72 @@ impl PathData {
         &self.commands
     }
 
-    /// Converts this parsed path into a Direct2D `ID2D1PathGeometry`.
+    /// This path scaled and then moved (WPF `ScaleTransform` + `TranslateTransform` on a geometry, which leaves the
+    /// pen as wide as it was).
+    pub fn transformed(&self, scale: f32, dx: f32, dy: f32) -> Self {
+        let p = |(x, y): (f32, f32)| (x * scale + dx, y * scale + dy);
+        let commands = self
+            .commands
+            .iter()
+            .map(|&command| match command {
+                PathCommand::MoveTo(x, y) => {
+                    let (x, y) = p((x, y));
+                    PathCommand::MoveTo(x, y)
+                }
+                PathCommand::LineTo(x, y) => {
+                    let (x, y) = p((x, y));
+                    PathCommand::LineTo(x, y)
+                }
+                PathCommand::CubicTo { c1, c2, to } => PathCommand::CubicTo {
+                    c1: p(c1),
+                    c2: p(c2),
+                    to: p(to),
+                },
+                PathCommand::QuadTo { c, to } => PathCommand::QuadTo { c: p(c), to: p(to) },
+                PathCommand::ArcTo {
+                    rx,
+                    ry,
+                    rotation_deg,
+                    large_arc,
+                    sweep_clockwise,
+                    to,
+                } => PathCommand::ArcTo {
+                    rx: rx * scale,
+                    ry: ry * scale,
+                    rotation_deg,
+                    large_arc,
+                    sweep_clockwise,
+                    to: p(to),
+                },
+                PathCommand::Close => PathCommand::Close,
+            })
+            .collect();
+        Self {
+            fill_rule: self.fill_rule,
+            commands,
+            made: OnceCell::new(),
+        }
+    }
+
+    /// Several paths as one geometry, filled wherever any of them is (`GeometryGroup` with `Nonzero`).
+    pub fn joined(parts: &[Self]) -> Self {
+        Self {
+            fill_rule: FillRule::NonZero,
+            commands: parts.iter().flat_map(|p| p.commands.clone()).collect(),
+            made: OnceCell::new(),
+        }
+    }
+
+    /// Converts this parsed path into a Direct2D `ID2D1PathGeometry`, once.
     pub(crate) fn to_d2d(&self, factory: &ID2D1Factory) -> WinResult<ID2D1PathGeometry> {
+        if let Some(made) = self.made.get() {
+            return Ok(made.clone());
+        }
+        let geometry = self.make(factory)?;
+        Ok(self.made.get_or_init(|| geometry).clone())
+    }
+
+    fn make(&self, factory: &ID2D1Factory) -> WinResult<ID2D1PathGeometry> {
         // SAFETY: `factory` is a live single-threaded Direct2D factory on this UI thread.
         let geometry = unsafe { factory.CreatePathGeometry() }?;
         // SAFETY: opens the freshly created empty path geometry for populating.

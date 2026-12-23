@@ -272,7 +272,7 @@ fn every_state_draws_and_is_clear_outside_the_island() {
     let mut seen = None;
     surface
         .paint(96, |c| {
-            h.draw(c, &theme, |_, parts| seen = Some(parts.panel))
+            h.draw(c, &theme, |_, parts| seen = Some(parts.panel), |_, _| {})
         })
         .unwrap();
     assert_eq!(seen, Some(1.0));

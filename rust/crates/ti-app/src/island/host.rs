@@ -524,12 +524,14 @@ impl IslandHost {
         self.anim.stop(ALERT, 1.0);
     }
 
-    /// Draws glow, shadow, body, panel body, gloss, the content (clipped), outline, pulse and alert border.
+    /// Draws glow, shadow, body, panel body, gloss, the content (clipped), outline, what lies on top (the face, which
+    /// nothing clips), pulse and alert border.
     pub fn draw(
         &mut self,
         canvas: &mut Canvas<'_>,
         theme: &Theme,
         content: impl FnOnce(&mut Canvas<'_>, Content),
+        on_top: impl FnOnce(&mut Canvas<'_>, Content),
     ) {
         let l = self.now;
         let (geo, radius) = self.shape();
@@ -603,6 +605,7 @@ impl IslandHost {
                 canvas.draw_rounded_rect(geo, radius, colour, 1.0);
             }
         }
+        on_top(canvas, parts);
         if let Some((ring, ring_radius)) = self.pulse {
             let island = self.island_rect();
             let scale = self.anim.value_or(PULSE_SCALE, 1.0) as f32;

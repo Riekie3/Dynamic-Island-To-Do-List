@@ -4,6 +4,7 @@
 //! premultiplied BGRA DIB section through an `ID2D1DCRenderTarget`, so the
 //! result can be handed straight to `UpdateLayeredWindow` with `ULW_ALPHA`.
 
+use std::cell::OnceCell;
 use std::ffi::c_void;
 use std::mem::{ManuallyDrop, size_of};
 use std::ptr;
@@ -304,8 +305,18 @@ pub(crate) fn create_dc_render_target()
 -> Result<(ID2D1Factory, IDWriteFactory, ID2D1DCRenderTarget)> {
     // SAFETY: no factory options are passed; the single-threaded factory is
     // only used on the UI thread that created it.
-    let factory: ID2D1Factory =
-        unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }?;
+    // One per thread, so that a geometry made for one window can be drawn in every other.
+    thread_local! {
+        static FACTORY: OnceCell<ID2D1Factory> = const { OnceCell::new() };
+    }
+    let factory = FACTORY.with(|kept| -> Result<ID2D1Factory> {
+        if let Some(factory) = kept.get() {
+            return Ok(factory.clone());
+        }
+        let factory: ID2D1Factory =
+            unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }?;
+        Ok(kept.get_or_init(|| factory).clone())
+    })?;
     let dwrite = text::create_dwrite_factory()?;
     let properties = D2D1_RENDER_TARGET_PROPERTIES {
         r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
