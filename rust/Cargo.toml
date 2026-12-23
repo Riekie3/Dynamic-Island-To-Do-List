@@ -14,6 +14,8 @@ publish = false
 
 [workspace.dependencies]
 # A crate is listed here when the first step needs it (plan, section 4.3).
+windows = "0.101"
+windows-core = "0.101"
 embed-resource = "3"
 
 [profile.dev]

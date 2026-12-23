@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 1, step R0.3**
+**Next: session 2, step R1.1**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,7 +10,10 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Nothing built yet. Installed on this PC: Rust 1.100.1, .NET 10 SDK, Visual Studio Build Tools with C++ (needed by both halves), Python, Inno Setup 6. `docs/rust/bridge-example/run.ps1` proves that a Rust program can use the C# logic as a native DLL (14 of 14 checks on 2026-12-23).
+Session 1 (R0.1 to R0.3) done. `rust\tools\check.ps1` (add `-Full` for the C# build and 962 tests) builds both halves; `compare.ps1` makes the pictures.
+The program does nothing yet: `main` exits. The brain is the bridge example's copy; R1.1 splits it up and adds `ti-bridge`.
+The copied GlassFolders code builds and its 59 tests pass. Theme colours are GlassFolders' until R2.1.
+Add a crate to `[workspace.dependencies]` (serde, serde_json, tempfile, accesskit) only when a step first uses it.
 
 ## Status
 
@@ -18,7 +21,7 @@ Nothing built yet. Installed on this PC: Rust 1.100.1, .NET 10 SDK, Visual Studi
 |---|---|---|---|---|
 | 1 | R0.1 | Both halves build together | done | `check.ps1 -Full` green (719 + 243 C# tests); exe shows RieSources, TaskIsland 2.0.0 |
 | 1 | R0.2 | Reference pictures | done | 42 C# pictures in `rust/shots/` (135 s); opened panel, edit, lists settings: made-up tasks show |
-| 1 | R0.3 | Copy the GlassFolders code | todo | |
+| 1 | R0.3 | Copy the GlassFolders code | done | `check.ps1 -Full` green; 59 Rust tests ran and passed; no `gf_` or `GlassFolders` left in `rust/crates` |
 | 2 | R1.1 | ★ The connection | todo | |
 | 2 | R1.2 | ★ Start as the app does | todo | |
 | 2 | R1.3 | ★ The panel message | todo | |
@@ -79,6 +82,10 @@ Nothing built yet. Installed on this PC: Rust 1.100.1, .NET 10 SDK, Visual Studi
 
 (step, what, why)
 
+- R0.3: the message box sits on a new plain card window (`ti-ui/src/dialogs/card_window.rs`) because the frosted-glass window is not copied. It has no shadow and cannot be dragged; R7 gives it TaskIsland's look.
+- R0.3: not copied or removed, because they only fit GlassFolders: wallpaper label styles, folder glyphs, file-picker presets, the animation settings service; and the tests that used these or read GlassFolders' XAML files (theme colours, icon shapes).
+- R0.3: helper calls came from GlassFolders `desktop.rs` and `capture.rs` into `ti-win/src/monitors.rs` and `system.rs`.
+
 ## Blocked
 
 (step, what was tried, error text)
@@ -86,6 +93,8 @@ Nothing built yet. Installed on this PC: Rust 1.100.1, .NET 10 SDK, Visual Studi
 ## Needs owner check
 
 (what to do, what should happen)
+
+- Nothing to do. Note: one copied test moves the mouse for about a second during every check (it clicks only its own two test windows, then puts the pointer back).
 
 ## Ideas for later
 
