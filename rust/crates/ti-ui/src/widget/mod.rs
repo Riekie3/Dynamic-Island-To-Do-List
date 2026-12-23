@@ -7,14 +7,17 @@
 
 mod containers;
 mod host;
+mod scroll;
 mod show;
 
 use std::any::Any;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use containers::{Border, BorderStyle, Grid, GridChild, ScrollView, Spacer, Stack, StackChild};
+use containers::offset_pointer_event;
+pub use containers::{Border, BorderStyle, Grid, GridChild, Spacer, Stack, StackChild};
 pub(crate) use host::TOOLTIP_TIMER_ID;
 pub use host::WidgetHost;
+pub use scroll::{SCROLL_GUTTER, ScrollRow, ScrollView};
 pub use show::Show;
 
 use crate::graphics::{Canvas, Rect};
