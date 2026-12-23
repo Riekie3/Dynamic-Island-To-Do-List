@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 15 (R7.4 to R7.5)**
+**Next: session 16 (R8.1 to R8.5, Gate B)**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,8 +10,8 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 14 done. Next is session 15 (R7.4, R7.5). Scripts that run unseen (`tools/hidden.ps1`): settings-,
-settings-dialogs-, tray-, exit-, start-, focus-, place-, quiet-, quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f`.
+Sessions 1 to 15 done (R7.5 partly: memory). Next is session 16. Scripts that run unseen (`tools/hidden.ps1`): settings-,
+settings-dialogs-, settings-data-, settings-memory-, tray-, exit-, start-, focus-, place-, quiet-, quickopen-check; `tools/old-ui-test.ps1 -Name p4a|p4b|p4c|p4f|p6a|p6b|backupui|update`.
 The hidden screen has no tray and no foreground.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
@@ -82,7 +82,7 @@ The hidden screen has no tray and no foreground.
 | 14 | R7.2 | General, Appearance, Behaviour | done | `tools/settings-check.ps1` on the hidden screen: 78 ok, 0 failed (table below). Pictures of Appearance, Behaviour, About compared |
 | 14 | R7.3 | Lists page and dialogs | done | `tools/settings-dialogs-check.ps1` on the hidden screen: 27 ok, 0 failed (new, rename, delete empty, delete with move; Esc, ✕, Cancel change nothing; a reminder fires while a dialog is open). Dialog pictures looked at (`shots/dialogs`); the C# has no picture mode for dialogs, so none side by side. The save and open file dialogs are tested with R7.4 |
 | 15 | R7.4 | ★ Data page | done | ★ re-read. `tools/settings-data-check.ps1` on the hidden screen: 63 ok, 0 failed (Esc, ✕, Cancel in every question and closed file pickers change nothing; export, back up, merge, restore, clear and Undo work; a file that cannot be written shows the message; the save picker starts in Downloads). Old `backupui`, `p6a`, `p6b` through `old-ui-test.ps1`: 0 failures (debug build) |
-| 15 | R7.5 | About and update check | todo | |
+| 15 | R7.5 | About, update check | partly | `update` through `old-ui-test.ps1` on the hidden screen: all passed (local test server, and one request to the real GitHub). The version shown is the program's. Links: the unchanged C# allows only the releases page of this repository for an update, and rie-sources.com plus the GitHub page on About; no button that opens a browser was pressed. Memory (`tools/settings-memory-check.ps1`): **target of 3 MB missed** with all six pages, +3.6 to +5.8 MB after the first closing (+1.8 to +2.6 MB with General only); no steady growth over 15 openings. An aggressive clean-up on closing brought it down from +6.2 to +3.9 MB in the General-only case |
 | 16 | R8.1 | All scripts, pictures and scenarios again | todo | |
 | 16 | R8.2 | Third-party notices | todo | |
 | 16 | R8.3 | Preview installer (build only) | todo | |

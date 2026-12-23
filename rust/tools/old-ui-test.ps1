@@ -128,6 +128,14 @@ if ($Name -like 'p6*') {
     # The island has its own window class here.
     $text = $text.Replace("'HwndWrapper*'", "'TaskIsland.Island'")
 }
+if ($Name -eq 'update') {
+    # The tray is reached by window messages here, the version is the program's, and Esc is posted to the island.
+    $text = $text -replace '(?m)^function Tray\(', 'function Old-Tray('
+    $text = $text.Replace('function Fresh {', "$p4`r`nfunction Fresh {")
+    $version = [regex]::Match((Get-Content -Raw (Join-Path $PSScriptRoot '..\Cargo.toml')), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+    $text = $text -replace '(?m)^\$current = .*$', "`$`$current = '$version'"
+    $text = $text.Replace("Keys '{ESC}'", "[void][Ti.Old]::PostMessage((Of 'TaskIsland.Island'), 0x100, [IntPtr]27, [IntPtr]1)")
+}
 $run = Join-Path $env:TEMP "ti-old-$Name.ps1"
 Set-Content -Path $run -Value $text -Encoding UTF8
 try { & $run }

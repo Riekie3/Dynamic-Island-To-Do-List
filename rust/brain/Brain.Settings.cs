@@ -45,9 +45,10 @@ public sealed partial class Brain
         _settingsOpen = false;
         _lastPage = "";
         // As SettingsLauncher does after its window: the memory goes back now, while nothing else happens.
+        // Aggressive also hands the emptied heap pages back to Windows (measured by tools/settings-memory-check.ps1).
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        GC.Collect();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
     }
 
     private void SendSettingsPage()
