@@ -2,7 +2,7 @@
 //! A window owns one [`Animator`], runs a [`FRAME_TIMER_MS`] timer while [`Animator::is_active`] says so, and calls
 //! [`Animator::tick`] from it. Nothing here reads the clock, so tests need no waiting.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
 use std::time::{Duration, Instant};
 
@@ -149,6 +149,8 @@ pub struct Animator {
     values: BTreeMap<AnimKey, f64>,
     /// Keys that finished the moment they were started; reported by the next [`Animator::tick`].
     done: Vec<AnimKey>,
+    /// Values that are not what [`Animator::take_changed`] last saw.
+    changed: BTreeSet<AnimKey>,
 }
 
 impl Animator {
@@ -213,11 +215,10 @@ impl Animator {
         };
         if track.length() <= 0.0 {
             self.tracks.remove(&key);
-            self.values
-                .insert(key, track.frames.last().map_or(0.0, |f| f.1));
+            self.set(key, track.frames.last().map_or(0.0, |f| f.1));
             self.done.push(key);
         } else {
-            self.values.insert(key, track.at(now));
+            self.set(key, track.at(now));
             self.tracks.insert(key, track);
         }
     }
@@ -226,7 +227,18 @@ impl Animator {
     pub fn stop(&mut self, key: AnimKey, value: f64) {
         self.tracks.remove(&key);
         self.done.retain(|k| *k != key);
-        self.values.insert(key, value);
+        self.set(key, value);
+    }
+
+    fn set(&mut self, key: AnimKey, value: f64) {
+        if self.values.insert(key, value) != Some(value) {
+            self.changed.insert(key);
+        }
+    }
+
+    /// The values that changed since the last call. A frame in which none did needs no new picture.
+    pub fn take_changed(&mut self) -> BTreeSet<AnimKey> {
+        std::mem::take(&mut self.changed)
     }
 
     /// The value of the last frame; 0 for a key never used.
@@ -242,7 +254,10 @@ impl Animator {
     pub fn tick(&mut self, now: Instant) -> Vec<AnimKey> {
         let mut finished = std::mem::take(&mut self.done);
         for (&key, track) in &self.tracks {
-            self.values.insert(key, track.at(now));
+            let value = track.at(now);
+            if self.values.insert(key, value) != Some(value) {
+                self.changed.insert(key);
+            }
             let ms = now.saturating_duration_since(track.start).as_secs_f64() * 1000.0;
             if !track.forever && ms >= track.length() {
                 finished.push(key);

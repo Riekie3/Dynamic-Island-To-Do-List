@@ -165,6 +165,16 @@ impl FaceRig {
         self.anim.tick(now);
     }
 
+    /// Whether anything that shows has changed since the last time this was asked.
+    pub fn take_changed(&mut self) -> bool {
+        let empty = &self.faces.empty;
+        self.anim.take_changed().into_iter().any(|key| {
+            self.parts
+                .get((key / VALUES) as usize)
+                .is_none_or(|part| part.slots.iter().any(|(shape, _)| **shape != **empty))
+        })
+    }
+
     /// `reduced` is `MotionPolicy.IsReduced`; `arrive` is how long the eyes take back to their places.
     pub fn show(
         &mut self,
@@ -563,30 +573,33 @@ impl FaceRig {
             if part_opacity <= 0.0 {
                 continue;
             }
+            let bounds = around(c);
             // As WPF: the part fades as one finished picture, and each slot inside it the same way.
-            canvas.with_opacity_layer(part_opacity, everywhere(), |canvas| {
-                for slot in 0..2 {
-                    let (opacity_key, scale_key) = slot_keys(index, slot);
-                    let alpha = value(opacity_key);
-                    let (shape, colour) = &part.slots[slot];
-                    if alpha <= 0.0 {
-                        continue;
-                    }
-                    let size = value(scale_key);
-                    canvas.with_transform(scale_about(size, size, c).then(chain), |canvas| {
-                        canvas.with_opacity_layer(alpha, everywhere(), |canvas| {
-                            draw_shape(canvas, shape, *colour, part.accessory);
+            canvas.with_transform(chain, |canvas| {
+                canvas.with_opacity_layer(part_opacity, bounds, |canvas| {
+                    for slot in 0..2 {
+                        let (opacity_key, scale_key) = slot_keys(index, slot);
+                        let alpha = value(opacity_key);
+                        let (shape, colour) = &part.slots[slot];
+                        if alpha <= 0.0 || **shape == *self.faces.empty {
+                            continue;
+                        }
+                        let size = value(scale_key);
+                        canvas.with_transform(scale_about(size, size, c), |canvas| {
+                            canvas.with_opacity_layer(alpha, bounds, |canvas| {
+                                draw_shape(canvas, shape, *colour, part.accessory);
+                            });
                         });
-                    });
-                }
+                    }
+                });
             });
         }
     }
 }
 
-/// A layer's bounds: more than the face's grid, whatever a part's movement.
-fn everywhere() -> Rect {
-    Rect::new(-512.0, -512.0, 1024.0, 1024.0)
+/// The bounds of a part's layers: every shape with its glow fits. Direct2D blends all of a layer, drawn on or not.
+fn around((x, y): (f32, f32)) -> Rect {
+    Rect::new(x - 32.0, y - 32.0, x + 32.0, y + 32.0)
 }
 
 /// The glow is two wide, faint lines behind the part, not a blur.
@@ -606,15 +619,15 @@ fn draw_shape(canvas: &mut Canvas<'_>, shape: &PartShape, colour: Color, accesso
     let faint = if accessory { 1.0 } else { 0.28 };
     let solid = Brush::Solid(colour);
     if let Some(path) = &shape.stroke {
-        canvas.with_opacity_layer(faint, everywhere(), |c| {
-            c.stroke_path(path, &Brush::Solid(under), under_line, true);
-        });
+        canvas.stroke_path(
+            path,
+            &Brush::Solid(under.with_alpha(faint)),
+            under_line,
+            true,
+        );
     }
     if let Some(path) = &shape.fill {
-        canvas.with_opacity_layer(faint, everywhere(), |c| {
-            c.fill_path(path, &Brush::Solid(under));
-            c.stroke_path(path, &Brush::Solid(under), under_fill, true);
-        });
+        canvas.fill_swollen_path(path, under.with_alpha(faint), under_fill);
     }
     if let Some(path) = &shape.stroke {
         canvas.stroke_path(path, &solid, face, true);
@@ -700,6 +713,105 @@ mod tests {
             let mut rig = FaceRig::new();
             rig.show_mini(sleepy, false, None, false, now);
             assert!(rig.is_mini() && drawn(&rig) > 50);
+        }
+    }
+
+    #[test]
+    fn the_glow_in_one_shape_looks_like_a_faded_layer() {
+        let faces = Expressions::new();
+        let mut shapes = vec![(&faces.dot_left, LEFT_EYE)];
+        for r in Reaction::ALL {
+            let e = faces.get(r);
+            shapes.extend([(&e.left, LEFT_EYE), (&e.accessory, ACCESSORY)]);
+        }
+        for (shape, centre) in shapes {
+            let Some(path) = &shape.fill else { continue };
+            let picture = |layer: bool| {
+                let mut surface = OffscreenSurface::new(300, 80).unwrap();
+                surface
+                    .paint(120, |c| {
+                        if layer {
+                            c.with_opacity_layer(0.28, around(centre), |c| {
+                                c.fill_path(path, &Brush::Solid(GLOW));
+                                c.stroke_path(path, &Brush::Solid(GLOW), 5.0, true);
+                            });
+                        } else {
+                            c.fill_swollen_path(path, GLOW.with_alpha(0.28), 5.0);
+                        }
+                    })
+                    .unwrap();
+                surface.pixels().to_vec()
+            };
+            let (old, new) = (picture(true), picture(false));
+            // Only the rim differs. Direct2D draws a line with corners that cost a small dot 5 % of its area; the kept
+            // shape is as large as it should be.
+            let sum = |v: &[u8]| v.iter().map(|b| u64::from(*b)).sum::<u64>();
+            let off: u64 = old
+                .iter()
+                .zip(&new)
+                .map(|(a, b)| u64::from(a.abs_diff(*b)))
+                .sum();
+            assert!(
+                off * 100 < sum(&old) * 6,
+                "{off} of {}: {shape:?}",
+                sum(&old)
+            );
+            let worst = old.iter().zip(&new).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(worst <= Some(32), "{worst:?} of 255: {shape:?}");
+        }
+    }
+
+    #[test]
+    fn a_move_nobody_can_see_needs_no_picture() {
+        let start = Instant::now();
+        let mut rig = FaceRig::new();
+        rig.show_mini(false, false, None, false, start);
+        rig.tick(start + ms(10.0));
+        assert!(rig.take_changed());
+        let later = start + ms(1000.0);
+        assert!(rig.play_life(LifeMove::MouthTwitch, false, later));
+        rig.tick(later + ms(100.0));
+        assert!(!rig.take_changed(), "the small island has no mouth");
+        let later = later + ms(1000.0);
+        assert!(rig.play_life(LifeMove::GlanceLeft, false, later));
+        rig.tick(later + ms(100.0));
+        assert!(rig.take_changed(), "the eyes move");
+        rig.tick(later + ms(300.0));
+        rig.take_changed();
+        rig.tick(later + ms(500.0));
+        assert!(!rig.take_changed(), "the eyes rest at the side");
+    }
+
+    #[test]
+    fn every_shape_fits_in_the_bounds_of_its_layers() {
+        let faces = Expressions::new();
+        let everywhere = Rect::new(-512.0, -512.0, 1024.0, 1024.0);
+        let picture = |shape: &PartShape, accessory, bounds| {
+            let mut surface = OffscreenSurface::new(800, 320).unwrap();
+            // Moved in, so that what sticks out of the grid counts too.
+            let place = Transform2D::translate(80.0, 48.0).then(Transform2D::scale(2.0, 2.0));
+            surface
+                .paint(96, |c| {
+                    c.with_transform(place, |c| {
+                        c.with_opacity_layer(0.5, bounds, |c| {
+                            draw_shape(c, shape, FEATURE, accessory);
+                        });
+                    });
+                })
+                .unwrap();
+            surface.pixels().to_vec()
+        };
+        let mut shapes = vec![(&faces.dot_left, LEFT_EYE), (&faces.dot_right, RIGHT_EYE)];
+        for r in Reaction::ALL {
+            let e = faces.get(r);
+            shapes.extend([(&e.left, LEFT_EYE), (&e.right, RIGHT_EYE)]);
+            shapes.extend([(&e.mouth, MOUTH), (&e.accessory, ACCESSORY)]);
+        }
+        for (shape, centre) in shapes {
+            let accessory = centre == ACCESSORY;
+            let same =
+                picture(shape, accessory, around(centre)) == picture(shape, accessory, everywhere);
+            assert!(same, "cut off: {shape:?}");
         }
     }
 

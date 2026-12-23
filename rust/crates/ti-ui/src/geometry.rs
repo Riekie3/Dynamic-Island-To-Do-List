@@ -11,9 +11,9 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_END_OPEN, D2D1_FILL_MODE_ALTERNATE, D2D1_FILL_MODE_WINDING,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_QUADRATIC_BEZIER_SEGMENT,
-    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, ID2D1Factory,
-    ID2D1PathGeometry,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_COMBINE_MODE_UNION,
+    D2D1_QUADRATIC_BEZIER_SEGMENT, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, ID2D1Factory, ID2D1PathGeometry, ID2D1StrokeStyle,
 };
 use windows::core::Result as WinResult;
 
@@ -78,6 +78,8 @@ pub struct PathData {
     commands: Vec<PathCommand>,
     /// The Direct2D geometry, made at the first drawing and kept.
     made: OnceCell<ID2D1PathGeometry>,
+    /// The shape with a line of this width around it, as one geometry.
+    swollen: OnceCell<(f32, ID2D1PathGeometry)>,
 }
 
 impl PartialEq for PathData {
@@ -304,6 +306,7 @@ impl PathData {
             fill_rule,
             commands,
             made: OnceCell::new(),
+            swollen: OnceCell::new(),
         })
     }
 
@@ -359,6 +362,7 @@ impl PathData {
             fill_rule: self.fill_rule,
             commands,
             made: OnceCell::new(),
+            swollen: OnceCell::new(),
         }
     }
 
@@ -368,6 +372,7 @@ impl PathData {
             fill_rule: FillRule::NonZero,
             commands: parts.iter().flat_map(|p| p.commands.clone()).collect(),
             made: OnceCell::new(),
+            swollen: OnceCell::new(),
         }
     }
 
@@ -378,6 +383,35 @@ impl PathData {
         }
         let geometry = self.make(factory)?;
         Ok(self.made.get_or_init(|| geometry).clone())
+    }
+
+    /// The filled shape together with its outline, `width` wide. Only the first width asked for is kept.
+    pub(crate) fn swollen(
+        &self,
+        factory: &ID2D1Factory,
+        width: f32,
+        style: Option<&ID2D1StrokeStyle>,
+    ) -> WinResult<ID2D1PathGeometry> {
+        /// Fine enough to stay round at 300 %.
+        const TOLERANCE: f32 = 0.02;
+        if let Some((_, made)) = self.swollen.get().filter(|(of, _)| *of == width) {
+            return Ok(made.clone());
+        }
+        let shape = self.to_d2d(factory)?;
+        // SAFETY: both geometries are new, each is written once through its own sink, and everything is of this thread.
+        let both = unsafe {
+            let line = factory.CreatePathGeometry()?;
+            let sink = line.Open()?;
+            shape.Widen(width, style, None, TOLERANCE, &sink)?;
+            sink.Close()?;
+            let both = factory.CreatePathGeometry()?;
+            let sink = both.Open()?;
+            shape.CombineWithGeometry(&line, D2D1_COMBINE_MODE_UNION, None, TOLERANCE, &sink)?;
+            sink.Close()?;
+            both
+        };
+        let _ = self.swollen.set((width, both.clone()));
+        Ok(both)
     }
 
     fn make(&self, factory: &ID2D1Factory) -> WinResult<ID2D1PathGeometry> {

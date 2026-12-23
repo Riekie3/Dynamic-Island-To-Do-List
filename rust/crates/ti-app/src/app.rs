@@ -23,8 +23,8 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegG
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, GetWindowRect,
     KillTimer, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage,
-    WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED, WM_TIMECHANGE,
-    WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_DISPLAYCHANGE, WM_HOTKEY, WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_THEMECHANGED,
+    WM_TIMECHANGE, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, Result, w};
 
@@ -1372,7 +1372,7 @@ impl App {
 
     fn frame(&mut self) {
         let now = Instant::now();
-        let (finished, moving, island_moving) = {
+        let (finished, moving, island_moving, changed) = {
             let mut scene = self.scene.borrow_mut();
             let finished = scene.host.tick(now);
             scene.face.tick(now);
@@ -1384,10 +1384,14 @@ impl App {
                     unsafe { PostMessageW(Some(self.main), WM_PANEL_ACTS, WPARAM(0), LPARAM(0)) };
             }
             let panel = self.expanded && scene.panel.needs_frames();
+            // Both are asked, so that neither keeps an old answer.
+            let island = scene.host.take_changed() | scene.face.take_changed();
             (
                 finished,
                 panel || scene.host.needs_frames() || scene.face.needs_frames(),
                 scene.host.is_animating(),
+                // The last picture of a movement of the panel comes when it no longer needs frames.
+                self.expanded || finished || island,
             )
         };
         if island_moving || finished {
@@ -1396,8 +1400,10 @@ impl App {
             }
             self.frames.0 += 1;
         }
-        self.drawn += 1;
-        let _ = self.window.redraw_now();
+        if changed {
+            self.drawn += 1;
+            let _ = self.window.redraw_now();
+        }
         if finished {
             self.window.update_access();
             let (count, since) = std::mem::replace(&mut self.frames, (0, now));

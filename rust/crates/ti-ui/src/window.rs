@@ -61,7 +61,9 @@ use windows::core::{Error, PCWSTR, Result};
 
 use ti_win::PixelRect;
 
-use crate::graphics::{Canvas, begin_draw, bind_render_target, create_dc_render_target, end_draw};
+use crate::graphics::{
+    Canvas, Kept, begin_draw, bind_render_target, create_dc_render_target, end_draw,
+};
 
 /// `WM_MOUSELEAVE` (documented as 0x02A3; the `windows` crate metadata does
 /// not expose this constant).
@@ -470,6 +472,7 @@ struct Surface {
     factory: Option<windows::Win32::Graphics::Direct2D::ID2D1Factory>,
     dwrite: Option<windows::Win32::Graphics::DirectWrite::IDWriteFactory>,
     target: Option<windows::Win32::Graphics::Direct2D::ID2D1DCRenderTarget>,
+    kept: Kept,
 }
 
 impl Surface {
@@ -500,6 +503,7 @@ impl Surface {
             factory: None,
             dwrite: None,
             target: None,
+            kept: Kept::default(),
         };
         let (factory, dwrite, target) = create_dc_render_target()?;
         bind_render_target(&target, surface.memory_dc, width, height)?;
@@ -518,7 +522,15 @@ impl Surface {
             return Err(Error::new(E_FAIL, "surface has no render target"));
         };
         begin_draw(target, dpi)?;
-        let mut canvas = Canvas::new(factory, dwrite, target, self.width, self.height, dpi);
+        let mut canvas = Canvas::new(
+            factory,
+            dwrite,
+            target,
+            &self.kept,
+            self.width,
+            self.height,
+            dpi,
+        );
         paint(&mut canvas);
         end_draw(target)
     }
@@ -585,6 +597,7 @@ fn create_dib(memory_dc: HDC, width: u32, height: u32) -> Result<(HBITMAP, HGDIO
 impl Drop for Surface {
     fn drop(&mut self) {
         // Release the Direct2D target before its bound DC goes away.
+        self.kept = Kept::default();
         self.target = None;
         self.dwrite = None;
         self.factory = None;

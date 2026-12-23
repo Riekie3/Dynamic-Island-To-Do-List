@@ -154,6 +154,11 @@ impl IslandHost {
         self.anim.is_active()
     }
 
+    /// Whether anything animated has changed since the last time this was asked.
+    pub fn take_changed(&mut self) -> bool {
+        !self.anim.take_changed().is_empty()
+    }
+
     pub fn look(&self) -> Look {
         self.now
     }
@@ -605,7 +610,9 @@ impl IslandHost {
         }
 
         let parts = self.content();
-        canvas.with_rounded_clip(parts.clip, parts.radius, |c| content(c, parts));
+        if parts.info > 0.0 || parts.panel > 0.0 {
+            canvas.with_rounded_clip(parts.clip, parts.radius, |c| content(c, parts));
+        }
 
         if l.outline > 0.0 {
             if self.mascot_look {

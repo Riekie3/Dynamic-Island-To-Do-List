@@ -4,7 +4,7 @@
 //! premultiplied BGRA DIB section through an `ID2D1DCRenderTarget`, so the
 //! result can be handed straight to `UpdateLayeredWindow` with `ULW_ALPHA`.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::ffi::c_void;
 use std::mem::{ManuallyDrop, size_of};
 use std::ptr;
@@ -23,7 +23,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE,
     D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
     D2D1CreateFactory, ID2D1Brush, ID2D1DCRenderTarget, ID2D1Factory, ID2D1Geometry,
-    ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    ID2D1GradientStopCollection, ID2D1Layer, ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::IDWriteFactory;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -366,12 +366,70 @@ fn rounded_rect(rect: Rect, radius: f32) -> D2D1_ROUNDED_RECT {
     }
 }
 
+/// What a surface keeps from one picture to the next. Direct2D takes longer to make a layer or a gradient's colours
+/// than to draw with them, and the island draws the same ones sixty times a second.
+#[derive(Default)]
+pub(crate) struct Kept {
+    layers: RefCell<Vec<ID2D1Layer>>,
+    gradients: RefCell<Vec<(Vec<GradientStop>, ID2D1GradientStopCollection)>>,
+}
+
+impl Kept {
+    /// Enough for a picture at rest; a colour that fades makes a new one each time.
+    const GRADIENTS: usize = 6;
+    /// Layers are as large as what was drawn in them, so only the first few levels are kept.
+    const LAYERS: usize = 3;
+
+    fn layer(&self, target: &ID2D1DCRenderTarget) -> Result<ID2D1Layer> {
+        if let Some(layer) = self.layers.borrow_mut().pop() {
+            return Ok(layer);
+        }
+        // SAFETY: creates a layer that takes its size when it is used.
+        unsafe { target.CreateLayer(None) }
+    }
+
+    fn give_back(&self, layer: ID2D1Layer) {
+        let mut layers = self.layers.borrow_mut();
+        if layers.len() < Self::LAYERS {
+            layers.push(layer);
+        }
+    }
+
+    fn gradient(
+        &self,
+        target: &ID2D1DCRenderTarget,
+        stops: &[GradientStop],
+    ) -> Result<ID2D1GradientStopCollection> {
+        let mut kept = self.gradients.borrow_mut();
+        if let Some((_, made)) = kept.iter().find(|(of, _)| of == stops) {
+            return Ok(made.clone());
+        }
+        let d2d_stops: Vec<D2D1_GRADIENT_STOP> = stops
+            .iter()
+            .map(|stop| D2D1_GRADIENT_STOP {
+                position: stop.offset,
+                color: stop.color.to_d2d(),
+            })
+            .collect();
+        // SAFETY: `d2d_stops` lives for the call; gamma 2.2 matches WPF sRGB interpolation.
+        let made = unsafe {
+            target.CreateGradientStopCollection(&d2d_stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)
+        }?;
+        if kept.len() == Self::GRADIENTS {
+            kept.remove(0);
+        }
+        kept.push((stops.to_vec(), made.clone()));
+        Ok(made)
+    }
+}
+
 /// The drawing surface passed to a window's paint callback. Coordinates and
 /// sizes are DIPs; Direct2D maps them to the window's DPI.
 pub struct Canvas<'a> {
     factory: &'a ID2D1Factory,
     dwrite: &'a IDWriteFactory,
     target: &'a ID2D1DCRenderTarget,
+    kept: &'a Kept,
     width_px: u32,
     height_px: u32,
     dpi: u32,
@@ -382,6 +440,7 @@ impl<'a> Canvas<'a> {
         factory: &'a ID2D1Factory,
         dwrite: &'a IDWriteFactory,
         target: &'a ID2D1DCRenderTarget,
+        kept: &'a Kept,
         width_px: u32,
         height_px: u32,
         dpi: u32,
@@ -390,6 +449,7 @@ impl<'a> Canvas<'a> {
             factory,
             dwrite,
             target,
+            kept,
             width_px,
             height_px,
             dpi,
@@ -422,21 +482,7 @@ impl<'a> Canvas<'a> {
         match *brush {
             Brush::Solid(color) => self.solid_brush(color)?.cast(),
             Brush::LinearGradient { start, end, stops } => {
-                let d2d_stops: Vec<D2D1_GRADIENT_STOP> = stops
-                    .iter()
-                    .map(|stop| D2D1_GRADIENT_STOP {
-                        position: stop.offset,
-                        color: stop.color.to_d2d(),
-                    })
-                    .collect();
-                // SAFETY: `d2d_stops` lives for the call; gamma 2.2 matches WPF sRGB interpolation.
-                let collection = unsafe {
-                    self.target.CreateGradientStopCollection(
-                        &d2d_stops,
-                        D2D1_GAMMA_2_2,
-                        D2D1_EXTEND_MODE_CLAMP,
-                    )
-                }?;
+                let collection = self.kept.gradient(self.target, stops)?;
                 let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
                     startPoint: Vector2 {
                         x: start.0,
@@ -493,6 +539,42 @@ impl<'a> Canvas<'a> {
         unsafe { self.target.FillGeometry(&geometry, &d2d_brush, None) };
     }
 
+    /// The shape together with a round line of `width` around it, in one even colour: also a colour that is see-through
+    /// shows no seam where the two overlap.
+    pub fn fill_swollen_path(&mut self, path: &PathData, color: Color, width: f32) {
+        if path.commands().is_empty() || color.a <= 0.0 {
+            return;
+        }
+        let style = self.stroke_style(true);
+        let Ok(geometry) = path.swollen(self.factory, width, style.as_ref()) else {
+            return;
+        };
+        let Ok(brush) = self.solid_brush(color) else {
+            return;
+        };
+        // SAFETY: `geometry` and `brush` are live on this UI thread.
+        unsafe { self.target.FillGeometry(&geometry, &brush, None) };
+    }
+
+    fn stroke_style(&self, round: bool) -> Option<ID2D1StrokeStyle> {
+        let (cap, join) = if round {
+            (D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND)
+        } else {
+            (D2D1_CAP_STYLE_FLAT, D2D1_LINE_JOIN_MITER)
+        };
+        let props = D2D1_STROKE_STYLE_PROPERTIES {
+            startCap: cap,
+            endCap: cap,
+            dashCap: cap,
+            lineJoin: join,
+            miterLimit: 10.0,
+            dashStyle: D2D1_DASH_STYLE_SOLID,
+            dashOffset: 0.0,
+        };
+        // SAFETY: `props` lives for the call; no dashes.
+        unsafe { self.factory.CreateStrokeStyle(&props, None) }.ok()
+    }
+
     /// Strokes a parsed vector path with the given width and optional round
     /// caps/joins.
     pub fn stroke_path(
@@ -521,31 +603,7 @@ impl<'a> Canvas<'a> {
         let Ok(d2d_brush) = self.create_brush(brush) else {
             return;
         };
-        let style = if round_join {
-            let props = D2D1_STROKE_STYLE_PROPERTIES {
-                startCap: D2D1_CAP_STYLE_ROUND,
-                endCap: D2D1_CAP_STYLE_ROUND,
-                dashCap: D2D1_CAP_STYLE_ROUND,
-                lineJoin: D2D1_LINE_JOIN_ROUND,
-                miterLimit: 10.0,
-                dashStyle: D2D1_DASH_STYLE_SOLID,
-                dashOffset: 0.0,
-            };
-            // SAFETY: `props` lives for the call; no dashes.
-            unsafe { self.factory.CreateStrokeStyle(&props, None) }.ok()
-        } else {
-            let props = D2D1_STROKE_STYLE_PROPERTIES {
-                startCap: D2D1_CAP_STYLE_FLAT,
-                endCap: D2D1_CAP_STYLE_FLAT,
-                dashCap: D2D1_CAP_STYLE_FLAT,
-                lineJoin: D2D1_LINE_JOIN_MITER,
-                miterLimit: 10.0,
-                dashStyle: D2D1_DASH_STYLE_SOLID,
-                dashOffset: 0.0,
-            };
-            // SAFETY: `props` lives for the call; no dashes.
-            unsafe { self.factory.CreateStrokeStyle(&props, None) }.ok()
-        };
+        let style = self.stroke_style(round_join);
         // SAFETY: `geometry`, `d2d_brush`, and optional `style` are live.
         unsafe {
             self.target
@@ -821,8 +879,7 @@ impl<'a> Canvas<'a> {
         let Ok(mask): Result<ID2D1Geometry> = rounded_geom.cast() else {
             return;
         };
-        // SAFETY: creates a layer sized automatically to the render target.
-        let Ok(layer) = (unsafe { self.target.CreateLayer(None) }) else {
+        let Ok(layer) = self.kept.layer(self.target) else {
             return;
         };
         let mut params = D2D1_LAYER_PARAMETERS {
@@ -840,6 +897,7 @@ impl<'a> Canvas<'a> {
         draw(self);
         // SAFETY: balances PushLayer above.
         unsafe { self.target.PopLayer() };
+        self.kept.give_back(layer);
         // SAFETY: `params.geometricMask` is no longer referenced by Direct2D.
         unsafe { ManuallyDrop::drop(&mut params.geometricMask) };
     }
@@ -860,8 +918,7 @@ impl<'a> Canvas<'a> {
             draw(self);
             return;
         }
-        // SAFETY: creates a layer sized automatically to the render target.
-        let Ok(layer) = (unsafe { self.target.CreateLayer(None) }) else {
+        let Ok(layer) = self.kept.layer(self.target) else {
             return;
         };
         let params = D2D1_LAYER_PARAMETERS {
@@ -878,6 +935,7 @@ impl<'a> Canvas<'a> {
         draw(self);
         // SAFETY: balances PushLayer above.
         unsafe { self.target.PopLayer() };
+        self.kept.give_back(layer);
     }
 
     /// Draws the outline of a rounded rectangle using any [`Brush`] (solid or
@@ -960,6 +1018,7 @@ pub struct OffscreenSurface {
     factory: Option<ID2D1Factory>,
     dwrite: Option<IDWriteFactory>,
     target: Option<ID2D1DCRenderTarget>,
+    kept: Kept,
 }
 
 impl OffscreenSurface {
@@ -1025,6 +1084,7 @@ impl OffscreenSurface {
             factory: None,
             dwrite: None,
             target: None,
+            kept: Kept::default(),
         };
         let (factory, dwrite, target) = create_dc_render_target()?;
         bind_render_target(&target, surface.memory_dc, width, height)?;
@@ -1052,7 +1112,15 @@ impl OffscreenSurface {
             return Err(windows::core::Error::from_thread());
         };
         begin_draw(target, dpi)?;
-        let mut canvas = Canvas::new(factory, dwrite, target, self.width, self.height, dpi);
+        let mut canvas = Canvas::new(
+            factory,
+            dwrite,
+            target,
+            &self.kept,
+            self.width,
+            self.height,
+            dpi,
+        );
         draw(&mut canvas);
         end_draw(target)
     }
@@ -1067,6 +1135,7 @@ impl OffscreenSurface {
 
 impl Drop for OffscreenSurface {
     fn drop(&mut self) {
+        self.kept = Kept::default();
         self.target = None;
         self.dwrite = None;
         self.factory = None;

@@ -73,10 +73,12 @@ impl TestSurface {
     fn paint(&self, dpi: u32, paint: impl FnOnce(&mut Canvas<'_>)) {
         let target = self.target();
         begin_draw(target, dpi).unwrap();
+        let kept = Kept::default();
         let mut canvas = Canvas::new(
             self.factory.as_ref().unwrap(),
             self.dwrite.as_ref().unwrap(),
             target,
+            &kept,
             self.width,
             self.height,
             dpi,
@@ -167,10 +169,12 @@ fn rounded_rect_clamps_the_radius_to_half_the_smaller_side() {
 #[test]
 fn canvas_reports_dpi_and_sizes() {
     let surface = TestSurface::new(96, 48);
+    let kept = Kept::default();
     let canvas = Canvas::new(
         surface.factory.as_ref().unwrap(),
         surface.dwrite.as_ref().unwrap(),
         surface.target(),
+        &kept,
         96,
         48,
         96,
@@ -182,6 +186,7 @@ fn canvas_reports_dpi_and_sizes() {
         surface.factory.as_ref().unwrap(),
         surface.dwrite.as_ref().unwrap(),
         surface.target(),
+        &kept,
         96,
         48,
         192,
