@@ -124,6 +124,10 @@ if ($picker) {
     $text = $text -replace '(?s)# 2\) Open data folder.*?(?=# 3\) Restore)', "`$`$p = Start-TI `$`$root @()`r`n`$`$null = Restore-Btn -Wait`r`n"
     $text = $text -replace '(?s)if \(\$picker -and \(Get-FgTitle\).*?(?=\$ok = Wait-Find)', ($pick.Replace('$', '$$') + "`r`n")
 }
+if ($Name -like 'p6*') {
+    # The island has its own window class here.
+    $text = $text.Replace("'HwndWrapper*'", "'TaskIsland.Island'")
+}
 $run = Join-Path $env:TEMP "ti-old-$Name.ps1"
 Set-Content -Path $run -Value $text -Encoding UTF8
 try { & $run }

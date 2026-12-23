@@ -81,7 +81,7 @@ The hidden screen has no tray and no foreground.
 | 14 | R7.1 | Window and controls | done | General Dark and Light compared with C#: same layout and colours; the C# button labels and card edges match. No Mica (see Deviations) |
 | 14 | R7.2 | General, Appearance, Behaviour | done | `tools/settings-check.ps1` on the hidden screen: 78 ok, 0 failed (table below). Pictures of Appearance, Behaviour, About compared |
 | 14 | R7.3 | Lists page and dialogs | done | `tools/settings-dialogs-check.ps1` on the hidden screen: 27 ok, 0 failed (new, rename, delete empty, delete with move; Esc, ✕, Cancel change nothing; a reminder fires while a dialog is open). Dialog pictures looked at (`shots/dialogs`); the C# has no picture mode for dialogs, so none side by side. The save and open file dialogs are tested with R7.4 |
-| 15 | R7.4 | ★ Data page | todo | |
+| 15 | R7.4 | ★ Data page | done | ★ re-read. `tools/settings-data-check.ps1` on the hidden screen: 63 ok, 0 failed (Esc, ✕, Cancel in every question and closed file pickers change nothing; export, back up, merge, restore, clear and Undo work; a file that cannot be written shows the message; the save picker starts in Downloads). Old `backupui`, `p6a`, `p6b` through `old-ui-test.ps1`: 0 failures (debug build) |
 | 15 | R7.5 | About and update check | todo | |
 | 16 | R8.1 | All scripts, pictures and scenarios again | todo | |
 | 16 | R8.2 | Third-party notices | todo | |
