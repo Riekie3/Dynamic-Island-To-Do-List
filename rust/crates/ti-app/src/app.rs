@@ -632,7 +632,8 @@ impl App {
                     }
                 }
                 self.fit_panel();
-                self.redraw();
+                // What just arrived may move: start the frames too.
+                self.kick();
             }
             Event::Settings { values } => self.settings(&values),
             Event::Motion {
@@ -980,7 +981,7 @@ impl App {
                 self.redraw();
             }
             // Turned into commands by the panel.
-            Act::QuickTyped | Act::SearchTyped | Act::QuickAdd => {}
+            Act::QuickTyped | Act::SearchTyped | Act::ListNameTyped | Act::QuickAdd => {}
         }
         self.drain();
     }
@@ -1298,6 +1299,19 @@ impl App {
                 self.bridge.send(&Command::BeginEdit { id });
                 self.drain();
             }
+        } else if lower == "newlist" || lower == "deletelist" {
+            self.expand();
+            self.drain();
+            let list = self.scene.borrow().panel.first_list();
+            match list {
+                Some(id) if lower == "deletelist" => {
+                    self.bridge.send(&Command::DeleteListCard { id });
+                }
+                _ => {
+                    self.bridge.send(&Command::CardNewList);
+                }
+            }
+            self.drain();
         } else if lower == "panel" {
             self.expand();
             if let Some(text) = self.options.typed.clone() {

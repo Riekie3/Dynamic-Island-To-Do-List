@@ -27,6 +27,8 @@ pub struct MenuEntry {
     pub action: ActionId,
     pub label: String,
     pub enabled: bool,
+    /// What a screen reader hears, when that is not the label.
+    pub name: Option<String>,
 }
 
 impl MenuEntry {
@@ -34,8 +36,14 @@ impl MenuEntry {
         Self {
             action,
             label: label.into(),
+            name: None,
             enabled: true,
         }
+    }
+
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
     }
 
     pub fn enabled_if(mut self, on: bool) -> Self {
@@ -178,8 +186,12 @@ impl Widget for MenuList {
     fn access(&self, out: &mut Vec<AccessNode>) {
         for (i, (entry, id)) in self.entries.iter().enumerate() {
             if let Some(entry) = entry {
-                let mut node =
-                    AccessNode::new(*id, Role::MenuItem, entry.label.as_str(), self.row(i));
+                let mut node = AccessNode::new(
+                    *id,
+                    Role::MenuItem,
+                    entry.name.as_deref().unwrap_or(&entry.label),
+                    self.row(i),
+                );
                 node.enabled = entry.enabled;
                 node.focused = self.highlighted == Some(i);
                 out.push(node);

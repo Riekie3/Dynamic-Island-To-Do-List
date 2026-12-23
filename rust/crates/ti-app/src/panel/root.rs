@@ -11,6 +11,7 @@ use ti_ui::widget::{
 
 use super::acts::{Act, Actions, Part};
 use super::bottom::{Bottom, SearchBar};
+use super::cards::Cards;
 use super::quick::{self, Quick};
 use super::rows::ListArea;
 
@@ -38,6 +39,7 @@ pub struct Root {
     pub list: ListArea,
     pub bottom: Bottom,
     pub find: SearchBar,
+    pub cards: Cards,
     pub outstanding: i32,
     pub mascot: bool,
 }
@@ -84,6 +86,7 @@ impl Root {
             list,
             bottom: Bottom::new(actions),
             find: SearchBar::new(actions),
+            cards: Cards::new(actions),
             outstanding: 0,
             mascot: true,
         }
@@ -129,7 +132,27 @@ impl Root {
 }
 
 impl Composite for Root {
+    /// While a card is open it is all there is to press or focus.
     fn parts(&self) -> Vec<&dyn Widget> {
+        if self.cards.open() {
+            vec![&self.cards]
+        } else {
+            self.under()
+        }
+    }
+
+    fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
+        if self.cards.open() {
+            vec![&mut self.cards]
+        } else {
+            self.under_mut()
+        }
+    }
+}
+
+impl Root {
+    /// The panel itself.
+    fn under(&self) -> Vec<&dyn Widget> {
         let mut parts: Vec<&dyn Widget> = vec![&self.search, &self.more, &self.collapse];
         if self.searching {
             parts.push(&self.find);
@@ -141,7 +164,7 @@ impl Composite for Root {
         parts
     }
 
-    fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
+    fn under_mut(&mut self) -> Vec<&mut dyn Widget> {
         let mut parts: Vec<&mut dyn Widget> =
             vec![&mut self.search, &mut self.more, &mut self.collapse];
         if self.searching {
@@ -179,7 +202,8 @@ impl Widget for Root {
             max_height: (limit - used).max(0.0),
             ..tight
         });
-        Size::new(WIDTH, (used + list.height).min(limit))
+        let card = self.cards.measure(tight).height;
+        Size::new(WIDTH, (used + list.height).max(card).min(limit))
     }
 
     fn arrange(&mut self, bounds: Rect) {
@@ -218,11 +242,15 @@ impl Widget for Root {
             .arrange(Rect::from_xywh(left, bottom - footer, INNER, footer));
         let list = (bottom - footer - y).max(0.0);
         self.list.arrange(Rect::from_xywh(left, y, INNER, list));
+        self.cards.arrange(bounds);
     }
 
     fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
         self.paint_header(ctx);
-        self.paint_parts(ctx);
+        for part in self.under() {
+            part.paint(ctx);
+        }
+        self.cards.paint(ctx);
     }
 
     fn on_event(&mut self, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {

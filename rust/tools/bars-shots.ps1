@@ -1,4 +1,4 @@
-# R4.5 pictures: both programs are driven the same way (delete a task, add one that leaves the view, search for
+# R4.5 and R4.6 pictures: both programs are driven the same way (delete a task, add one that leaves the view, search for
 # nothing) and photographed from the screen: old left, new right. Temporary data folders.
 $ErrorActionPreference = 'Stop'
 $ui = (Resolve-Path (Join-Path $PSScriptRoot '..\..\tools\ui-tests')).Path
@@ -61,6 +61,14 @@ foreach ($which in 'old', 'new') {
         Invoke-TI 'Search' 'Button'
         Set-TIText 'Search all lists' 'zzz'
         $shots["$which-search"] = Shot
+        Invoke-TI 'Close search' 'Button'
+        Invoke-TI 'More options' 'Button'; Invoke-TI 'Clear completed' 'MenuItem'
+        Start-Sleep -Milliseconds 700
+        $shots["$which-confirm"] = Shot
+        Invoke-TI 'Cancel' 'Button'
+        Invoke-TI 'More options' 'Button'; Invoke-TI 'This week' 'MenuItem'
+        Start-Sleep -Milliseconds 1200
+        $shots["$which-week"] = Shot
     }
     finally {
         Stop-TI
@@ -68,7 +76,7 @@ foreach ($which in 'old', 'new') {
         Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
     }
 }
-foreach ($view in 'bars', 'search') {
+foreach ($view in 'bars', 'search', 'confirm', 'week') {
     $left = $shots["old-$view"]; $right = $shots["new-$view"]
     $both = New-Object System.Drawing.Bitmap(($left.Width * 2 + 8), $left.Height)
     $g = [System.Drawing.Graphics]::FromImage($both)

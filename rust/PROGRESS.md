@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 9, step R4.6**
+**Next: session 10, step R4.7**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -50,7 +50,7 @@ Open from Gate A: idle movements cost more CPU than C# (R5.7); memory growth ove
 | 8 | R4.3 | ★ Task rows | partly | panel/rows.rs; tools/rows-check.ps1 passes (Today, heading, steps, tick, delete); pictures panel/compact/Today match. Fixed: layout containers hid their contents from screen readers. Still open: full steps + today_search scripts and the search picture (need R4.4/R4.5); animations and hover not watched by eye |
 | 9 | R4.4 | ★ Edit form | partly | panel/form.rs, date pop-up, box menus, Alt+Up/Down; tools/edit-check.ps1 passes; pictures edit dark/light match; old repeat script passes all. Calendar pop-up not looked at (old --snap does not capture pop-ups); box right-click menu not tried |
 | 9 | R4.5 | Bars, footer, search box | partly | panel/bottom.rs: bars, footer, filter, search box; row/bar/date texts announced to screen readers. tools/bars-shots.ps1 pictures (undo bar, search without result) match; old-ui-test.ps1 steps passes all. Notice bar and empty list not photographed; bar slide-in not watched |
-| 9 | R4.6 | Cards | todo | |
+| 9 | R4.6 | Cards | partly | panel/cards.rs (list editor, delete list, clear completed, This week), list menus with "..." in the drop-down. old week script passes all; listswitcher passes all but Ctrl+1/Ctrl+0 (R4.8) with the list style set in the database (no Settings window yet). Pictures newlist, clear completed, This week match; delete list card not comparable (old demo does not open it) |
 | 10 | R4.7 | ★ Drag and drop | todo | |
 | 10 | R4.8 | Keys and names | todo | |
 | 10 | **Midway check** | Report, then stop | todo | |

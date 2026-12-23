@@ -11,7 +11,7 @@ use ti_ui::widget::{
 };
 use ti_ui::window::MouseButton;
 
-use super::acts::{Act, Actions, Entry, Part, entry};
+use super::acts::{Act, Actions, Entry, Part, named};
 
 /// `#RRGGBB` of a list.
 pub fn colour(hex: &str) -> Color {
@@ -30,25 +30,41 @@ fn id_of(ids: &mut Ids, chip: i64) -> WidgetId {
 /// Rename, colour, move and delete, as the chip's context menu has them.
 fn menu_of(chip: &Chip, drop_down: bool) -> Vec<Option<Entry>> {
     let id = chip.id;
-    let moved = |label, direction, enabled| {
+    let moved = |label, name, direction, enabled| {
         let act = Act::send(&Command::MoveList { id, direction });
         Some(Entry {
             label: std::borrow::Cow::Borrowed(label),
             act,
             enabled,
+            name: Some(name),
         })
     };
     let (back, on) = if drop_down {
-        ("Move up", "Move down")
+        (("Move up", "Move list up"), ("Move down", "Move list down"))
     } else {
-        ("Move left", "Move right")
+        (
+            ("Move left", "Move list left"),
+            ("Move right", "Move list right"),
+        )
     };
     vec![
-        entry("Rename…", Act::send(&Command::RenameList { id })),
-        entry("Change colour…", Act::send(&Command::RenameList { id })),
-        moved(back, -1, chip.can_move_left),
-        moved(on, 1, chip.can_move_right),
-        entry("Delete list…", Act::send(&Command::DeleteListCard { id })),
+        named(
+            "Rename…",
+            "Rename list",
+            Act::send(&Command::RenameList { id }),
+        ),
+        named(
+            "Change colour…",
+            "Change list colour",
+            Act::send(&Command::RenameList { id }),
+        ),
+        moved(back.0, back.1, -1, chip.can_move_left),
+        moved(on.0, on.1, 1, chip.can_move_right),
+        named(
+            "Delete list…",
+            "Delete list",
+            Act::send(&Command::DeleteListCard { id }),
+        ),
     ]
 }
 
@@ -137,7 +153,7 @@ impl Widget for Strip {
 }
 
 fn new_list(actions: &mut Actions, ids: &mut Ids, size: f32) -> Box<Button> {
-    let action = actions.add(Part::Switcher, Act::send(&Command::NewList));
+    let action = actions.add(Part::Switcher, Act::send(&Command::CardNewList));
     Box::new(
         Button::new(ButtonStyle::Icon, action)
             .with_id(id_of(ids, i64::MIN))
@@ -201,6 +217,76 @@ pub fn chips(
     Box::new(ScrollRow::new(Box::new(strip)))
 }
 
+/// A list in the drop-down: the whole row picks it; "..." or a right click opens its menu.
+struct ListRow {
+    id: WidgetId,
+    bounds: Rect,
+    item: Button,
+    more: Option<Button>,
+    menu: Option<ActionId>,
+}
+
+impl Composite for ListRow {
+    fn parts(&self) -> Vec<&dyn Widget> {
+        let mut parts: Vec<&dyn Widget> = vec![&self.item];
+        parts.extend(self.more.as_ref().map(|b| b as &dyn Widget));
+        parts
+    }
+
+    fn parts_mut(&mut self) -> Vec<&mut dyn Widget> {
+        let mut parts: Vec<&mut dyn Widget> = vec![&mut self.item];
+        parts.extend(self.more.as_mut().map(|b| b as &mut dyn Widget));
+        parts
+    }
+}
+
+impl Widget for ListRow {
+    ti_ui::composite_widget!();
+
+    fn measure(&mut self, constraints: Constraints) -> Size {
+        self.item.measure(constraints)
+    }
+
+    fn arrange(&mut self, bounds: Rect) {
+        self.bounds = bounds;
+        self.item.arrange(bounds);
+        if let Some(more) = &mut self.more {
+            let top = bounds.top + (bounds.height() - 24.0) / 2.0;
+            more.arrange(Rect::from_xywh(bounds.right - 6.0 - 26.0, top, 24.0, 24.0));
+        }
+    }
+
+    fn paint(&self, ctx: &mut PaintCtx<'_, '_>) {
+        self.paint_parts(ctx);
+    }
+
+    fn on_event(&mut self, event: &Event, ctx: &mut EventCtx<'_>) -> EventResponse {
+        if let Event::MouseUp {
+            button: MouseButton::Right,
+            x,
+            y,
+            ..
+        } = *event
+            && self.bounds.contains(x, y)
+            && let Some(menu) = self.menu
+        {
+            let mut response = EventResponse::HANDLED;
+            response.clicked = Some(menu);
+            return response;
+        }
+        self.event_parts(event, ctx)
+    }
+
+    fn dispatch_to(
+        &mut self,
+        target: WidgetId,
+        event: &Event,
+        ctx: &mut EventCtx<'_>,
+    ) -> Option<EventResponse> {
+        self.dispatch_parts(target, event, ctx)
+    }
+}
+
 /// The drop-down button and the "+" beside it.
 pub fn drop_down(chips: &[Chip], actions: &mut Actions, ids: &mut Ids) -> Box<dyn Widget> {
     actions.forget(Part::Switcher);
@@ -254,21 +340,43 @@ pub fn list_menu(chips: &[Chip], actions: &mut Actions) -> Box<dyn Widget> {
         }];
         parts.push(text(name, false, 8.0, true));
         parts.push(text(chip.count.to_string(), true, 4.0, false));
-        lists.push(Box::new(
-            Button::new(ButtonStyle::ListMenuItem, select)
-                .parts(parts)
-                .colors(colour(&chip.color), colour(&chip.color).with_alpha8(0x33))
-                .selected(chip.selected)
-                .name(chip.name.as_str())
-                .group(1),
-        ));
+        // The column of the "..." button.
+        parts.push(Piece::Icon {
+            glyph: ' ',
+            size: 11.0,
+            width: 28.0,
+            secondary: true,
+        });
+        let item = Button::new(ButtonStyle::ListMenuItem, select)
+            .parts(parts)
+            .colors(colour(&chip.color), colour(&chip.color).with_alpha8(0x33))
+            .selected(chip.selected)
+            .name(chip.name.as_str())
+            .group(1);
+        let menu =
+            (!chip.built_in).then(|| actions.add(Part::Popup, Act::Menu(menu_of(chip, true))));
+        let more = menu.map(|menu| {
+            Button::new(ButtonStyle::SmallIcon, menu)
+                .icon('\u{E712}')
+                .font_size(11.0)
+                .size(Some(24.0), Some(24.0))
+                .name("List options")
+                .tooltip_text("List options")
+        });
+        lists.push(Box::new(ListRow {
+            id: WidgetId::next(),
+            bounds: Rect::default(),
+            item,
+            more,
+            menu,
+        }));
     }
     let mut all = Stack::vertical();
     all.push(Box::new(
         ScrollView::new(Box::new(lists)).with_max_height(264.0),
     ));
     all.push(Box::new(super::widgets::Line::new(6.0, 4.0)));
-    let new = actions.add(Part::Popup, Act::send(&Command::NewList));
+    let new = actions.add(Part::Popup, Act::send(&Command::CardNewList));
     all.push(Box::new(
         Button::new(ButtonStyle::ListMenuItem, new)
             .parts(vec![

@@ -30,6 +30,7 @@ pub enum Act {
     /// The add box changed, or wants its text added; [`super::PanelView`] puts the text in.
     QuickTyped,
     SearchTyped,
+    ListNameTyped,
     QuickAdd,
     /// Cut, copy or paste in the add box.
     Edit(EditCommand),
@@ -53,6 +54,8 @@ pub struct Entry {
     pub label: Cow<'static, str>,
     pub act: Act,
     pub enabled: bool,
+    /// What a screen reader hears, when that is not the label.
+    pub name: Option<&'static str>,
 }
 
 pub fn entry(label: &'static str, act: Act) -> Option<Entry> {
@@ -60,7 +63,14 @@ pub fn entry(label: &'static str, act: Act) -> Option<Entry> {
         label: label.into(),
         act,
         enabled: true,
+        name: None,
     })
+}
+
+pub fn named(label: &'static str, name: &'static str, act: Act) -> Option<Entry> {
+    let mut entry = entry(label, act)?;
+    entry.name = Some(name);
+    Some(entry)
 }
 
 /// The parts of the panel that are built again on their own; each forgets its actions when it is.

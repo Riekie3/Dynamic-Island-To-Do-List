@@ -170,6 +170,7 @@ impl Quick {
                     label: name.clone().into(),
                     act: Act::send(&Command::QuickAddList { id: *id }),
                     enabled: true,
+                    name: None,
                 })
             })
             .collect();

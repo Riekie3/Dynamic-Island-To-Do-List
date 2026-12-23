@@ -3,6 +3,7 @@
 
 pub mod acts;
 mod bottom;
+mod cards;
 mod form;
 mod quick;
 mod root;
@@ -26,7 +27,7 @@ use windows::Win32::Foundation::HWND;
 pub use acts::Act;
 pub use root::{MAX_HEIGHT, WIDTH};
 
-use acts::{Actions, Part, entry};
+use acts::{Actions, Part, entry, named};
 use form::{Want, Wanted};
 use root::Root;
 use rows::{ListArea, Motions, RowMotion, TaskRow};
@@ -69,15 +70,23 @@ pub struct PanelView {
     chip_ids: switcher::Ids,
     data: Panel,
     pub face: FaceRig,
+    /// The face on the This week card.
+    week_face: FaceRig,
+    /// Where the keyboard was before a card opened.
+    before_card: Option<WidgetId>,
     /// The setting "Lists at the top": a drop-down instead of chips.
     drop_down: bool,
 }
 
 fn more_menu() -> Act {
     Act::Menu(vec![
-        entry("This week…", Act::send(&Command::OpenWeek)),
-        entry("Clear completed…", Act::send(&Command::ClearCompleted)),
-        entry("Settings…", Act::Settings),
+        named("This week…", "This week", Act::send(&Command::OpenWeek)),
+        named(
+            "Clear completed…",
+            "Clear completed",
+            Act::send(&Command::ClearCompleted),
+        ),
+        named("Settings…", "Settings", Act::Settings),
         entry("Exit TaskIsland", Act::Exit),
     ])
 }
@@ -91,12 +100,16 @@ impl PanelView {
         let root = Root::new(&mut actions, more_menu(), list);
         let mut face = FaceRig::new();
         face.show(Reaction::Neutral, false, None, false, Instant::now());
+        let mut week_face = FaceRig::new();
+        week_face.show(Reaction::Neutral, false, None, false, Instant::now());
         Self {
             host: WidgetHost::new(Box::new(root)),
             actions,
             chip_ids: switcher::Ids::new(),
             data: Panel::default(),
             face,
+            week_face,
+            before_card: None,
             drop_down: false,
             motions,
             wanted,
@@ -206,6 +219,7 @@ impl PanelView {
         if !self.data.search.on {
             root.find.text.set_text("");
         }
+        self.update_card(theme);
         let outstanding = self.data.header.outstanding;
         let searching = self.data.search.on;
         let root = self.root();
@@ -352,11 +366,13 @@ impl PanelView {
             || self.face.needs_frames()
             || self.root().quick.needs_frames()
             || self.root().bottom.needs_frames()
+            || self.week_face.needs_frames()
     }
 
     /// Returns what a finished movement asks for.
     pub fn tick(&mut self, now: Instant) -> Vec<Act> {
         self.face.tick(now);
+        self.week_face.tick(now);
         self.root().quick.tick(now);
         self.root().bottom.tick(now);
         self.apply_motion(now)
@@ -390,6 +406,11 @@ impl PanelView {
     }
 
     /// Dev only, for pictures.
+    pub fn first_list(&self) -> Option<i64> {
+        self.data.chips.iter().find(|c| !c.built_in).map(|c| c.id)
+    }
+
+    /// Dev only, for pictures.
     pub fn first_row(&self) -> Option<i64> {
         self.data.rows.first().map(|r| r.id)
     }
@@ -400,6 +421,39 @@ impl PanelView {
         search.select_all();
         let id = search.id();
         self.host.set_focus(Some(id), None, theme);
+    }
+
+    /// Opens, changes or closes the card over the panel, moving the keyboard with it.
+    fn update_card(&mut self, theme: &Theme) {
+        let card = self.data.card.clone();
+        let was = self.root().cards.open();
+        let week_was = self.root().cards.face_slot().is_some();
+        let focused = self.host.focused();
+        let mascot = self.root().mascot;
+        self.root().cards.mascot = mascot;
+        self.root().cards.update(card.as_ref());
+        let open = self.root().cards.open();
+        if !was && open {
+            self.before_card = focused;
+        }
+        if let Some(week) = card.as_ref().and_then(|c| c.week.as_ref())
+            && !week_was
+        {
+            let reaction = if week.excited {
+                Reaction::Excited
+            } else {
+                Reaction::Happy
+            };
+            let reduced = self.timing.reduced;
+            self.week_face
+                .show(reaction, true, None, reduced, Instant::now());
+        }
+        if let Some(first) = self.root().cards.take_first() {
+            self.host.set_focus(Some(first), None, theme);
+        } else if was && !open {
+            let back = self.before_card.take();
+            self.host.set_focus(back, None, theme);
+        }
     }
 
     /// The row whose edit form is open.
@@ -491,6 +545,7 @@ impl PanelView {
     pub fn paint(&mut self, canvas: &mut Canvas<'_>, theme: &Theme) {
         self.host.paint(canvas, theme);
         let root = self.root();
+        let root_covered = root.cards.open();
         if root.mascot {
             let slot = root.face_slot();
             // The rig's own pill starts at (4, 4).
@@ -498,8 +553,26 @@ impl PanelView {
                 slot.left - 4.0 * FACE_SCALE,
                 slot.top - 4.0 * FACE_SCALE,
             ));
+            // Behind a card the header face is dimmed like the rest.
+            if root_covered {
+                let around = slot;
+                canvas.with_opacity_layer(0.45, around, |c| {
+                    c.with_transform(place, widgets::face_shell);
+                });
+                self.face.draw(canvas, place, 0.45);
+            } else {
+                canvas.with_transform(place, widgets::face_shell);
+                self.face.draw(canvas, place, 1.0);
+            }
+        }
+        let week = self.root().cards.face_slot();
+        if let Some(slot) = week {
+            let place = Transform2D::scale(FACE_SCALE, FACE_SCALE).then(Transform2D::translate(
+                slot.left - 4.0 * FACE_SCALE,
+                slot.top - 4.0 * FACE_SCALE,
+            ));
             canvas.with_transform(place, widgets::face_shell);
-            self.face.draw(canvas, place, 1.0);
+            self.week_face.draw(canvas, place, 1.0);
         }
     }
 
@@ -539,6 +612,9 @@ impl PanelView {
         acts.into_iter()
             .map(|act| match act {
                 Act::QuickTyped => typed(self.root().quick.text.text()),
+                Act::ListNameTyped => Act::send(&Command::ListEditorName {
+                    text: self.root().cards.name_text(),
+                }),
                 Act::SearchTyped => Act::send(&Command::SearchText {
                     text: self.root().find.text.text(),
                 }),
@@ -580,7 +656,11 @@ impl PanelView {
         ti_ui::popup::MenuList::new(entries.iter().map(|e| {
             e.as_ref().map(|e| {
                 let id = actions.add(Part::Popup, e.act.clone());
-                ti_ui::popup::MenuEntry::new(id, e.label.clone()).enabled_if(e.enabled)
+                let entry = ti_ui::popup::MenuEntry::new(id, e.label.clone()).enabled_if(e.enabled);
+                match e.name {
+                    Some(name) => entry.named(name),
+                    None => entry,
+                }
             })
         }))
     }
