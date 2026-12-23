@@ -193,6 +193,9 @@ pub enum Command<'a> {
         name: &'a str,
     },
     TogglePause,
+    Efficiency {
+        on: bool,
+    },
     KeepFace {
         name: &'a str,
     },

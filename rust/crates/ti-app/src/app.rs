@@ -429,6 +429,7 @@ impl View {
 impl WindowHandler for View {
     fn paint(&mut self, canvas: &mut Canvas<'_>) {
         if let Ok(mut scene) = self.scene.try_borrow_mut() {
+            trace("frame");
             scene.paint(canvas);
         }
     }
@@ -837,18 +838,59 @@ fn demo_dialog() {
     });
 }
 
+/// Test builds with `TASKISLAND_TRACE=<file>`: a line for every picture drawn, every time the brain is woken and every
+/// start and stop of a repeating timer, so that a script can see the island at rest do nothing.
+fn trace(what: &str) {
+    #[cfg(any(debug_assertions, feature = "dev-tools"))]
+    {
+        static TO: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+        let to = TO.get_or_init(|| std::env::var_os("TASKISLAND_TRACE").map(Into::into));
+        if let Some(to) = to {
+            use std::io::Write;
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(to);
+            if let Ok(mut file) = file {
+                let _ = writeln!(file, "{what}");
+            }
+        }
+    }
+    #[cfg(not(any(debug_assertions, feature = "dev-tools")))]
+    let _ = what;
+}
+
+/// The frame timer, on or off.
+fn frame_timer(main: HWND, on: bool) {
+    thread_local!(static RUNS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if RUNS.replace(on) != on {
+        trace(if on {
+            "timer frames on"
+        } else {
+            "timer frames off"
+        });
+    }
+    if on {
+        set_timer(main, ANIM_TIMER, FRAME_TIMER_MS);
+    } else {
+        kill_timer(main, ANIM_TIMER);
+    }
+}
+
 /// What the hidden windows are told.
 fn heard(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
     let bridge = BRIDGE.get();
     match msg {
         ti_bridge::WM_BRIDGE_WAKE => {
             if let Some(b) = bridge {
+                trace("pump");
                 b.pump();
                 with_app(App::drain);
             }
         }
         WM_TIMER if w.0 == ti_bridge::BRIDGE_TIMER_ID => {
             if let Some(b) = bridge {
+                trace("pump (timer)");
                 b.pump();
                 with_app(App::drain);
             }
@@ -1623,9 +1665,9 @@ impl App {
         };
         // While hidden nothing moves and no picture is made.
         if moving && (self.living.visible || !self.shown) {
-            set_timer(self.main, ANIM_TIMER, FRAME_TIMER_MS);
+            frame_timer(self.main, true);
         } else {
-            kill_timer(self.main, ANIM_TIMER);
+            frame_timer(self.main, false);
         }
         self.redraw();
     }
@@ -1696,7 +1738,7 @@ impl App {
             }
         }
         if !moving {
-            kill_timer(self.main, ANIM_TIMER);
+            frame_timer(self.main, false);
         }
     }
 

@@ -88,6 +88,7 @@ impl App {
             return;
         }
         self.living.hovering = true;
+        self.send(&Command::Efficiency { on: false });
         self.send(&Command::Interaction);
         for todo in rules::enter(self.facts()) {
             self.run(todo);
@@ -337,6 +338,9 @@ impl App {
         }
         self.restore_width();
         self.refresh_tuck();
+        if !self.living.hovering {
+            self.send(&Command::Efficiency { on: true });
+        }
     }
 
     /// The pointer is on the island or has left it while the island moved: Windows says nothing then.
@@ -571,6 +575,7 @@ impl App {
             return;
         }
         self.end_alert(false);
+        self.send(&Command::Efficiency { on: false });
         self.send(&Command::PanelOpened);
         self.expanded = true;
         self.scene.borrow_mut().expanded = true;

@@ -56,6 +56,7 @@ public sealed partial class Brain
     private MotionPolicy _motion = null!;
     private ReactionDirector _director = null!;
     private FocusService _focus = null!;
+    private EfficiencyMode? _efficiency;
     private UpdateService _updates = null!;
     private ReminderService _reminders = null!;
     private TrayIconService _tray = null!;

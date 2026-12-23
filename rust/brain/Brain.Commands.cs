@@ -182,6 +182,11 @@ public sealed partial class Brain
             // The mouse on the island (IslandWindow.xaml.cs: OnHostMouseEnter, Expand).
             case "hover": if (_director.Current is null) _director.RequestHover(); break;
             case "interaction": _director.NoteInteraction(); break;
+            // Efficiency mode while the island rests (IslandWindow.xaml.cs: Rested, OnHostMouseEnter, Expand).
+            case "efficiency":
+                _efficiency ??= new EfficiencyMode();
+                if (On()) _efficiency.ScheduleOn(); else _efficiency.Off();
+                break;
             // The buttons of the focus pill.
             case "focus_pause": _ = _focus.PauseAsync(); break;
             case "focus_resume": _ = _focus.ResumeAsync(); break;

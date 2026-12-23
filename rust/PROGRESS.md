@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: session 12 (R5.5 to R5.7)**
+**Next: session 13 (R6.1 to R6.4)**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,7 +10,7 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 11 done. Next is session 12 (R5.5 to R5.7). Scripts can run unseen: `tools/hidden.ps1`.
+Sessions 1 to 12 done. Next is session 13 (R6.1 to R6.4). Scripts that run unseen (`tools/hidden.ps1`): focus-, place-, quiet-, quickopen-check.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
   borrowed while the brain works. Check with `tools/dialog-check.ps1`.
@@ -70,6 +70,7 @@ Sessions 1 to 11 done. Next is session 12 (R5.5 to R5.7). Scripts can run unseen
 | 12 | R5.6 | ★ Drag to place | todo | |
 | 12 | R5.7 | Quiet at rest | todo | |
 | 12 | R5.6 | ★ Drag to place | partly | ★ re-read. app/drag.rs. tools/place-check.ps1 (9 checks, posted messages): move, cancel, saved after restart, small press is a click. The old dragplace script is not run: it moves the real mouse (owner OK) |
+| 12 | R5.7 | Quiet at rest | done | tools/quiet-check.ps1 on a hidden screen: in 60 s closed with Companion off, 0 pictures, 0 repeating timers, 0 wakes of the brain. Trace lines only with TASKISLAND_TRACE set (not every test run). Efficiency mode is the app's own class in the brain |
 | 13 | R6.1 | ★ Exit and shutdown | todo | |
 | 13 | R6.2 | Tray | todo | |
 | 13 | R6.3 | Start errors, hotkey, start with Windows | todo | |
