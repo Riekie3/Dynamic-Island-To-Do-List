@@ -46,6 +46,7 @@ foreach ($which in 'old', 'new') {
         $script:TIProc = Start-Process $exes[$which] -PassThru; Start-Sleep -Seconds 4; Stop-TI; Start-Sleep -Seconds 1
         python -I (Join-Path $ui 'seed_today.py') $db | Out-Null
         python -I (Join-Path $ui 'setkey.py') $db 'CollapseOnClickOutside' 'false' | Out-Null
+        python -I (Join-Path $ui 'setkey.py') $db 'RemindersEnabled' 'false' | Out-Null
         python -I (Join-Path $ui 'setkey.py') $db 'Theme' 'Dark' | Out-Null
         python -I (Join-Path $ui 'setkey.py') $db 'SelectedListId' '-1' | Out-Null
         $script:TIProc = Start-Process $exes[$which] -ArgumentList '--pop-seconds', '3600' -PassThru; Start-Sleep -Seconds 4

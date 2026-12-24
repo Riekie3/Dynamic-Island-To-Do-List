@@ -10,6 +10,9 @@ function Start-TI([string]$Root, [string[]]$ArgList) {
     $env:TASKISLAND_ROOT = $Root
     # The p4 scripts look at the usual test key themselves; the others get their own.
     $env:TASKISLAND_RUNKEY = if ('__NAME__' -like 'p4*') { '' } else { 'Software\TaskIsland-Test\OldUi' }
+    # These three assume no task falls due while they run; a reminder pill would cover the island (time of day).
+    $db = Join-Path $Root 'Data\taskisland.db'
+    if (('__NAME__' -in 'steps', 'week', 'today_search') -and (Test-Path $db)) { python -I (Join-Path '__UI__' 'setkey.py') $db 'RemindersEnabled' 'false' | Out-Null }
     $p = Start-Process '__EXE__' -ArgumentList (@('--full-motion') + $ArgList) -PassThru
     $script:TIProc = $p
     Start-Sleep -Seconds 2
@@ -32,7 +35,7 @@ function Seg([string]$title, [string]$option) {
     python -I "$sp\setkey.py" "$root\Data\taskisland.db" 'ListSwitcher' $value | Out-Null
     $null = Start-TI $root @('--pop-seconds','3600')
 }
-'@.Replace('__EXE__', $exe.Path).Replace('__NAME__', $Name)
+'@.Replace('__EXE__', $exe.Path).Replace('__NAME__', $Name).Replace('__UI__', $old.Path)
 # p4a, p4b, p4f: what the mouse does to the tray icon, and the menu it opens, are Windows messages to the program's main
 # window; the keys of the old script are posted messages too, so these can run on a hidden screen.
 $p4 = @'
@@ -82,18 +85,20 @@ function Hotkey { Post 0x312 0x7A01 0; Start-Sleep -Milliseconds 900 }
 $text = Get-Content -Raw -Encoding UTF8 (Join-Path $old "$Name.ps1")
 $text = $text.Replace('$sp = $PSScriptRoot', "`$sp = '$($old.Path)'")
 # The script's own versions of the two are renamed so that the ones swapped in below stay in force.
-$text = $text.Replace('function Tray-Menu(', 'function Old-Tray-Menu(').Replace('function Seg(', 'function Old-Seg(')
+$text = $text.Replace('function Tray-Menu(', 'function Old-Tray-Menu(')
+# listswitcher drives the Settings window itself; the older scripts keep the stand-ins.
+if ($Name -ne 'listswitcher') { $text = $text.Replace('function Seg(', 'function Old-Seg(') }
 $text = $text.Replace('. "$sp\uia.ps1"', ". `"`$sp\uia.ps1`"`r`n$swap")
 # p5c and p5d use the tray menu to reach Settings and Hide: they get the real messages, as the p4 scripts do.
-$real = $Name -like 'p4*' -or $Name -in 'p5c', 'p5d'
+$real = $Name -like 'p4*' -or $Name -in 'p5c', 'p5d', 'listswitcher'
 if (-not $real) { $text = $text.Replace('Tray 0x203', 'Open-Panel') }
 # No Settings window yet: the lines that open its Appearance page are left out.
-$text = $text -replace "(?m)^\(Find-TI 'Appearance' 'RadioButton'\).*$", ''
+if ($Name -ne 'listswitcher') { $text = $text -replace "(?m)^\(Find-TI 'Appearance' 'RadioButton'\).*$", '' }
 if ($real) {
     # Their own helpers give way to the ones above, which follow the helpers of uia.ps1.
     $text = $text -replace '(?m)^function (Tray|Tray-Menu|Island-Hwnd|Island-Visible)\b', 'function Old-$1'
     $text = $text.Replace("function Log {", "$p4`r`nfunction Log {")
-    if ($Name -eq 'p5d') { $text = $text.Replace('$root = "$env:TEMP', "$p4`r`n`$root = `"`$env:TEMP") }
+    if ($Name -in 'p5d', 'listswitcher') { $text = $text.Replace('$root = "$env:TEMP', "$p4`r`n`$root = `"`$env:TEMP") }
     $text = $text.Replace('"$exe`" --startup', '"$exe`" --startup').Replace('D:\Rie\Claude\TaskIsland\src\TaskIsland.App\bin\Debug\net10.0-windows\TaskIsland.exe', $exe.Path)
     $text = $text.Replace('Get-Process TaskIsland ', 'Get-Process TaskIslandRust ')
     # p4a: the shortcut is posted, not typed; Exit is picked in the panel's own menu.

@@ -62,6 +62,7 @@ foreach ($w in 'old', 'new') {
         python -I (Join-Path $ui 'seed_today.py') $db | Out-Null
         python -I (Join-Path $ui 'seed_steps.py') $db | Out-Null
         python -I (Join-Path $ui 'setkey.py') $db 'CollapseOnClickOutside' 'false' | Out-Null
+        python -I (Join-Path $ui 'setkey.py') $db 'RemindersEnabled' 'false' | Out-Null
         python -I (Join-Path $ui 'setkey.py') $db 'SelectedListId' '0' | Out-Null
         Restart 'Chips'
         Step 'panel' { }
