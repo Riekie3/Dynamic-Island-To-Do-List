@@ -201,5 +201,7 @@ again on a hidden desktop, three pairs at once: 1.2, 1.6 and 5.3 MB (middle 1.6,
 The earlier figure was measured on the screen, so the two are not exactly alike.
 
 Checked: `check.ps1 -Full` and `-Release` green (962 C# tests, 12 scenarios); the unseen check scripts pass; old `p5a`, `p5c`
-(2 known lines), `p5e`, `p5f`, `p6a`, `p6b`, `backupui`, `snooze` pass when run one at a time. `edit-check` and `keys-check`
-need a visible screen to type and were not run after the fixes.
+(2 known lines), `p5e`, `p5f`, `p6a`, `p6b`, `backupui`, `snooze` pass when run one at a time. `edit-check` and `keys-check`,
+on the screen (2026-12-25): pass. `keys-check` stopped twice first because another window came to the front (the second
+time seen to be the Claude app), then passed in full. The other checks that were run on the screen before (`names-check`,
+old `steps`, `week`, `today_search`, `repeat`, `listswitcher`) were not run again after the fixes.

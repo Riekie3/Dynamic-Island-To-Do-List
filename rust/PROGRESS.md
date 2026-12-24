@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: the nine Gate B findings are fixed (2026-12-24, `docs/rust/GATE-B.md`, "After the review"). Growth after 200 openings now 1.6 MB (target 3). Left: `edit-check` and `keys-check` on the screen (owner OK); the owner's hand checks.**
+**Next: the nine Gate B findings are fixed (2026-12-24, `docs/rust/GATE-B.md`, "After the review"). Growth after 200 openings now 1.6 MB (target 3). `edit-check` and `keys-check` pass on the screen (2026-12-25). Left: the owner's hand checks.**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
