@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: STOP. Gate B review (Opus) of `docs/rust/GATE-B.md`**
+**Next: Gate B reviewed (Opus, 2026-12-24). Waiting for the owner: fix the nine findings in `docs/rust/GATE-B.md`, "Opus review"**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -79,7 +79,7 @@ Sessions 1 to 16 done. Wait for the Gate B review; do not push, merge or tag. St
 | 16 | R8.3 | Preview installer (build only) | done | compiles, 6.0 MB; not run; no C# AppId or folder in it |
 | 16 | R8.4 | Measurements | done | `tools/measure.ps1`, table in `docs/rust/GATE-B.md`. All targets met except growth after 200 openings: +11.7 MB, target 3 |
 | 16 | R8.5 | Parity list | done | in `docs/rust/GATE-B.md`; no line is missing |
-| 16 | **Gate B** | Report, then stop | done | `docs/rust/GATE-B.md` written; the review itself is open |
+| 16 | **Gate B** | Report, then stop | done | Reviewed 2026-12-24: nine findings, two must be fixed; not fixed yet |
 
 ## Deviations from the guide or from C#
 

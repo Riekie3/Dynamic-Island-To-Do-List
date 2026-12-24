@@ -1,5 +1,8 @@
 # Gate B report (session 16)
 
+> **Reviewed by Opus on 2026-12-24. Not ready yet: two visible faults that every check missed.** See "Opus review" at the
+> end. Three wrong statements in the text below are corrected where they stand.
+
 Branch `rust-rebuild`, local only. Scripts and measurements are finished; what only the owner can try is listed below.
 
 ## Results (R8.1)
@@ -64,8 +67,9 @@ running program had the test options built in; the sizes are of the final build.
 
 **Is the growth a leak?** One process, 350 openings on a hidden desktop, private memory: 40.3 MB after 30 s, 44.7 after
 60 s, 48.1 after 120 s, then 46.7 to 50.3 MB until the end (highest reading 510 s), and 32.8 MB after the last opening.
-Handles 465 to 480, slowly up. So it climbs, stays nearly level and gives the memory back. But the level is about 8 MB
-higher than at midway (40 to 43 MB), and a small creep of 1 to 2 MB over the last six minutes cannot be ruled out.
+Handles 465 to 480, slowly up. So it climbs, stays nearly level and gives the memory back. A small creep of
+1 to 2 MB over the last six minutes cannot be ruled out. (Corrected by the review: this said the level is 8 MB higher than
+at midway. Side by side the two versions differ by 2 to 3 MB while cycling and not at all afterwards.)
 
 **Frames a second** in the same run, 700 movements (hidden desktop, not the real screen): middle 68, highest 76, lowest 40;
 4 of 700 under the 55 of the target.
@@ -101,7 +105,7 @@ higher than at midway (40 to 43 MB), and a small creep of 1 to 2 MB over the las
 | Quality | targets of section 1 | script; all met but growth after 200 openings |
 | Quality | no warnings | test |
 
-No line is `missing`.
+(Corrected by the review: this said no line is missing. "Settings…" in the panel's own menu does nothing.)
 
 ## Needs owner check (what to do, what should happen)
 
@@ -119,13 +123,52 @@ Use the test build (`rust\target\release\TaskIslandRust.exe`); it keeps its own 
 ## Known misses and risks
 
 - Memory after closing Settings: +3.6 to +5.8 MB, target 3 MB. It does not keep growing over 15 openings.
-- Growth after 200 openings: +11.7 MB, target 3 MB (7.2 MB at midway). It levels off and comes back, see above; the cause
-  of the higher level since midway was not looked for.
+- Growth after 200 openings: +11.7 MB, target 3 MB (7.2 MB at midway). It levels off and comes back; cause: see "Opus review".
 - Lowest frame rate 40, target 55 (4 of 700 movements). Not measured again on the real screen.
 - Private memory with the panel open is close to its limit: 33.5 MB, one run 35.1, target 35.
-- One Rust test moves the real mouse (runs with every `check.ps1`).
+- (Corrected by the review: this said a Rust test moves the real mouse. That was fixed at midway; no code does it now.)
 - The scenario "a bad shortcut says why" failed about 1 run in 5 before the review; its cause was fixed then.
 
 ## Deviations and blocked steps
 
 Deviations: see `rust/PROGRESS.md`. Blocked steps: none.
+
+## Opus review (2026-12-24)
+
+`proven` = seen in the running program on a hidden desktop; `read` = found by comparing the code with the C#.
+
+| # | Weight | Found | How |
+|---|---|---|---|
+| 1 | must fix | "Settings…" in the panel's menu opens nothing. It only writes "the settings window comes with phase 7" in the log (`app.rs`, `Act::Settings`). C# closes the panel and opens Settings. The tray's Settings item works | proven |
+| 2 | must fix | After Stop on the focus pill, "Pause, +5 min, Stop" stay on the island and come back at every hover. With the mascot off they stay when the mouse has left (`scene.focus` is only cleared while the panel or a reminder is open). `focus-check` looked only at the island's name | proven |
+| 3 | should fix | Hide the island while a reminder shows, then show it: a wide pill without the reminder's buttons stays until the island is opened. In C# the reminder simply runs out (`apply_visibility`, `end_alert(false)`) | proven |
+| 4 | should fix | Notch hidden by the user, then a full-screen program ends: C# shows it again, Rust keeps it hidden (`SetFullScreen` in `Compat.cs` lacks the line that resets it) | read |
+| 5 | should fix | While a Settings dialog is open the panel still takes clicks, so a list can be changed under "Delete list". WPF's `ShowDialog` locks all windows of the program | read |
+| 6 | should fix | Dialogs give screen readers positions without the screen scale: wrong places above 100 % (`dialogs.rs`, `scale: 1.0`) | read |
+| 7 | small | Hidden island opened by tray or shortcut: the brain still thinks it is hidden, so no faces in the open panel. With "collapse when I click outside" off and Show chosen meanwhile, no faces at all until the next hide and show | second part proven |
+| 8 | small | Panel opened from a wide reminder: the window keeps the wide size (990 instead of 565 pixels) until it closes. Not visible, costs memory | proven |
+| 9 | small | The shadow does not fade in again after the panel changed its height; the fade is 200 ms, C# 120. Idle movements of the face also run where C# skips them. Two comments in `app.rs` stand at the wrong line | read |
+
+**Memory.** Four copies at once, hidden desktop, 110 openings, private MB every 20 s, one run each:
+
+| | while opening and closing | 25 s later |
+|---|---|---|
+| Midway version | 38 38 41 43 41 46 45 34 | 33.9 |
+| This version | 36 44 45 42 44 47 46 43 | 32.5 |
+| This version, C# side may collect only 1 MB before it tidies up (`DOTNET_GCgen0size`) | 36 34 42 38 35 41 39 37 | **25.1** |
+| This version, `DOTNET_GCConserveMemory=7` | 38 40 48 47 42 47 46 43 | 33.7 |
+
+So no part of the program grew since midway; most of the extra is room the C# garbage collector keeps. A small limit in the
+brain's project file should bring the growth down. Whether it reaches the target of 3 MB, and what it costs in speed, is
+not known yet.
+
+**In order.** Nothing outside `rust/` and `docs/rust/` changed since the plan's commits. The six bridge rules: followed.
+The other stand-ins in `Compat.cs` and the start and shutdown order match the C#. All texts and slider ranges of the six
+Settings pages are the same (compared by script). Pictures of panel, focus pill, Settings and dialogs: same layout; letter
+edges and about one pixel in row height differ. The installer has its own id, name and folder.
+
+**Rules written twice.** The shortcut box (allowed keys, two modifiers), the list colours, the longest list name and the
+width of the reminder pill exist in Rust or the brain as well as in the C# app. They are equal today; a change must be made in both.
+
+**Not done in this review.** Start time, CPU, frames and working set were not measured again. No tray, no real mouse and no
+second monitor: the owner's eight checks above still stand, best done after the fixes.
