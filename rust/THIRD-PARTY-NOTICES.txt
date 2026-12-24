@@ -1,6 +1,6 @@
-TaskIsland (Rust preview) is MIT licensed (see LICENSE). It contains these third-party components. Each keeps its own licence.
+TaskIsland is MIT licensed (see LICENSE). It contains these third-party components. Each keeps its own licence.
 
-Inside TaskIslandRust.exe (Rust crates; "MIT OR Apache-2.0" means either may be chosen, here MIT):
+Inside TaskIsland.exe (Rust crates; "MIT OR Apache-2.0" means either may be chosen, here MIT):
 - windows, windows-core and the other windows-* crates - Microsoft, MIT OR Apache-2.0 - https://github.com/microsoft/windows-rs
 - accesskit, accesskit_consumer, accesskit_windows - The AccessKit authors, MIT OR Apache-2.0 - https://github.com/AccessKit/accesskit
   (accesskit_consumer and accesskit_windows contain code derived from Chromium, BSD-3-Clause)

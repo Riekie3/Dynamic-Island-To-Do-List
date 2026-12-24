@@ -3,3 +3,4 @@ shots/
 bin/
 obj/
 *.log
+__pycache__/

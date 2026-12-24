@@ -20,8 +20,10 @@ use ti_ui::window::{
 };
 use ti_win::PixelRect;
 use ti_win::desktop;
+#[cfg(any(debug_assertions, feature = "dev-tools"))]
+use ti_win::message_window::handle_one_message;
 use ti_win::message_window::{
-    handle_one_message, hidden_windows, kill_timer, post_message, quit, run_message_loop, set_timer,
+    hidden_windows, kill_timer, post_message, quit, run_message_loop, set_timer,
 };
 use ti_win::tray::{WM_TRAY_CALLBACK, show_menu};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};

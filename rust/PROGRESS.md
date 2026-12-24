@@ -156,3 +156,11 @@ tray bringing the window to the front (need the visible screen).
 | 2026-12-23 | Gate A, Release, empty panel | 15.4 | 37 | 1.8 to 4.6 | 150 | 10.6 |
 | 2026-12-24 | After the review (C# beside it: 0.55 to 0.64) | | | 0.64 to 0.73 | | |
 | 2026-12-24 | After the review, `gate-a.ps1` | 13.9 | 35.8 | 0.83 | 238 | 11.1 |
+
+## Release 2.0.0 (2026-12-25)
+
+The owner asked for the release. `tools/release.ps1` builds it with `final-identity` (installer `installer/TaskIsland.iss`,
+same AppId as 1.2.1; `installer/old-files.iss` deletes the 260 old files). `tools/upgrade-test.ps1` passed on test
+builds of both installers with made-up data: 265 files before, 7 after, tasks, Start menu entry and Start with Windows
+unchanged. Not tested: the real installers over the owner's real install and data. Published as a pre-release.
+Going back with the 1.2.1 setup over 2.0.0 works but leaves `TaskIsland.Brain.dll` and the notices until uninstall.

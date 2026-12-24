@@ -14,6 +14,13 @@ fn main() {
     let manifest = format!("{dir}/app.manifest");
     println!("cargo:rerun-if-changed={icon}");
     println!("cargo:rerun-if-changed=app.manifest");
+    // The released program is installed under the name of the old one, so shortcuts and "Start with Windows" keep
+    // working.
+    let original = if env::var_os("CARGO_FEATURE_FINAL_IDENTITY").is_some() {
+        "TaskIsland.exe"
+    } else {
+        "TaskIslandRust.exe"
+    };
 
     let rc = format!(
         r#"1 ICON "{icon}"
@@ -34,7 +41,7 @@ BEGIN
             VALUE "FileVersion", "{version}"
             VALUE "InternalName", "TaskIsland"
             VALUE "LegalCopyright", L"Copyright \x00A9 2026 RieSources"
-            VALUE "OriginalFilename", "TaskIslandRust.exe"
+            VALUE "OriginalFilename", "{original}"
             VALUE "ProductName", "TaskIsland"
             VALUE "ProductVersion", "{version}"
         END
