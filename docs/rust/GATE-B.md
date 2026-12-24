@@ -60,7 +60,7 @@ start-with-Windows entry; no forced closing. A search for the C# AppId and folde
 | Working set at rest | 120.9 MB | under 50 MB | 38.9 MB |
 | Start to visible pill (not a cold start) | 1.21 s (1.21, 1.20, 1.21) | under 0.5 s | 0.23 s (0.23, 0.27, 0.13) |
 | CPU at rest, both at once, 3 x 5 minutes, share of one core | 0.90 % (0.87, 1.16, 0.90) | not higher than C# | 0.70 % (0.70, 0.35, 0.75) |
-| Private memory growth, 2 against 200 openings | not measured (no such switch) | under 3 MB | **11.7 MB (11.7, 10.7, 12.6), missed** |
+| Private memory growth, 2 against 200 openings | not measured (no such switch) | under 3 MB | 11.7 MB (11.7, 10.7, 12.6), missed; after the review fixes **1.6 MB** (1.2, 1.6, 5.3) |
 
 Release builds, `tools/measure.ps1`, middle of three runs after a warm-up, same made-up data, reminders off. The
 running program had the test options built in; the sizes are of the final build.
@@ -102,7 +102,7 @@ at midway. Side by side the two versions differ by 2 to 3 MB while cycling and n
 | Settings | shortcut box | needs-owner-check |
 | Quality | keyboard only; names for a screen reader | script |
 | Quality | Narrator; Chinese typing; 100, 150, 200 % scale (only 125 % seen); reduced motion | needs-owner-check |
-| Quality | targets of section 1 | script; all met but growth after 200 openings |
+| Quality | targets of section 1 | script; all met (growth after 200 openings since the review fixes) |
 | Quality | no warnings | test |
 
 (Corrected by the review: this said no line is missing. "Settings…" in the panel's own menu does nothing.)
@@ -196,7 +196,9 @@ wide), because no last picture of a movement came to say it had arrived. Fixed.
 
 **Memory.** The C# half now tidies up after every 1 MB (`GcGen0Size` in `brain/TaskIsland.Brain.csproj`). Two copies of each
 at once, 110 openings: about 37 MB while opening and closing instead of 45, and 25 to 27 MB afterwards instead of 33 to 34,
-with the same processor time. The target itself (growth after 200 openings) has not been measured again yet.
+with the same processor time. Growth after 200 openings, measured
+again on a hidden desktop, three pairs at once: 1.2, 1.6 and 5.3 MB (middle 1.6, target under 3; one run of three over).
+The earlier figure was measured on the screen, so the two are not exactly alike.
 
 Checked: `check.ps1 -Full` and `-Release` green (962 C# tests, 12 scenarios); the unseen check scripts pass; old `p5a`, `p5c`
 (2 known lines), `p5e`, `p5f`, `p6a`, `p6b`, `backupui`, `snooze` pass when run one at a time. `edit-check` and `keys-check`
