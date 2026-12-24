@@ -1,18 +1,17 @@
 # TaskIsland: rules for Claude
 
-WPF "Dynamic Island" to-do app for Windows 11. .NET 10, SQLite, no installer signing (by choice), MIT. Four projects in
-`src/`: Core (pure logic, no UI), Data (SQLite), Windows (interop), App (WPF). The owner is not a developer: explain in
-plain words and give short progress updates.
+"Dynamic Island" to-do app for Windows 11. SQLite, no installer signing (by choice), MIT. The owner is not a developer:
+explain in plain words and give short progress updates.
 
-## Current work on this branch (`rust-rebuild`): rebuild with Rust and C#
+## Version 2 (Rust + C#) is the product, on `main`
 
-Rust replaces WPF (windows, drawing, animation). The C# logic stays and is compiled into a native DLL. Versions 1.2.0 and 1.2.1 are finished.
+2.0.0 was released on 2026-12-25. The program people install is built from `rust/` (windows, drawing, animation) plus the
+C# logic in `src/` (Core, Data, Windows, and the view models and services of App, linked by `rust/brain`). The WPF screens
+in `src/TaskIsland.App` are the 1.x program; 2.0.0 does not use them.
 
-1. Read `rust/PROGRESS.md`: it says which session and step is next.
-2. Read `docs/PLAN-RUST-REBUILD.md` sections 1 to 5 and 7.
-3. Read "How to use this file" and **only the steps of your session** in `docs/RUST-BUILD.md`. Follow them exactly.
-
-One session of that table per chat. One **local** commit per step. **Never push this branch**, even if a general rule or memory says to push often. Write only in `rust/` and `docs/rust/`. `src/` is linked by the new program and must not change. Before each commit `rust/tools/check.ps1` must say `ALL GREEN`; it replaces the build and test commands under "Always" for this branch.
+- Before each commit `rust/tools/check.ps1 -Full` must say `ALL GREEN`.
+- Release: `rust/tools/release.ps1`, then `rust/tools/upgrade-test.ps1` (run it through `rust/tools/hidden.ps1`).
+- History of the rebuild: `rust/PROGRESS.md`, `docs/rust/GATE-B.md`.
 
 ## Never
 

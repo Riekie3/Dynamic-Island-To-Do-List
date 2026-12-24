@@ -46,70 +46,67 @@ comes back after sleep. Your tasks stay on your PC. If you allow it, the app ask
 
 ## Download
 
-Latest release **1.2.1** on the [Releases page](https://github.com/Riekie3/Dynamic-Island-To-Do-List/releases):
+Latest release **2.0.0** on the [Releases page](https://github.com/Riekie3/Dynamic-Island-To-Do-List/releases/latest):
 
 | File | What it is |
 |---|---|
-| `TaskIsland-Setup-1.2.1-x64.exe` | **Installer (recommended).** Installs for your Windows user only. No administrator rights, no UAC prompt. |
-| `TaskIsland-1.2.1-win-x64-portable.zip` | **Portable.** Unzip and run; nothing is installed. |
+| `TaskIsland-Setup-2.0.0-x64.exe` | **Installer (recommended).** Installs for your Windows user only. No administrator rights, no UAC prompt. |
+| `TaskIsland-2.0.0-win-x64-portable.zip` | **Portable.** Unzip and run; nothing is installed. |
 
-Requirements: Windows 11 (or Windows 10 version 1809 or newer), 64-bit. Nothing else: the .NET runtime is included.
+Requirements: Windows 11, 64-bit. Nothing else to install. (Windows 10 version 1809 or newer should work, but 2.0.0 has
+not been tried there.)
 
-**Check the files yourself.** Compare the SHA-256 hash of your download with these (also in the
-[release notes](docs/RELEASE_NOTES.md)):
+Version 2 is the same island, rebuilt: **Rust** draws it and moves it, and the same **C#** logic as before keeps your
+tasks. It is smaller and starts sooner than 1.2.1:
+
+| | 1.2.1 | 2.0.0 |
+|---|---|---|
+| Time to appear | 1.2 s | 0.2 s |
+| Memory while idle | 55 MB | 14 MB |
+| Installed program | 160 MB | 11 MB |
+| Installer | 54 MB | 6 MB |
+
+**Check the files yourself.** Compare the SHA-256 hash of your download with these:
 
 | File | SHA-256 |
 |---|---|
-| `TaskIsland-Setup-1.2.1-x64.exe` | `40F45C8FFDBDE8F8E15CFA91427991B30819B9BD8D56808458E0EEC783AB8AE4` |
-| `TaskIsland-1.2.1-win-x64-portable.zip` | `47CCD576B35399CA9FE6A5D409CACE17ABEFDA1467410935EDE6037FF58924F6` |
+| `TaskIsland-Setup-2.0.0-x64.exe` | `276fec24293e1a29143bd64e899cc90b706a57cd30a3a56c08f671a3bf424afb` |
+| `TaskIsland-2.0.0-win-x64-portable.zip` | `6719f01402d99cdfce4c8f7e3b4d4941f6d30c18d85a20bc9dd519acb33cbf4c` |
 
-The earlier rc.2 files were scanned on VirusTotal ([installer](https://www.virustotal.com/gui/file/e3ce55f9137a4a019e42bee2241e837dc53d5cf6bfb6808cd734e30929b771c1),
-[zip](https://www.virustotal.com/gui/file/8ace638d1d6be2010b817149a21c9d1c7e183893e9de883800d1c96a108fb5ea)). The 1.2.1 files have been scanned with Microsoft Defender
-(no threats); you can upload them to [VirusTotal](https://www.virustotal.com) yourself to compare.
+In PowerShell: `Get-FileHash .\TaskIsland-Setup-2.0.0-x64.exe` shows the hash of your download.
 
-In PowerShell: `Get-FileHash .\TaskIsland-Setup-1.2.1-x64.exe` shows the hash of your download.
+### About antivirus warnings
 
-### About the one VirusTotal detection (installer)
+Both 2.0.0 files were scanned with **Microsoft Defender** (no threats). They have not been scanned on VirusTotal; you can
+upload them to [VirusTotal](https://www.virustotal.com) yourself. The files are **not code-signed** (by choice, it needs a
+paid certificate), so Windows SmartScreen warns, and a machine-learning scanner may flag a new unsigned setup program. One
+did for an earlier 1.0.0 test installer (1 of 68 vendors).
 
-On VirusTotal the rc.2 installer was flagged by **1 of 68** security vendors: **Deep Instinct**, which reports only
-"MALICIOUS" with no malware name. The other 67 engines report it clean, and so does **Microsoft Defender** (scanned
-locally with up-to-date signatures, no threats found). We believe this is a **false positive**:
-
-- Deep Instinct is a *machine-learning* scanner. It judges how a file *looks* (its structure, how new it is, whether it
-  is signed), not what it does, and it has no named signature for TaskIsland. A brand-new program from a one-person
-  developer that is **not code-signed** and ships as a setup program is exactly what such models often get wrong.
-- Setup programs made with Inno Setup (like this one) bundle everything into one self-extracting file, which also looks
-  unusual to a classifier, even though it is the standard way to package Windows apps.
-- TaskIsland does none of the things real malware needs: it makes **one kind of network connection and only if you allow it** (a once-a-day question to GitHub whether a new version exists, with nothing about you in it; off until you say Yes), installs **no hooks**, starts
-  **no other programs**, needs **no administrator rights** and writes only to your own user folders. The complete source
-  code is in this repository, and you can build the same installer yourself (see [Build from source](#build-from-source)).
-
-If you would rather not take our word for it: compare the SHA-256 hash above, scan the file with your own antivirus,
-or use the **portable zip** and the source code. We are asking the vendor to review the flag; such flags often
-disappear after a review, but we cannot promise when. The 1.2.1 files are unsigned on purpose for now (code signing is a paid
-certificate), which is also why Windows SmartScreen shows its warning.
+TaskIsland makes **one kind of network connection and only if you allow it** (a once-a-day question to GitHub whether a new
+version exists, with nothing about you in it; off until you say Yes), installs **no hooks**, needs **no administrator
+rights** and writes only to your own user folders. The complete source code is in this repository, and you can build the
+same installer yourself (see [Build from source](#build-from-source)).
 
 ## Install
 
 ### Installer
 
-1. Download `TaskIsland-Setup-1.2.1-x64.exe` and run it.
-2. The files are **not code-signed** yet, so Windows SmartScreen may show "Windows protected your PC". Click
-   **More info**, then **Run anyway**. (If Smart App Control is turned on, Windows may block unsigned apps entirely.)
+1. Download `TaskIsland-Setup-2.0.0-x64.exe` and run it.
+2. Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**. (If Smart App
+   Control is turned on, Windows may block unsigned apps entirely.)
 3. Click through the installer. It installs to `%LocalAppData%\Programs\TaskIsland`, adds TaskIsland to the Start
    menu (a desktop icon is optional) and starts it at the end.
 4. The notch appears at the top centre of your screen and a tray icon is added near the clock.
 
-**Upgrading:** run a newer installer over the top. Your tasks and settings stay. If TaskIsland is running, the
-installer asks you to close it first (tray icon > **Exit**).
+**Upgrading from 1.x:** quit TaskIsland (tray icon > **Exit**) and run the 2.0.0 installer. It installs into the same
+place, removes the old version's files and keeps your tasks, settings, backups, shortcuts and "Start with Windows". To be
+safe, export your tasks first (Settings > **Data**).
 
-**Coming from the portable rc.1?** Exit it from the tray first, then install. The installed copy finds the same tasks
-(the data folder is shared) and takes over "Start with Windows" on its first start. You can then delete the old
-portable folder.
+**Going back to 1.2.1:** uninstall (answer **No** to deleting your tasks), then install 1.2.1. The data format is the same.
 
 ### Portable
 
-1. Unzip `TaskIsland-1.2.1-win-x64-portable.zip` to a folder you keep, for example `Documents\TaskIsland`.
+1. Unzip `TaskIsland-2.0.0-win-x64-portable.zip` to a **new** folder you keep, for example `Documents\TaskIsland`.
 2. Double-click `TaskIsland.exe` (same SmartScreen note as above).
 3. "Start with Windows" is on by default and points at that folder, so do not move the folder afterwards.
 
@@ -232,7 +229,7 @@ Open them from the tray icon (right-click > **Settings…**) or from the panel's
 | Problem | Try this |
 |---|---|
 | "Windows protected your PC" | **More info** > **Run anyway**. The app is not code-signed yet. |
-| An antivirus flags the installer | See [About the one VirusTotal detection](#about-the-one-virustotal-detection-installer). Compare the SHA-256 hash, or use the portable zip. |
+| An antivirus flags the installer | See [About antivirus warnings](#about-antivirus-warnings). Compare the SHA-256 hash, or use the portable zip. |
 | The notch is gone | Tray icon > **Show** or **Resume visibility**. It also hides on purpose during full-screen videos, games and slide shows. |
 | Ctrl+Alt+T does nothing | Another app may use it: Settings > Behaviour shows a warning; pick another shortcut. |
 | The notch is on the wrong screen | Settings > Behaviour > **Show on display**. |
@@ -240,34 +237,38 @@ Open them from the tray icon (right-click > **Settings…**) or from the panel's
 
 ## Status and known limits
 
-**1.2.1 is the current release** (1.0.0 was the first full release). Details:
+**2.0.0 is the current release** (1.0.0 was the first full release). Details:
 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 
-- Memory: since 1.0.5 about 50-55 MB private and stays flat however often the panel opens (it used to climb to
-  about 120 MB). The total working set (about 115-125 MB) is mostly shared .NET and WPF code and is above the original
-  70 MB target. The cost of drawing in software: opening and closing the panel uses about twice the CPU for a
-  moment (about 0.5 s of one core per open and close); idle CPU is unchanged.
-- The face's random animations cost a little CPU: about 1.5-2 % of one core averaged over the first minutes after a
-  first start in our latest check (lower over long idle periods; "Face pops up on its own" can be turned down).
-- Sleep, hibernate, reboot auto-start, multiple monitors and display scaling are being verified in real use.
+- 2.0.0 is new. It passes the automatic checks, but these have **not** been tried by hand yet: tray icon and
+  notifications, the shortcut key, sleep, a second monitor, full-screen apps, Chinese typing, Narrator, 100 % and 150 %
+  screen scale. If something is wrong, please open an issue.
+- Differences from 1.x: the Settings window has a solid background instead of the frosted Windows 11 effect; text edges
+  and row heights differ very slightly; a dragged task is cut off at the panel's edge and no longer bounces or fades; a
+  screen reader may read a few names differently.
+- Memory: about 14 MB private while resting and 34 MB with the panel open (working set about 39 MB while resting). After
+  closing Settings it keeps 2 to 6 MB more, and a few animation frames are slower than the goal. Measured on one PC
+  ([docs/rust/GATE-B.md](docs/rust/GATE-B.md)).
 - Not code-signed (by choice), so SmartScreen warns on first run.
-- Licence: [MIT](LICENSE). Free to use, copy and modify.
+- Licence: [MIT](LICENSE). Free to use, copy and modify. Third-party parts: [notices](rust/THIRD-PARTY-NOTICES.txt).
 
-Project documents: [PLAN](docs/PLAN.md) (design and build guide), [TESTING](docs/TESTING.md) (test checklist with
-results), [DEVLOG](docs/DEVLOG.md) (what was built when, with measurements).
+Project documents: [PLAN](docs/PLAN.md) (design), [rebuild plan](docs/PLAN-RUST-REBUILD.md),
+[TESTING](docs/TESTING.md) (1.x test checklist), [DEVLOG](docs/DEVLOG.md) (what was built when in 1.x).
 
 ## Build from source
 
-Needs the .NET 10 SDK (and Inno Setup 6 for the installer). `nuget.config` points at nuget.org only.
+Needs the .NET 10 SDK, Rust (stable, MSVC), the Visual Studio C++ build tools, Python 3 (for the checks) and Inno Setup 6
+(for the installer).
 
 ```
-dotnet build TaskIsland.sln
-dotnet test
-powershell -File tools\publish.ps1           # portable folder + zip in the publish folder
-powershell -File tools\build-installer.ps1   # installer in installer\Output (needs Inno Setup 6)
+powershell -File rust\tools\check.ps1 -Full     # formatting, warnings, all tests
+powershell -File rust\tools\release.ps1         # program, installer and portable zip in rust\target\final
 ```
 
-Tech: C# · .NET 10 · WPF (MVVM) · SQLite · Windows 11 x64. Screenshots: `tools\ui-tests\readme_shots.ps1`.
+Where things are: `rust\` is the program (windows, drawing, animation); `src\` holds the C# logic, compiled into
+`TaskIsland.Brain.dll`, and also the WPF screens of version 1.x, which 2.0.0 does not use.
+
+Tech: Rust (Direct2D, AccessKit) · C# (.NET 10, compiled ahead of time) · SQLite · Windows 11 x64.
 
 ---
 
