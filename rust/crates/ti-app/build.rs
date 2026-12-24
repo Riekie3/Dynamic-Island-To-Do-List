@@ -49,8 +49,14 @@ END
     // The Visual C++ runtime goes into the program: a clean Windows does not have VCRUNTIME140.dll, and the installer
     // ships three files only. The other C runtime parts are part of Windows 10 and 11.
     if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        println!("cargo:rustc-link-arg-bins=/NODEFAULTLIB:vcruntime.lib");
-        println!("cargo:rustc-link-arg-bins=/DEFAULTLIB:libvcruntime.lib");
+        // Start-up code and runtime must come from the same (static) family, or the linker warns about a mix.
+        for lib in ["msvcrt", "vcruntime"] {
+            println!("cargo:rustc-link-arg-bins=/NODEFAULTLIB:{lib}.lib");
+        }
+        println!("cargo:rustc-link-arg-bins=/NODEFAULTLIB:libucrt.lib");
+        for lib in ["libcmt", "libvcruntime", "ucrt"] {
+            println!("cargo:rustc-link-arg-bins=/DEFAULTLIB:{lib}.lib");
+        }
     }
 
     let file = out.join("app.rc");

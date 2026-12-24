@@ -60,6 +60,8 @@ try {
     # One database, made by the C# app and filled by the old seed script; every run gets its own copy.
     $p = Start-App $apps[0] 'seed' @('--startup'); Start-Sleep -Seconds 4; Stop-Own $p; Start-Sleep -Seconds 1
     & python -I (Join-Path $repo 'tools\ui-tests\seed.py') (Join-Path $work 'seed\Data\taskisland.db') | Out-Null
+    # At rest means no reminder pill popping up in the middle of a measurement.
+    & python -I (Join-Path $repo 'tools\ui-tests\setkey.py') (Join-Path $work 'seed\Data\taskisland.db') 'RemindersEnabled' 'false' | Out-Null
     function Fresh-Copy([string]$name) { Copy-Item (Join-Path $work 'seed') (Join-Path $work $name) -Recurse }
 
     foreach ($app in $apps) {

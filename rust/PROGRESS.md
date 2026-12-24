@@ -2,7 +2,7 @@
 
 Branch `rust-rebuild` (local, not pushed) · Plan: `docs/PLAN-RUST-REBUILD.md` · Steps: `docs/RUST-BUILD.md`
 
-**Next: the screen-dependent part of session 16, then Gate B**
+**Next: STOP. Gate B review (Opus) of `docs/rust/GATE-B.md`**
 
 Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `blocked` · `waiting-for-owner`
 
@@ -10,8 +10,7 @@ Status values: `todo` · `in-progress` · `done` · `needs-owner-check` · `bloc
 
 (At most ten lines for the next session. Replace the old text each time.)
 
-Sessions 1 to 15 done, session 16 all but the parts needing the real screen: ask the owner, then run `tools/measure.ps1`,
-the pending scripts of `docs/rust/GATE-B.md`, fill the report, commit and stop.
+Sessions 1 to 16 done. Wait for the Gate B review; do not push, merge or tag. Start with "Known misses" in the report.
 - `with_app` in `ti-app/src/app.rs`: inside it use `send`, `send_text` or `then`; they run when nothing is borrowed any
   more. Call `self.bridge` directly only for `query` and `events`. A dialog runs its own message loop, so nothing may be
   borrowed while the brain works. Check with `tools/dialog-check.ps1`.
@@ -75,12 +74,12 @@ the pending scripts of `docs/rust/GATE-B.md`, fill the report, commit and stop.
 | 14 | R7.3 | Lists page and dialogs | done | `tools/settings-dialogs-check.ps1` on the hidden screen: 27 ok, 0 failed (new, rename, delete empty, delete with move; Esc, ✕, Cancel change nothing; a reminder fires while a dialog is open). Dialog pictures looked at (`shots/dialogs`); the C# has no picture mode for dialogs, so none side by side. The save and open file dialogs are tested with R7.4 |
 | 15 | R7.4 | ★ Data page | done | ★ re-read. `tools/settings-data-check.ps1` on the hidden screen: 63 ok, 0 failed (Esc, ✕, Cancel in every question and closed file pickers change nothing; export, back up, merge, restore, clear and Undo work; a file that cannot be written shows the message; the save picker starts in Downloads). Old `backupui`, `p6a`, `p6b` through `old-ui-test.ps1`: 0 failures (debug build) |
 | 15 | R7.5 | About, update check | partly | `update` through `old-ui-test.ps1` on the hidden screen: all passed (local test server, and one request to the real GitHub). The version shown is the program's. Links: the unchanged C# allows only the releases page of this repository for an update, and rie-sources.com plus the GitHub page on About; no button that opens a browser was pressed. Memory (`tools/settings-memory-check.ps1`): **target of 3 MB missed** with all six pages, +3.6 to +5.8 MB after the first closing (+1.8 to +2.6 MB with General only); no steady growth over 15 openings. An aggressive clean-up on closing brought it down from +6.2 to +3.9 MB in the General-only case |
-| 16 | R8.1 | All scripts, pictures and scenarios again | partly | Unseen part done, see `docs/rust/GATE-B.md`; scripts that need the real screen are pending |
+| 16 | R8.1 | All scripts, pictures and scenarios again | done | see `docs/rust/GATE-B.md`: unseen and on the screen; what is left different is listed there. Scripts that move the real mouse were not run |
 | 16 | R8.2 | Third-party notices | done | `THIRD-PARTY-NOTICES.txt` |
 | 16 | R8.3 | Preview installer (build only) | done | compiles, 6.0 MB; not run; no C# AppId or folder in it |
-| 16 | R8.4 | Measurements | waiting-for-owner | `tools/measure.ps1` needs the screen for about 40 minutes; sizes done |
+| 16 | R8.4 | Measurements | done | `tools/measure.ps1`, table in `docs/rust/GATE-B.md`. All targets met except growth after 200 openings: +11.7 MB, target 3 |
 | 16 | R8.5 | Parity list | done | in `docs/rust/GATE-B.md`; no line is missing |
-| 16 | **Gate B** | Report, then stop | todo | |
+| 16 | **Gate B** | Report, then stop | done | `docs/rust/GATE-B.md` written; the review itself is open |
 
 ## Deviations from the guide or from C#
 
