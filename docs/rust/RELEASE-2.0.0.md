@@ -1,18 +1,14 @@
 TaskIsland 2 is the same island, rebuilt: Rust draws it, and the same C# logic as before keeps your tasks.
 
-**This is a test release.** It passes the automatic checks, but it has not been used day to day yet. 1.2.1 stays the
-version offered by the update check until this one has been tried.
+## Lighter and quicker
 
-## Lighter
+- Time to appear: 0.2 s (1.2.1: 1.2 s)
+- Memory while idle: 14 MB (1.2.1: 55 MB)
+- Installed program: 11 MB (1.2.1: 160 MB)
+- Installer: 6 MB (1.2.1: 54 MB)
 
-| | 1.2.1 | 2.0.0 |
-|---|---|---|
-| Time to appear | 1.2 s | 0.2 s |
-| Memory while idle | 55 MB | 14 MB |
-| Installed size (program files) | 160 MB | 11 MB |
-| Installer | 54 MB | 6 MB |
-
-Measured on one Windows 11 PC, before the last fixes of the review.
+Measured on one Windows 11 PC, before the last fixes of the review. 2.0.0 is new: if something is wrong, please open an
+issue on GitHub.
 
 ## Installing over 1.2.1 or earlier
 
