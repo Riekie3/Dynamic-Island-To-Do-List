@@ -113,6 +113,7 @@ try {
     Press 'Stop focus'
     Start-Sleep -Milliseconds 500
     Check 'Stop ends the session' ((Session) -eq '' -and (Island) -notlike '*focus*') "$(Session) / $(Island)"
+    Check 'and takes its buttons off the island, the mouse still on it' (-not (Find 'Stop focus' 'Button'))
     Hover $false
 
     # ---- the end ----

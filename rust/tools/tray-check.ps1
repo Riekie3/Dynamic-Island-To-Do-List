@@ -148,6 +148,13 @@ try {
     Check 'Expand opens the panel' (Open)
     Pick 'Collapse'
     Check 'Collapse closes it' (-not (Open))
+    Pick 'Expand'
+    Press 'More options'
+    Press 'Settings' 'MenuItem'
+    Start-Sleep -Milliseconds 800
+    Check 'Settings in the panel menu closes the panel and opens the window' (-not (Open) -and (Of 'TaskIsland.Settings') -ne [IntPtr]::Zero)
+    [void][Ti.Win]::PostMessage((Of 'TaskIsland.Settings'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 600
     Check 'the log names what was done' ((Log) -match 'notch hidden by the user' -and (Log) -match 'visibility resumed')
 
     # The shortcut, and lock and unlock, as Windows tells them to the program.

@@ -92,6 +92,10 @@ impl App {
         let was = self.living.focus.take();
         self.living.focus = now_on;
         let on = self.living.focus.is_some();
+        if !on {
+            // The pill goes with the session, whatever the island shows just now.
+            self.scene.borrow_mut().focus = None;
+        }
         if was.is_some() != on {
             self.send(&Command::Suppress {
                 reason: "Focus",
@@ -107,9 +111,6 @@ impl App {
         }
         // The panel or a reminder has the notch: closing it draws the pill.
         if self.expanded || self.alerts.shown() || !self.shown {
-            if !on {
-                self.scene.borrow_mut().focus = None;
-            }
             return;
         }
         if on != was.is_some() {

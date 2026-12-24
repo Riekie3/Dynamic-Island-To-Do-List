@@ -172,3 +172,32 @@ width of the reminder pill exist in Rust or the brain as well as in the C# app. 
 
 **Not done in this review.** Start time, CPU, frames and working set were not measured again. No tray, no real mouse and no
 second monitor: the owner's eight checks above still stand, best done after the fixes.
+
+## After the review (2026-12-24)
+
+All nine are fixed. Seen working in the running program on a hidden desktop:
+
+| # | Now |
+|---|---|
+| 1 | The panel closes and Settings opens (new check in `tray-check`) |
+| 2 | Stop takes the buttons off the island, with and without the mascot (new check in `focus-check`) |
+| 3 | Hide and Show leave the reminder pill with its buttons; it ends on time |
+| 5 | The island and Settings take no input while a dialog is open, and both do again afterwards (new checks in `settings-dialogs-check`) |
+| 6 | At 125 % the button positions given to screen readers lie inside the dialog |
+| 7 | Faces come back after opening a hidden island |
+| 8 | The window is its usual width once the panel is open |
+
+Not seen in a run: **4** (a full-screen program cannot be imitated on a hidden desktop; it is the owner's check 6, and the
+island hidden by hand should come back after it) and **9** (the fade of the shadow and the idle movements are not caught by
+a script).
+
+Found while fixing: with "Animations" off, the open panel never got its shadow (and a panel opened from a reminder stayed
+wide), because no last picture of a movement came to say it had arrived. Fixed.
+
+**Memory.** The C# half now tidies up after every 1 MB (`GcGen0Size` in `brain/TaskIsland.Brain.csproj`). Two copies of each
+at once, 110 openings: about 37 MB while opening and closing instead of 45, and 25 to 27 MB afterwards instead of 33 to 34,
+with the same processor time. The target itself (growth after 200 openings) has not been measured again yet.
+
+Checked: `check.ps1 -Full` and `-Release` green (962 C# tests, 12 scenarios); the unseen check scripts pass; old `p5a`, `p5c`
+(2 known lines), `p5e`, `p5f`, `p6a`, `p6b`, `backupui`, `snooze` pass when run one at a time. `edit-check` and `keys-check`
+need a visible screen to type and were not run after the fixes.

@@ -243,6 +243,8 @@ struct View {
     theme: Theme,
     inbox: Rc<RefCell<Inbox>>,
     buttons: Vec<WidgetId>,
+    /// Screen pixels per unit, for the places a screen reader is told.
+    scale: f32,
 }
 
 impl View {
@@ -283,6 +285,10 @@ impl View {
 }
 
 impl WindowHandler for View {
+    fn dpi_changed(&mut self, _ctx: &WindowContext, dpi: u32) {
+        self.scale = dpi as f32 / 96.0;
+    }
+
     fn paint(&mut self, canvas: &mut Canvas<'_>) {
         let (width, height) = canvas.size_dips();
         canvas.fill_rect(Rect::from_xywh(0.0, 0.0, width, height), self.theme.surface);
@@ -379,7 +385,7 @@ impl WindowHandler for View {
         Some(Tree {
             name: String::new(),
             nodes,
-            scale: 1.0,
+            scale: self.scale,
         })
     }
 
@@ -565,6 +571,7 @@ fn run(dialog: Dialog, check: &dyn Fn(&str) -> Option<String>) -> Outcome {
         theme,
         inbox: inbox.clone(),
         buttons,
+        scale: 1.0,
     };
     view.layout();
     let height = view.host.root_mut().measure(Constraints::UNBOUNDED).height;
@@ -587,9 +594,7 @@ fn run(dialog: Dialog, check: &dyn Fn(&str) -> Option<String>) -> Outcome {
         (CLIENT * scale).round() as i32,
         (height * scale).round() as i32,
     );
-    if let Some(at) = owner() {
-        desktop::set_enabled(at, false);
-    }
+    window.with_handler::<View, _>(|v| v.scale = scale);
     // The name has the keyboard and is selected; otherwise no button does, so Enter never deletes.
     if let Some(index) = parts.name {
         window.with_handler::<View, _>(|v| {
@@ -607,6 +612,8 @@ fn run(dialog: Dialog, check: &dyn Fn(&str) -> Option<String>) -> Outcome {
         });
     }
     window.show();
+    // The whole program waits for the answer: the Settings window and the island with it.
+    let locked = desktop::lock_others(window.hwnd());
 
     let mut popups = Popups::new(window.hwnd());
     let mut outcome = Outcome::default();
@@ -738,7 +745,7 @@ fn run(dialog: Dialog, check: &dyn Fn(&str) -> Option<String>) -> Outcome {
     #[cfg(debug_assertions)]
     picture(&window);
     popups.close();
-    if let Some(at) = owner() {
+    for at in locked {
         desktop::set_enabled(at, true);
     }
     drop(popups);

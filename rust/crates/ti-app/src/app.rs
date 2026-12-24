@@ -264,9 +264,9 @@ const WM_ISLAND_CARRIED: u32 = 0x8000 + 0x21c;
 const WM_ISLAND_PUT: u32 = 0x8000 + 0x21d;
 /// A press that moves less than this is a click (screen pixels).
 const DRAG_FROM: i32 = 6;
-/// Input changed something in the panel: screen readers are told.
 /// The island's window changed its DPI (it has handled it already).
 const WM_ISLAND_DPI: u32 = 0x8000 + 0x220;
+/// Input changed something in the panel: screen readers are told.
 const WM_PANEL_ACCESS: u32 = 0x8000 + 0x21f;
 /// The panel's tooltip changed.
 const WM_PANEL_TIP: u32 = 0x8000 + 0x214;
@@ -1458,7 +1458,16 @@ impl App {
                         self.kick();
                     }
                 }
-                if !small && !self.held && !self.expanded {
+                // The island's face moves only while the island stands still and shows it.
+                let still = {
+                    let scene = self.scene.borrow();
+                    !scene.host.is_animating()
+                        && matches!(
+                            scene.host.state(),
+                            IslandState::Mini | IslandState::Reaction
+                        )
+                };
+                if !small && !self.held && !self.expanded && still {
                     let reduced = self.motion.reduced;
                     let moved =
                         self.scene
@@ -1624,14 +1633,31 @@ impl App {
         let height = self.layout_panel();
         let changed = (height - self.scene.borrow().host.requested().1).abs() >= 0.5;
         if changed {
-            self.scene.borrow_mut().host.animate_to(
-                IslandState::Panel,
-                f64::from(PANEL_WIDTH),
-                height,
-                self.motion.normal,
-                Ease::Decelerate,
-                Instant::now(),
-            );
+            {
+                let now = Instant::now();
+                let mut scene = self.scene.borrow_mut();
+                let time = if scene.host.is_animating() {
+                    self.motion.expand
+                } else {
+                    self.motion.normal
+                };
+                // Gone while the panel changes its height; it fades in again when that is over.
+                scene
+                    .host
+                    .show_shadow(false, std::time::Duration::ZERO, now);
+                scene.host.animate_to(
+                    IslandState::Panel,
+                    f64::from(PANEL_WIDTH),
+                    height,
+                    time,
+                    Ease::Decelerate,
+                    now,
+                );
+            }
+            // Without animations it is there at once and no frame will say so.
+            if !self.scene.borrow().host.is_animating() {
+                self.panel_stands();
+            }
             self.kick();
         }
     }
@@ -1654,7 +1680,11 @@ impl App {
             }
             Act::Collapse => self.collapse(),
             Act::Exit => self.exit(0),
-            Act::Settings => self.log("the settings window comes with phase 7"),
+            // The panel closes first, so that it does not sit over the window.
+            Act::Settings => {
+                self.collapse();
+                self.open_settings("");
+            }
             Act::Menu(entries) => self.open_menu(&entries),
             Act::ListDropdown => self.open_list(),
             Act::EditMenu => self.open_edit_menu(),
@@ -1874,6 +1904,17 @@ impl App {
         }
     }
 
+    /// The open panel stands still: the usual window width again (it may have been opened from a wide reminder) and
+    /// the soft shadow.
+    pub(super) fn panel_stands(&mut self) {
+        self.restore_width();
+        let fast = self.motion.fast;
+        self.scene
+            .borrow_mut()
+            .host
+            .show_shadow(true, fast, Instant::now());
+    }
+
     fn frame(&mut self) {
         let now = Instant::now();
         let (finished, moving, island_moving, changed) = {
@@ -1919,8 +1960,7 @@ impl App {
                 self.log(&format!("frames: {count} in {ms} ms"));
             }
             if self.expanded {
-                let normal = self.motion.normal;
-                self.scene.borrow_mut().host.show_shadow(true, normal, now);
+                self.panel_stands();
                 self.kick();
                 return;
             }

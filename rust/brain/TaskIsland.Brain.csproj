@@ -26,6 +26,15 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
+  <!-- Tidy up after every few MB handed out (a hex number of bytes), not after the much larger amount the runtime
+       picks by itself from the processor: the memory it would keep for that stays free. -->
+  <PropertyGroup>
+    <GcGen0Size Condition="'$(GcGen0Size)' == ''">100000</GcGen0Size>
+  </PropertyGroup>
+  <ItemGroup>
+    <IlcArg Include="--runtimeopt:GCgen0size=$(GcGen0Size)" />
+  </ItemGroup>
+
   <!-- Test builds also answer the questions of tools\parity (step R1.7). -->
   <ItemGroup Condition="'$(TestBuild)' == 'true'">
     <Compile Include="..\tools\parity\Parity.cs" LinkBase="Test" />

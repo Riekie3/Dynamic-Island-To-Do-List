@@ -1,16 +1,19 @@
 //! Small questions and orders to Windows about windows, the pointer and the user's colours, so that the program itself
 //! needs no `unsafe`.
 
-use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetKeyState, VK_LWIN, VK_RWIN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetKeyState, IsWindowEnabled, VK_LWIN, VK_RWIN,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
-    GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IsIconic, MB_ICONERROR, MB_OK, MessageBoxW,
-    SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    EnumThreadWindows, GWL_EXSTYLE, GetClientRect, GetCursorPos, GetForegroundWindow,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HWND_TOPMOST,
+    IsIconic, IsWindowVisible, MB_ICONERROR, MB_OK, MessageBoxW, SM_CXSCREEN, SM_CYSCREEN,
+    SW_RESTORE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR, w};
 
@@ -34,6 +37,34 @@ pub fn set_dark_title(hwnd: HWND, dark: bool) {
 pub fn set_enabled(hwnd: HWND, on: bool) {
     // SAFETY: only changes the enabled state; an unknown window is ignored.
     let _ = unsafe { EnableWindow(hwnd, on) };
+}
+
+/// Locks every window this thread shows except `keep`, as a dialog of WPF does. Returns the windows it locked, for
+/// [`set_enabled`] to open again.
+pub fn lock_others(keep: HWND) -> Vec<HWND> {
+    unsafe extern "system" fn each(hwnd: HWND, list: LPARAM) -> BOOL {
+        // SAFETY: `list` is the vector below, alive for the whole enumeration on this thread.
+        let found = unsafe { &mut *(list.0 as *mut Vec<HWND>) };
+        found.push(hwnd);
+        true.into()
+    }
+    let mut found: Vec<HWND> = Vec::new();
+    // SAFETY: the callback only writes to `found`, which outlives the call.
+    let _ = unsafe {
+        EnumThreadWindows(
+            GetWindowThreadProcessId(keep, None),
+            Some(each),
+            LPARAM((&raw mut found) as isize),
+        )
+    };
+    // SAFETY: only reads the state of a window.
+    found.retain(|&at| unsafe {
+        at != keep && IsWindowVisible(at).as_bool() && IsWindowEnabled(at).as_bool()
+    });
+    for &at in &found {
+        set_enabled(at, false);
+    }
+    found
 }
 
 /// Brings a window of this program to the front.

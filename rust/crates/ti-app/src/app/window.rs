@@ -422,18 +422,16 @@ impl App {
         let l = &self.living;
         let show = self.expanded || !(l.user_hidden || l.paused || l.full_screen);
         if show && !self.living.visible {
-            self.living.visible = true;
-            self.window.show_no_activate();
-            desktop::reassert_topmost(self.window.hwnd());
-            self.send(&Command::Suppress {
-                reason: "Hidden",
-                on: false,
-            });
+            self.show_window();
             self.kick();
         } else if !show && self.living.visible {
             self.living.visible = false;
-            self.end_alert(false);
             self.window.hide();
+            // Hidden under the mouse, the island is left, as WPF does. A reminder pill stays: its seconds run on.
+            if self.living.hovering {
+                self.scene.borrow_mut().inside = false;
+                self.mouse_left();
+            }
             self.send(&Command::Suppress {
                 reason: "Hidden",
                 on: true,
@@ -441,6 +439,39 @@ impl App {
             self.kick();
         }
         self.tell_state();
+    }
+
+    /// Puts the hidden island on the screen; the brain is told that faces can be seen again.
+    fn show_window(&mut self) {
+        self.living.visible = true;
+        self.window.show_no_activate();
+        desktop::reassert_topmost(self.window.hwnd());
+        self.send(&Command::Suppress {
+            reason: "Hidden",
+            on: false,
+        });
+    }
+
+    /// `SetFullScreen`: a full-screen program on the island's monitor has started or ended.
+    fn set_full_screen(&mut self, on: bool) {
+        if self.living.full_screen == on {
+            return;
+        }
+        self.living.full_screen = on;
+        self.send(&Command::Suppress {
+            reason: "FullScreen",
+            on,
+        });
+        self.log(if on {
+            "full-screen app: notch hidden"
+        } else {
+            "full-screen ended: notch back"
+        });
+        // Something that happens by itself may show an island the user had hidden.
+        if !on && !self.living.paused {
+            self.living.user_hidden = false;
+        }
+        self.apply_visibility();
     }
 
     /// The brain is told what the window is like whenever that changes.
@@ -487,10 +518,7 @@ impl App {
             }
             // The island itself in front says nothing about the program behind it: what was stays (`IsOwn`).
             "full_screen_off" if desktop::foreground() == self.window.hwnd() => {}
-            "full_screen_on" | "full_screen_off" => {
-                self.living.full_screen = what == "full_screen_on";
-                self.apply_visibility();
-            }
+            "full_screen_on" | "full_screen_off" => self.set_full_screen(what == "full_screen_on"),
             "auto_show" => {
                 if !self.living.paused {
                     self.living.user_hidden = false;
@@ -554,8 +582,7 @@ impl App {
     /// Tray Open, the hotkey and a second launch.
     pub(super) fn open_from_outside(&mut self) {
         if !self.living.visible {
-            self.living.visible = true;
-            self.window.show_no_activate();
+            self.show_window();
         }
         if self.expanded {
             desktop::bring_to_foreground(self.window.hwnd());
@@ -639,6 +666,10 @@ impl App {
             );
             let theme = scene.theme;
             scene.panel.focus_quick_add(&theme);
+        }
+        // Without animations it is open at once and no frame will say so.
+        if !self.scene.borrow().host.is_animating() {
+            self.panel_stands();
         }
         self.kick();
     }

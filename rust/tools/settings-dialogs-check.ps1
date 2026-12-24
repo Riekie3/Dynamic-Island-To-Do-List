@@ -88,6 +88,7 @@ try {
     $d = Wait-Dialog
     Check 'the new-list dialog opens' ($d -ne [IntPtr]::Zero)
     Check 'and holds the Settings window' (-not [Ti.Win]::IsWindowEnabled((Window-Of 'TaskIsland.Settings')))
+    Check 'and the island' (-not [Ti.Win]::IsWindowEnabled((Window-Of 'TaskIsland.Island')))
     Set-TIText 'List name' 'personal'
     Start-Sleep -Milliseconds 500
     Check 'a name already there is said while typing' (Has '*already exists*')
@@ -99,6 +100,7 @@ try {
     [void](Wait-Dialog $false)
     Check 'the new list is made with its colour' ((Lists) -like '*Errands|#3DDC84*') (Lists)
     Check 'the Settings window takes input again' ([Ti.Win]::IsWindowEnabled((Window-Of 'TaskIsland.Settings')))
+    Check 'and so does the island' ([Ti.Win]::IsWindowEnabled((Window-Of 'TaskIsland.Island')))
 
     foreach ($how in 'Esc', 'close', 'Cancel') {
         $was = Lists
